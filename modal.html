@@ -1,0 +1,308 @@
+<!DOCTYPE html><html lang="ru"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Просмотр заметки · Простая доска</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas-cream': '#FEFCE8',
+        'canvas-mint': '#F0F9FF',
+        'canvas-lavender': '#EDE9FE',
+        'pastel-lavender': '#EDE9FE',
+        'on-pastel-lavender': '#4C1D95',
+        'pastel-mint': '#DCFCE7',
+        'on-pastel-mint': '#14532D',
+        'pastel-peach': '#FFEDD5',
+        'on-pastel-peach': '#7C2D12',
+        'pastel-sky': '#E0F2FE',
+        'on-pastel-sky': '#0C4A6E',
+        'pastel-lemon': '#FEF9C3',
+        'on-pastel-lemon': '#713F12',
+        'pastel-rose': '#FCE7F3',
+        'on-pastel-rose': '#831843',
+        'light-primary': '#630ED4',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#7C3AED',
+        'light-on-primary-container': '#EDE0FF',
+        'light-secondary': '#6A4FA0',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#C4A7FF',
+        'light-on-secondary-container': '#523787',
+        'light-tertiary': '#7D3D00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A15100',
+        'light-on-tertiary-container': '#FFE0CD',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#1D1A24',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#DFD7E6',
+        'light-surface-bright': '#FEF7FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F9F1FF',
+        'light-surface-container': '#F3EBFA',
+        'light-surface-container-high': '#EDE5F4',
+        'light-surface-container-highest': '#E8DFEE',
+        'light-on-surface': '#1D1A24',
+        'light-surface-variant': '#E9DEF4',
+        'light-on-surface-variant': '#4A4455',
+        'light-outline': '#7B7487',
+        'light-outline-variant': '#CCC3D8',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '18px',
+        'lg': '24px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+    .glass-modal {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 24px 60px -12px rgba(109, 40, 217, 0.14), 0 8px 24px -6px rgba(15, 23, 42, 0.06);
+    }
+    .btn-gradient-primary {
+      background: linear-gradient(135deg, #a855f7 0%, #6366f1 100%);
+      box-shadow: 0 6px 18px -4px rgba(124, 58, 237, 0.35);
+    }
+  </style>
+</head>
+<body class="m-0 p-0 bg-transparent text-light-on-surface font-body antialiased">
+
+  <section id="simple-note-modal" role="dialog" aria-label="Просмотр заметки" class="w-full max-w-[560px] rounded-xl glass-modal overflow-hidden flex flex-col">
+    <!-- Soft Pastel Gradient Header Strip -->
+    <div class="px-gutter-xl py-gutter-sm bg-gradient-to-r from-canvas-cream via-canvas-mint to-canvas-lavender border-b border-light-outline-variant/25 flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-xs">
+        <span class="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-light-surface/90 text-light-primary font-mono text-mono-sm shadow-sm">
+          <span class="w-1.5 h-1.5 rounded-full bg-light-primary-container"></span>
+          LT-1
+        </span>
+        <span class="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-pastel-mint text-on-pastel-mint font-label text-label-sm">
+          <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+          Готово
+        </span>
+        <span class="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-pastel-lavender/80 text-on-pastel-lavender font-label text-label-sm">
+          <span class="material-symbols-outlined text-label-md" aria-hidden="true">push_pin</span>
+          На доске
+        </span>
+      </div>
+
+      <button type="button" aria-label="Закрыть окно" class="w-7 h-7 rounded-full inline-flex items-center justify-center bg-light-surface/85 text-light-on-surface-variant hover:bg-pastel-lavender hover:text-on-pastel-lavender transition-colors">
+        <span class="material-symbols-outlined text-body-sm" aria-hidden="true">close</span>
+      </button>
+    </div>
+
+    <!-- Main Content -->
+    <div class="p-gutter-xl flex flex-col gap-gutter-md">
+
+      <!-- Author + Status Selector -->
+      <header class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="relative">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDzDaWfkj5Wd21-DB0FyNi-wxqlGih2e0JafRD4evHZo1kms1reD-0iWcPL7xQHOUcKqLNQmuiaXGwGKRIFBWUnQY3YhAiYW3vIeb1FNb-G3SJYu5jHE4LJVyE5P0aAihqYtMX-zZD74Kuii3xfq3Wfy4QZVpWY6c-0HsyaU7pvAt7PB0rMpVfjcL5xqbC0LKo5cVDvD-T3rkrP7wmLyyNKnI4rdMOUh24RRw1K6IX5_dtVDPmCbEAp" alt="Алексей" class="w-10 h-10 rounded-full object-cover ring-2 ring-pastel-lavender">
+            <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-pastel-mint border-2 border-light-surface"></span>
+          </div>
+          <div class="flex flex-col">
+            <div class="flex items-center gap-gutter-xs">
+              <h2 class="font-headline text-title-md text-light-on-surface">Алексей</h2>
+              <span class="px-gutter-xs py-0.5 rounded-full bg-pastel-sky/70 text-on-pastel-sky font-label text-label-sm">Участник</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">Сегодня · 15:58 · Летний парк</span>
+          </div>
+        </div>
+
+        <select aria-label="Статус заметки" class="rounded-full border border-light-outline-variant/40 bg-pastel-mint/75 px-gutter-md py-gutter-xs font-label text-label-md text-on-pastel-mint focus:border-light-primary-container focus:ring-0">
+          <option selected>Готово</option>
+          <option>В работе</option>
+          <option>Идея</option>
+          <option>Новое</option>
+        </select>
+      </header>
+
+      <!-- Clean Park Photo (no file overlays) -->
+      <div class="rounded-md overflow-hidden border border-light-surface shadow-sm">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAv3LtwPC9apDvJV9ed9sM5IdaeMNusvhz4RHSnKTBFT6lkEPehpEyH6h0I1L7T9DUq-9OB2mAw9M084-qSLnp3F5ltxZGD9C7GpKoF_3fYcpqFAFhAg1TPK63xpAJ_EAONdbIDx_H7kBWDhBn5gpQuCsVVkMOPuRMx-MJZGTyb_1UaemnYWGTwRkZe6G88CJ3yOXfe2pMaMHGiHGNu5dRwBzzCAH-yvtYqNyx_VVPATtqPprj98Q" alt="Солнечный летний парк" class="w-full h-36 object-cover">
+      </div>
+
+      <!-- Editable Note Text Box -->
+      <div class="p-gutter-md rounded-DEFAULT bg-light-surface-container-low/75 border border-light-outline-variant/25 flex flex-col gap-gutter-xs">
+        <div class="flex items-center justify-between">
+          <span class="inline-flex items-center gap-1 font-label text-label-sm text-light-primary">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">edit_note</span>
+            Текст заметки
+          </span>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-pastel-lavender ring-1 ring-light-primary-container"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-pastel-mint"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-pastel-lemon"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-pastel-peach"></span>
+          </div>
+        </div>
+        <textarea rows="2" class="w-full resize-none border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface focus:ring-0">Задача LT-1 закрыта. Вышли на созвон из парка — обсудили палитру и новые карточки идей!</textarea>
+      </div>
+
+      <!-- Tags + Micro Reactions -->
+      <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
+        <div class="flex items-center gap-gutter-xs flex-wrap">
+          <span class="px-gutter-sm py-0.5 rounded-full bg-pastel-lemon text-on-pastel-lemon font-label text-label-sm">#задачи</span>
+          <span class="px-gutter-sm py-0.5 rounded-full bg-pastel-mint text-on-pastel-mint font-label text-label-sm">#ui</span>
+          <span class="px-gutter-sm py-0.5 rounded-full bg-pastel-lavender text-on-pastel-lavender font-label text-label-sm">#идеи</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" class="reaction-pill inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-pastel-rose/75 text-on-pastel-rose font-label text-label-sm hover:opacity-90">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">favorite</span>
+            <span class="tabular-nums">12</span>
+          </button>
+          <button type="button" class="reaction-pill inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-pastel-sky/75 text-on-pastel-sky font-label text-label-sm hover:opacity-90">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">chat_bubble_outline</span>
+            <span class="tabular-nums">4</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Comments Thread -->
+      <div class="flex flex-col gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant/25">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Комментарии (2)</span>
+          <span class="font-label text-label-sm text-light-primary">Рабочая доска</span>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-start gap-gutter-sm p-gutter-sm rounded-DEFAULT bg-light-surface-container-low/80 border border-light-surface">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDCncSGuF6mOUqnOOD1kS4-Bfx3XNfWlrgjNG2T-XLV7ChpdYPCWe59CRixPNvC0RJqX_2zoJmFanwUncNZ5oFilAtPijcKbdNA7fobslRRic6sFXzueFcyej8fVYkjxStEf8yr1VWlrZ9iItQ9lQimSbSkKSvbjjioK0pF6SIqe-0MweVWqmEuh8v1kypdKBuykHibdK8FpUY-sPg9GxoR7afZfE3tj_JmUpfHXyscm4kfMDBzXQ" alt="Мария" class="w-6 h-6 rounded-full object-cover shrink-0">
+            <div class="flex flex-col">
+              <div class="flex items-baseline gap-gutter-xs">
+                <span class="font-headline text-label-md text-light-on-surface">Мария</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">16:04</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant leading-snug">Отличная идея! Давайте закрепим эту карточку в центре доски.</p>
+            </div>
+          </div>
+          <div class="flex items-start gap-gutter-sm p-gutter-sm rounded-DEFAULT bg-light-surface-container-low/80 border border-light-surface">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC7IT9IqI6P50KEVH9_Q0ElD4lVMdVJsdkRnibYgmadFO4hQr3sLMR4qIkxw4hx4nywgZuhCGqWL-Hl7bZUqY1ZtgmsSijGoGizGeoXxtWkoJQl8NPHYOvENi8eBAhiLg7VAqmlrFMX8mzC7kjvdAfZZqBjGSdr4TQEG_fLDPu4Hg5XrDyXJJr2Hw4nio82vFo5S46oqOajkL88dgp958X9VAfvQY1mzmc97g3r4EBAyW_N-rWjoXk" alt="Дмитрий" class="w-6 h-6 rounded-full object-cover shrink-0">
+            <div class="flex flex-col">
+              <div class="flex items-baseline gap-gutter-xs">
+                <span class="font-headline text-label-md text-light-on-surface">Дмитрий</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">16:18</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant leading-snug">Проверил на 1440px — всё смотрится воздушно.</p>
+            </div>
+          </div>
+        </div>
+
+        <form id="simple-comment-form" class="flex items-center gap-gutter-xs pt-gutter-xs">
+          <input id="simple-comment-input" type="text" placeholder="Написать комментарий..." class="flex-1 rounded-full border border-light-outline-variant/45 bg-light-surface/90 px-gutter-md py-gutter-xs font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary-container focus:ring-0">
+          <button type="submit" class="px-gutter-md py-gutter-xs rounded-full bg-pastel-lavender text-on-pastel-lavender font-label text-label-md hover:opacity-90 transition-opacity">
+            Отправить
+          </button>
+        </form>
+      </div>
+
+      <!-- Footer -->
+      <footer class="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant/25">
+        <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-pastel-lavender/75 text-on-pastel-lavender font-label text-label-md hover:opacity-90 transition-opacity">
+          <span class="material-symbols-outlined text-body-sm" aria-hidden="true">push_pin</span>
+          <span>Закрепить</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md hover:bg-light-surface-container-high transition-colors">
+            Отмена
+          </button>
+          <button type="button" class="btn-gradient-primary inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-xs rounded-full text-light-on-primary font-label text-label-md hover:opacity-95 transition-opacity">
+            <span class="material-symbols-outlined text-body-sm" aria-hidden="true">check</span>
+            <span>Сохранить</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      document.querySelectorAll('.reaction-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const numEl = btn.querySelector('span:last-child');
+          const active = btn.classList.toggle('ring-2');
+          btn.classList.toggle('ring-light-primary-container', active);
+          const val = parseInt(numEl.textContent, 10) || 0;
+          numEl.textContent = active ? val + 1 : val - 1;
+        });
+      });
+
+      const form = document.getElementById('simple-comment-form');
+      const input = document.getElementById('simple-comment-input');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!input.value.trim()) return;
+        input.value = '';
+      });
+    })();
+  </script>
+
+
+</body></html>
