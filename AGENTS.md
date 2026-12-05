@@ -46,9 +46,10 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
 9. **Fullscreen fit** — the workspace canvas fills the viewport under the app header, never
    scrolls, and auto-fits the board (`scale = fitScale × zoom`). Floating topbar/toolbar are
    islands over the canvas, not layout blocks.
-10. **Media macros** — the three right-side macros are shortcuts, not a separate entity:
-   they open the normal composer prefilled with `AUDIO/PHOTO/VIDEO` style, title and tag,
-   and the resulting note must obey the same privacy and validation rules.
+10. **Macros** — the six-card top rail (music, photo, video, calendar, todolist, idea) is a
+   shortcut, not a separate entity: it opens the normal composer prefilled with the matching
+   `AUDIO/PHOTO/VIDEO/CALENDAR/TODO/IDEA` style, title, tag and (for calendar) `eventAt`.
+   Resulting notes obey the same privacy, validation and clamping rules.
 
 ## Verification Gate
 Never declare a feature done while `sdk:test`, `api:test`, `api:build`, `web:build` fail.

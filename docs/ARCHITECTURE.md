@@ -18,7 +18,10 @@ Lemon Boards — ограниченная интерактивная доска 
 - **Character attribution** — автор заметки — канонический персонаж Lemon Heroes,
   плюс рабочая станция `ПК-1/ПК-2/ПК-3`.
 - **Media first** — фото/аудио/видео через Lemon Media Hub с быстрым плеером.
+- **Quick macros** — лента из шести макросов под шапкой: медиа, календарь, todolist, идея.
 - **Todo progress** — чек-лист с процентом выполнения прямо на карточке.
+- **Idea & Calendar types** — заметки `IDEA` (💡) и `CALENDAR` (📅 с `eventAt`).
+- **Fullscreen canvas** — холст вписывается в экран без скроллов, панели — «острова».
 - **Privacy + agent flag** — как в TimeLines: `PRIVATE`/`PUBLIC`, участники и
   `allowAgents` (запрет AI-агентам, MCP и токенам).
 - **Lemon Seasons neurons** — каждая доска привязана к stream/feed и проецирует заметки.
@@ -98,11 +101,13 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 
 ### `board_notes`
 
-Позиция (`x`, `y`, `z_index`, `width`), стиль (`MESSAGE|CLUSTER|STICKY|PHOTO|AUDIO|VIDEO|TODO`),
+Позиция (`x`, `y`, `z_index`, `width`),
+стиль (`MESSAGE|CLUSTER|STICKY|PHOTO|AUDIO|VIDEO|TODO|IDEA|CALENDAR`),
 снимок персонажа (`actor_id/name/avatar/accent/title`), `workstation_user`,
 автор (`author_profile_id/name`), контент, `status_emoji`, `accent_color`, `has_pin`,
 `is_pinned` + `pinned_at`, `tags[]`, ссылка (`link_title/url`), `media JSONB`,
-`todo_items JSONB`, `seasons_note_id`, `seasons_synced_at`.
+`todo_items JSONB`, `event_at` (дата события для `CALENDAR`), `seasons_note_id`,
+`seasons_synced_at`.
 
 Снимок персонажа хранится в заметке, чтобы доска рендерилась без живого Lemon Universe.
 
@@ -190,9 +195,10 @@ Swagger: `http://localhost:3060/api/docs`.
   min(stageW / boardW, stageH / boardH)`; пользовательский зум — множитель над fit
   (`100%` = весь холст на экране). Шапка доски и панель фильтров/зума — плавающие
   стеклянные «острова» (`pointer-events-none` у обёрток, `auto` у панелей).
-- **Медиа-макросы:** `BoardMacroDock` с тремя карточками (музыка/фото/видео) стоит справа
-  на холсте. Клик отдаёт `kind`, координаты и экранную точку; `BoardWorkspacePage`
-  открывает `QuickNoteComposer` по центру с предзаполненными `style`, `content` и `tags`.
+- **Медиа-макросы:** `BoardMacroDock` — горизонтальная лента из шести карточек
+  (музыка/фото/видео/календарь/todolist/idea) под шапкой доски с отступом 12 px.
+  Клик отдаёт `kind`; `BoardWorkspacePage` открывает `QuickNoteComposer` по центру с
+  предзаполненными `style`, `content`, `tags`, а для календаря — `eventAt`.
 - Компоненты: `BoardTopbar`, `BoardToolbar`, `BoardCanvas`, `BoardMacroDock`,
   `BoardNoteCard`, `BoardScenery`, `QuickNoteComposer`, `NoteEditModal`,
   `BoardCreateModal`, `BoardSettingsModal`, `PinnedTray`, `MediaPlayer`,
@@ -210,12 +216,12 @@ Swagger: `http://localhost:3060/api/docs`.
 
 ```powershell
 npm run sdk:test        # геометрия, темы, приватность, todo
-npm run api:test        # 3 интеграционных сценария на реальном PostgreSQL
+npm run api:test        # 4 интеграционных сценария на реальном PostgreSQL
 npm run api:build
 npm run web:build
 ```
 
-- SDK-тесты: `packages/boards-sdk/test/boards-sdk.test.ts` (10 тестов).
+- SDK-тесты: `packages/boards-sdk/test/boards-sdk.test.ts` (11 тестов).
 - API-тесты: `server/test/boards.test.ts` — CRUD, clamp, todo, pin, фильтры,
   приватность, участники, allowAgents, MCP guardrails.
 - API-тесты используют `DATABASE_URL` (по умолчанию локальная БД `:5446`) и
