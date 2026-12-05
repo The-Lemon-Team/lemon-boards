@@ -1,0 +1,69 @@
+<aside
+  class="board-island board-tool-panel board-tool-panel--resources"
+  [class.board-tool-panel--section]="layout() === 'section'"
+  aria-label="Ресурсы доски"
+>
+  <header class="board-tool-panel__head">
+    <span class="board-tool-panel__icon" aria-hidden="true">🧩</span>
+    <div class="min-w-0 flex-1">
+      <h2 class="board-tool-panel__title">Panel1 · Ресурсы</h2>
+      <p class="board-tool-panel__subtitle">{{ activeCount() }} подключено · {{ modeLabel() }}</p>
+    </div>
+    @if (closable()) {
+      <button type="button" class="board-tool-panel__close" (click)="close.emit()" aria-label="Свернуть панель" title="Свернуть">
+        ✕
+      </button>
+    }
+  </header>
+
+  <div class="board-tool-panel__body">
+    @for (link of links(); track link.id) {
+      <article class="resource-card" [class.resource-card--disabled]="!link.enabled">
+        <div class="resource-card__head">
+          <span class="resource-card__icon" aria-hidden="true">{{ link.icon }}</span>
+          <div class="min-w-0 flex-1">
+            <h3 class="resource-card__title">{{ link.title }}</h3>
+            <p class="resource-card__hint">{{ link.hint }}</p>
+          </div>
+          <span
+            class="resource-card__state"
+            [class.resource-card__state--online]="link.state === 'online'"
+            [class.resource-card__state--offline]="link.state === 'offline'"
+            [title]="link.state === 'online' ? 'Сервис доступен' : link.state === 'offline' ? 'Сервис недоступен' : 'Интеграция выключена'"
+          ></span>
+        </div>
+
+        <div class="resource-card__actions">
+          @if (link.url) {
+            <a
+              class="resource-card__link"
+              [href]="link.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              [title]="'Открыть ' + link.title"
+            >
+              Открыть ↗
+            </a>
+          } @else {
+            <span class="resource-card__link resource-card__link--muted">
+              {{ link.enabled ? 'Ссылка появится после синхронизации' : 'Не подключено' }}
+            </span>
+          }
+        </div>
+      </article>
+    }
+
+    @if (canManage()) {
+      <button type="button" class="board-tool-panel__action" (click)="configure.emit()">
+        ⚙ Настроить интеграции
+      </button>
+      @if (board().seasonsEnabled) {
+        <button type="button" class="board-tool-panel__action" (click)="syncSeasons.emit()">
+          🍋 Синхронизировать Seasons
+        </button>
+      }
+    } @else {
+      <p class="board-tool-panel__hint">Интеграциями управляет владелец или редактор доски.</p>
+    }
+  </div>
+</aside>
