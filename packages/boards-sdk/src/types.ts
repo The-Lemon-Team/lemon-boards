@@ -1,0 +1,317 @@
+/**
+ * Lemon Boards — shared domain contracts.
+ *
+ * These types are used by the NestJS API, the Angular client and the MCP executor,
+ * so both sides can never drift on board geometry, privacy or note payloads.
+ */
+
+export type BoardPrivacy = 'PUBLIC' | 'PRIVATE';
+export type BoardMemberRole = 'OWNER' | 'EDITOR' | 'MEMBER' | 'AGENT' | 'VIEWER';
+export type ProfileType = 'HUMAN' | 'AGENT' | 'GM';
+export type WorkstationUser = 'ПК-1' | 'ПК-2' | 'ПК-3';
+export type TowerElement = 'GENESIS' | 'EARTH' | 'WATER' | 'FIRE' | 'AIR';
+
+export type NoteStyle = 'MESSAGE' | 'CLUSTER' | 'STICKY' | 'PHOTO' | 'AUDIO' | 'VIDEO' | 'TODO';
+export type NoteMediaKind = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
+export type AccentColor = 'lavender' | 'mint' | 'peach' | 'sky' | 'lemon' | 'rose';
+export type TodoPriority = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export type BoardThemePreset =
+  | 'pastel-day'
+  | 'mint-garden'
+  | 'lavender-dusk'
+  | 'sunset-peach'
+  | 'midnight-ink';
+export type BoardPattern = 'grid' | 'dots' | 'waves' | 'stars' | 'none';
+export type BoardDecoration = 'city' | 'clouds' | 'leaves' | 'sun' | 'stars' | 'none';
+
+/** Full visual configuration of a board (stored as JSONB, editable per board). */
+export interface BoardStyleConfig {
+  preset: BoardThemePreset;
+  /** Three-stop horizontal canvas gradient (left → right). */
+  gradient: [string, string, string];
+  pattern: BoardPattern;
+  /** Hex accent used for primary actions and the active pin. */
+  accent: string;
+  /** Base tint of frosted note cards. */
+  cardTint: string;
+  /** Card glass opacity, 0.55 – 0.98. */
+  cardOpacity: number;
+  /** Dark canvases flip card ink and outline colors. */
+  isDark: boolean;
+  decorations: BoardDecoration[];
+}
+
+export interface BoardMemberView {
+  boardId: string;
+  profileId: string;
+  profileName: string | null;
+  profileType: ProfileType;
+  role: BoardMemberRole;
+  canPost: boolean;
+  canPin: boolean;
+  addedByProfileId: string | null;
+  createdAt: string;
+}
+
+export interface BoardView {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  width: number;
+  height: number;
+  style: BoardStyleConfig;
+  privacy: BoardPrivacy;
+  allowAgents: boolean;
+  ownerProfileId: string;
+  ownerProfileName: string | null;
+  defaultActorId: string | null;
+  towerElement: TowerElement | null;
+  seasonsStreamSlug: string;
+  seasonsFeedSlug: string;
+  isArchived: boolean;
+  isDefault: boolean;
+  notesCount: number;
+  pinnedCount: number;
+  members: BoardMemberView[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BoardActor {
+  id: string;
+  handle: string;
+  name: string;
+  title: string;
+  avatarIcon: string;
+  avatarImageUrl: string | null;
+  accentColor: string;
+  category: string;
+  tower: TowerElement | null;
+  isLead: boolean;
+  quote: string | null;
+}
+
+export interface BoardNoteMedia {
+  id: string;
+  mediaAssetId: string | null;
+  url: string;
+  thumbnailUrl: string | null;
+  filename: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  kind: NoteMediaKind;
+  durationSeconds: number | null;
+  width: number | null;
+  height: number | null;
+  caption: string | null;
+}
+
+export interface BoardTodoItem {
+  id: string;
+  title: string;
+  completed: boolean;
+  priority: TodoPriority;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface BoardTodoStats {
+  total: number;
+  completed: number;
+  pending: number;
+  percent: number;
+}
+
+export interface BoardNoteView {
+  id: string;
+  boardId: string;
+  x: number;
+  y: number;
+  zIndex: number;
+  width: number;
+  style: NoteStyle;
+  actorId: string | null;
+  actorName: string;
+  actorAvatar: string | null;
+  actorAccent: string | null;
+  actorTitle: string | null;
+  workstationUser: WorkstationUser | null;
+  authorProfileId: string | null;
+  authorProfileName: string | null;
+  content: string;
+  statusEmoji: string | null;
+  accentColor: AccentColor;
+  hasPin: boolean;
+  isPinned: boolean;
+  pinnedAt: string | null;
+  tags: string[];
+  linkTitle: string | null;
+  linkUrl: string | null;
+  media: BoardNoteMedia[];
+  todoItems: BoardTodoItem[];
+  todoStats: BoardTodoStats;
+  seasonsNoteId: string | null;
+  seasonsSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ─────────────────────────── Input contracts ─────────────────────────── */
+
+export interface CreateBoardInput {
+  title: string;
+  slug?: string;
+  description?: string;
+  width?: number;
+  height?: number;
+  style?: Partial<BoardStyleConfig>;
+  privacy?: BoardPrivacy;
+  allowAgents?: boolean;
+  defaultActorId?: string | null;
+  towerElement?: TowerElement | null;
+  seasonsStreamSlug?: string;
+  seasonsFeedSlug?: string;
+  isDefault?: boolean;
+}
+
+export type UpdateBoardInput = Partial<CreateBoardInput> & {
+  isArchived?: boolean;
+};
+
+export interface BoardMemberInput {
+  profileId: string;
+  profileName?: string;
+  profileType?: ProfileType;
+  role?: BoardMemberRole;
+  canPost?: boolean;
+  canPin?: boolean;
+}
+
+export interface CreateNoteMediaInput {
+  id?: string;
+  mediaAssetId?: string | null;
+  url: string;
+  thumbnailUrl?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  kind?: NoteMediaKind;
+  durationSeconds?: number | null;
+  width?: number | null;
+  height?: number | null;
+  caption?: string | null;
+}
+
+export interface CreateTodoItemInput {
+  id?: string;
+  title: string;
+  completed?: boolean;
+  priority?: TodoPriority;
+}
+
+export interface CreateNoteInput {
+  x: number;
+  y: number;
+  content?: string;
+  style?: NoteStyle;
+  accentColor?: AccentColor;
+  tags?: string[];
+  actorId?: string | null;
+  actorName?: string | null;
+  actorAvatar?: string | null;
+  actorAccent?: string | null;
+  actorTitle?: string | null;
+  workstationUser?: WorkstationUser | string | null;
+  statusEmoji?: string | null;
+  linkTitle?: string | null;
+  linkUrl?: string | null;
+  hasPin?: boolean;
+  isPinned?: boolean;
+  width?: number;
+  media?: CreateNoteMediaInput[];
+  todoItems?: CreateTodoItemInput[];
+}
+
+export interface UpdateNoteInput {
+  content?: string;
+  style?: NoteStyle;
+  accentColor?: AccentColor;
+  tags?: string[];
+  statusEmoji?: string | null;
+  linkTitle?: string | null;
+  linkUrl?: string | null;
+  hasPin?: boolean;
+  isPinned?: boolean;
+  width?: number;
+  media?: CreateNoteMediaInput[];
+  todoItems?: CreateTodoItemInput[];
+  actorId?: string | null;
+}
+
+export interface MoveNoteInput {
+  x: number;
+  y: number;
+  bringToFront?: boolean;
+}
+
+export interface BoardNoteFilters {
+  tag?: string;
+  actorId?: string;
+  style?: NoteStyle;
+  pinnedOnly?: boolean;
+  search?: string;
+  workstationUser?: WorkstationUser;
+}
+
+export interface DeckSeasonsSyncStatus {
+  connected: boolean;
+  baseUrl: string;
+  streamSlug: string;
+  feedSlug?: string;
+  lastSyncedAt?: string | null;
+  error?: string;
+}
+
+export interface SeasonsSyncResult {
+  synced: boolean;
+  noteId: string | null;
+  feedSlug: string;
+  error?: string;
+}
+
+/* ─────────────────────── Identity & guardrails ─────────────────────── */
+
+/** Resolved caller of an API/MCP request (headers → context). */
+export interface RequestIdentity {
+  profileId: string;
+  profileName: string;
+  profileType: ProfileType;
+  workstationUser: WorkstationUser | null;
+  isMcp: boolean;
+  isTokenAuth: boolean;
+  isAdmin: boolean;
+}
+
+export interface BoardAccessContext {
+  isAdmin?: boolean;
+  isAgent?: boolean;
+  isMcp?: boolean;
+  isTokenAuth?: boolean;
+}
+
+export interface BoardPrivacySubject {
+  id: string;
+  privacy: BoardPrivacy;
+  allowAgents?: boolean;
+  ownerProfileId?: string | null;
+}
+
+export interface BoardMemberPermission {
+  boardId: string;
+  profileId: string;
+  role: BoardMemberRole;
+  canPost: boolean;
+  canPin?: boolean;
+}

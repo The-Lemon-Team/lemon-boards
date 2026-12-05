@@ -1,0 +1,476 @@
+import {
+  AccentColor,
+  BoardAccessContext,
+  BoardMemberPermission,
+  BoardMemberRole,
+  BoardNoteMedia,
+  BoardPrivacy,
+  BoardPrivacySubject,
+  BoardStyleConfig,
+  BoardThemePreset,
+  BoardTodoItem,
+  BoardTodoStats,
+  NoteMediaKind,
+  NoteStyle,
+  ProfileType,
+  TodoPriority,
+  TowerElement,
+  WorkstationUser,
+} from './types';
+
+/* ───────────────────────────── Geometry ───────────────────────────── */
+
+export const BOARD_LIMITS = {
+  minWidth: 720,
+  maxWidth: 4096,
+  minHeight: 480,
+  maxHeight: 2400,
+  defaultWidth: 1920,
+  defaultHeight: 1080,
+  /** Free space kept between a note anchor and the canvas edge. */
+  marginX: 28,
+  marginY: 28,
+  /** Extra room below the anchor for the decorative pin stem. */
+  pinStem: 22,
+  minNoteWidth: 220,
+  maxNoteWidth: 420,
+  defaultNoteWidth: 280,
+} as const;
+
+export function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(value, max));
+}
+
+export interface ClampNotePositionInput {
+  x: number;
+  y: number;
+  boardWidth: number;
+  boardHeight: number;
+  noteWidth?: number;
+}
+
+/**
+ * Clamps a note anchor into the bounded canvas. `x` is the horizontal pin point,
+ * `y` is the pin tip; the card itself is drawn upward with translate(-50%, -100%).
+ */
+export function clampNotePosition(input: ClampNotePositionInput): { x: number; y: number } {
+  const width = clamp(input.boardWidth, BOARD_LIMITS.minWidth, BOARD_LIMITS.maxWidth);
+  const height = clamp(input.boardHeight, BOARD_LIMITS.minHeight, BOARD_LIMITS.maxHeight);
+  const noteWidth = clamp(
+    input.noteWidth ?? BOARD_LIMITS.defaultNoteWidth,
+    BOARD_LIMITS.minNoteWidth,
+    BOARD_LIMITS.maxNoteWidth,
+  );
+  const half = noteWidth / 2;
+  const x = clamp(input.x, Math.max(BOARD_LIMITS.marginX, half), width - Math.max(BOARD_LIMITS.marginX, half));
+  const y = clamp(input.y, BOARD_LIMITS.marginY + 80, height - BOARD_LIMITS.marginY - BOARD_LIMITS.pinStem);
+  return { x: round(x), y: round(y) };
+}
+
+export function round(value: number, precision = 1): number {
+  const factor = 10 ** precision;
+  return Math.round(value * factor) / factor;
+}
+
+export function clampBoardSize(width?: number, height?: number): { width: number; height: number } {
+  return {
+    width: Math.round(clamp(width ?? BOARD_LIMITS.defaultWidth, BOARD_LIMITS.minWidth, BOARD_LIMITS.maxWidth)),
+    height: Math.round(clamp(height ?? BOARD_LIMITS.defaultHeight, BOARD_LIMITS.minHeight, BOARD_LIMITS.maxHeight)),
+  };
+}
+
+export function nextZIndex(notes: Array<{ zIndex: number }>): number {
+  return notes.reduce((max, note) => Math.max(max, note.zIndex), 0) + 1;
+}
+
+/* ─────────────────────────────── Slugs ─────────────────────────────── */
+
+const TRANSLIT: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i',
+  й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't',
+  у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '',
+  э: 'e', ю: 'yu', я: 'ya',
+};
+
+export function normalizeBoardSlug(input: string): string {
+  const raw = (input || '').trim().toLowerCase();
+  const transliterated = raw
+    .split('')
+    .map((char) => TRANSLIT[char] ?? char)
+    .join('');
+  const slug = transliterated
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+  return slug || 'board';
+}
+
+export function withSlugSuffix(slug: string, index: number): string {
+  if (index <= 1) return slug;
+  const suffix = `-${index}`;
+  return `${slug.slice(0, 48 - suffix.length)}${suffix}`;
+}
+
+/* ────────────────────────── Normalization ────────────────────────── */
+
+export function normalizeWorkstationUser(raw?: string | null): WorkstationUser | null {
+  if (!raw) return null;
+  const cleaned = String(raw).toUpperCase().replace(/[\s_-]/g, '');
+  if (cleaned === 'ПК1' || cleaned === 'PC1' || cleaned === '1') return 'ПК-1';
+  if (cleaned === 'ПК2' || cleaned === 'PC2' || cleaned === '2') return 'ПК-2';
+  if (cleaned === 'ПК3' || cleaned === 'PC3' || cleaned === '3') return 'ПК-3';
+  return null;
+}
+
+export const WORKSTATIONS: readonly WorkstationUser[] = ['ПК-1', 'ПК-2', 'ПК-3'];
+
+export const WORKSTATION_META: Record<WorkstationUser, { label: string; hint: string; icon: string }> = {
+  'ПК-1': { label: 'ПК-1', hint: 'Основная рабочая станция', icon: '🖥️' },
+  'ПК-2': { label: 'ПК-2', hint: 'Вторая станция / дизайн', icon: '🎨' },
+  'ПК-3': { label: 'ПК-3', hint: 'Третья станция / верификация', icon: '🧪' },
+};
+
+export function normalizeTags(raw?: string[] | string | null): string[] {
+  if (!raw) return [];
+  const list = Array.isArray(raw) ? raw : String(raw).split(',');
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of list) {
+    const tag = String(item).trim().replace(/^#+/, '').replace(/\s+/g, ' ').slice(0, 32);
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(tag);
+    if (result.length >= 12) break;
+  }
+  return result;
+}
+
+export function normalizePrivacy(raw?: string | null): BoardPrivacy {
+  return String(raw ?? '').toUpperCase() === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
+}
+
+export function normalizeProfileType(raw?: string | null): ProfileType {
+  const value = String(raw ?? '').toUpperCase();
+  if (value === 'AGENT') return 'AGENT';
+  if (value === 'GM') return 'GM';
+  return 'HUMAN';
+}
+
+export function normalizeNoteStyle(raw?: string | null): NoteStyle {
+  const value = String(raw ?? '').toUpperCase();
+  const allowed: NoteStyle[] = ['MESSAGE', 'CLUSTER', 'STICKY', 'PHOTO', 'AUDIO', 'VIDEO', 'TODO'];
+  return (allowed as string[]).includes(value) ? (value as NoteStyle) : 'MESSAGE';
+}
+
+export function normalizeAccentColor(raw?: string | null): AccentColor {
+  const value = String(raw ?? '').toLowerCase();
+  const allowed: AccentColor[] = ['lavender', 'mint', 'peach', 'sky', 'lemon', 'rose'];
+  return (allowed as string[]).includes(value) ? (value as AccentColor) : 'lavender';
+}
+
+export function normalizeTodoPriority(raw?: string | null): TodoPriority {
+  const value = String(raw ?? '').toUpperCase();
+  if (value === 'LOW' || value === 'HIGH') return value;
+  return 'MEDIUM';
+}
+
+export function normalizeTowerElement(raw?: string | null): TowerElement | null {
+  const value = String(raw ?? '').toUpperCase();
+  if (value === 'GENESIS' || value === 'EARTH' || value === 'WATER' || value === 'FIRE' || value === 'AIR') {
+    return value as TowerElement;
+  }
+  return null;
+}
+
+export function mediaKindFromMime(mime?: string | null): NoteMediaKind {
+  const clean = String(mime ?? '').toLowerCase();
+  if (clean.startsWith('video/')) return 'VIDEO';
+  if (clean.startsWith('audio/')) return 'AUDIO';
+  if (clean.startsWith('image/')) return 'IMAGE';
+  return 'DOCUMENT';
+}
+
+/* ────────────────────────────── Todo ────────────────────────────── */
+
+export function computeTodoProgress(items?: Array<Pick<BoardTodoItem, 'completed'>> | null): BoardTodoStats {
+  const list = items ?? [];
+  const total = list.length;
+  const completed = list.filter((item) => Boolean(item.completed)).length;
+  return {
+    total,
+    completed,
+    pending: total - completed,
+    percent: total === 0 ? 0 : Math.round((completed / total) * 100),
+  };
+}
+
+/* ─────────────────────────── Theme presets ─────────────────────────── */
+
+export const BOARD_STYLE_PRESETS: Record<BoardThemePreset, BoardStyleConfig> = {
+  'pastel-day': {
+    preset: 'pastel-day',
+    gradient: ['#FEFCE8', '#F0F9FF', '#EDE9FE'],
+    pattern: 'grid',
+    accent: '#630ED4',
+    cardTint: '#FFFFFF',
+    cardOpacity: 0.88,
+    isDark: false,
+    decorations: ['city'],
+  },
+  'mint-garden': {
+    preset: 'mint-garden',
+    gradient: ['#F0FDF4', '#ECFEFF', '#DCFCE7'],
+    pattern: 'dots',
+    accent: '#047857',
+    cardTint: '#FFFFFF',
+    cardOpacity: 0.9,
+    isDark: false,
+    decorations: ['leaves'],
+  },
+  'lavender-dusk': {
+    preset: 'lavender-dusk',
+    gradient: ['#EDE9FE', '#E0E7FF', '#FCE7F3'],
+    pattern: 'waves',
+    accent: '#6D28D9',
+    cardTint: '#FFFFFF',
+    cardOpacity: 0.9,
+    isDark: false,
+    decorations: ['clouds'],
+  },
+  'sunset-peach': {
+    preset: 'sunset-peach',
+    gradient: ['#FFF7ED', '#FFEDD5', '#FECDD3'],
+    pattern: 'grid',
+    accent: '#C2410C',
+    cardTint: '#FFFBF5',
+    cardOpacity: 0.92,
+    isDark: false,
+    decorations: ['sun'],
+  },
+  'midnight-ink': {
+    preset: 'midnight-ink',
+    gradient: ['#0B1120', '#1E1B4B', '#312E81'],
+    pattern: 'stars',
+    accent: '#A78BFA',
+    cardTint: '#1E293B',
+    cardOpacity: 0.74,
+    isDark: true,
+    decorations: ['stars'],
+  },
+};
+
+export const BOARD_THEME_PRESETS: readonly BoardThemePreset[] = Object.keys(
+  BOARD_STYLE_PRESETS,
+) as BoardThemePreset[];
+
+export const DEFAULT_BOARD_STYLE: BoardStyleConfig = { ...BOARD_STYLE_PRESETS['pastel-day'] };
+
+const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
+const PATTERNS = ['grid', 'dots', 'waves', 'stars', 'none'] as const;
+const DECORATIONS = ['city', 'clouds', 'leaves', 'sun', 'stars', 'none'] as const;
+
+/** Coerces any partial/legacy board style into a complete, safe config. */
+export function normalizeBoardStyle(input?: Partial<BoardStyleConfig> | null): BoardStyleConfig {
+  const presetKey = (input?.preset ?? 'pastel-day') as BoardThemePreset;
+  const base = BOARD_STYLE_PRESETS[presetKey] ?? DEFAULT_BOARD_STYLE;
+  const gradient = Array.isArray(input?.gradient) && input.gradient.length === 3
+    ? input.gradient.filter((color) => typeof color === 'string' && HEX_COLOR_RE.test(color))
+    : [];
+  const pattern = PATTERNS.includes((input?.pattern ?? base.pattern) as (typeof PATTERNS)[number])
+    ? (input?.pattern as BoardStyleConfig['pattern'])
+    : base.pattern;
+  const decorations = Array.isArray(input?.decorations)
+    ? input.decorations.filter((item): item is BoardStyleConfig['decorations'][number] =>
+        DECORATIONS.includes(item as (typeof DECORATIONS)[number]),
+      )
+    : base.decorations;
+
+  return {
+    preset: base.preset,
+    gradient: gradient.length === 3 ? (gradient as [string, string, string]) : [...base.gradient],
+    pattern,
+    accent: HEX_COLOR_RE.test(input?.accent ?? '') ? input!.accent! : base.accent,
+    cardTint: HEX_COLOR_RE.test(input?.cardTint ?? '') ? input!.cardTint! : base.cardTint,
+    cardOpacity: clamp(input?.cardOpacity ?? base.cardOpacity, 0.55, 0.98),
+    isDark: input?.isDark ?? base.isDark,
+    decorations: decorations.length > 0 ? decorations : base.decorations,
+  };
+}
+
+/* ───────────────────────────── Accents ───────────────────────────── */
+
+export interface NoteAccentTokens {
+  bg: string;
+  ink: string;
+  border: string;
+  dot: string;
+}
+
+export const ACCENT_COLORS: readonly AccentColor[] = ['lavender', 'mint', 'peach', 'sky', 'lemon', 'rose'];
+
+export const NOTE_ACCENT_TOKENS: Record<AccentColor, NoteAccentTokens> = {
+  lavender: { bg: '#EDE9FE', ink: '#4C1D95', border: 'rgba(124, 58, 237, 0.28)', dot: '#8B5CF6' },
+  mint: { bg: '#DCFCE7', ink: '#14532D', border: 'rgba(16, 185, 129, 0.28)', dot: '#10B981' },
+  peach: { bg: '#FFEDD5', ink: '#7C2D12', border: 'rgba(249, 115, 22, 0.28)', dot: '#F97316' },
+  sky: { bg: '#E0F2FE', ink: '#0C4A6E', border: 'rgba(14, 165, 233, 0.28)', dot: '#0EA5E9' },
+  lemon: { bg: '#FEF9C3', ink: '#713F12', border: 'rgba(234, 179, 8, 0.32)', dot: '#EAB308' },
+  rose: { bg: '#FCE7F3', ink: '#831843', border: 'rgba(236, 72, 153, 0.28)', dot: '#EC4899' },
+};
+
+export const NOTE_STYLES: readonly NoteStyle[] = [
+  'MESSAGE',
+  'CLUSTER',
+  'STICKY',
+  'PHOTO',
+  'AUDIO',
+  'VIDEO',
+  'TODO',
+];
+
+/* ───────────────────────── Board privacy ───────────────────────── */
+
+function normalizeAccessContext(ctxOrAdmin: boolean | BoardAccessContext = false): BoardAccessContext {
+  return typeof ctxOrAdmin === 'boolean' ? { isAdmin: ctxOrAdmin } : ctxOrAdmin ?? {};
+}
+
+/**
+ * The `allowAgents = false` invariant: the board is closed to MCP, agent profiles,
+ * admin bypass and API tokens — exactly like the TimeLines private-diary guardrail.
+ */
+export function isAgentAccessBlocked(
+  board: Pick<BoardPrivacySubject, 'allowAgents'>,
+  ctxOrAdmin: boolean | BoardAccessContext = false,
+): boolean {
+  if (board.allowAgents !== false) return false;
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  return Boolean(ctx.isMcp || ctx.isAgent || ctx.isAdmin || ctx.isTokenAuth);
+}
+
+export function canViewBoard(
+  board: BoardPrivacySubject,
+  profileId: string | null | undefined,
+  members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
+): boolean {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(board, ctx)) return false;
+  if (board.privacy === 'PUBLIC') return true;
+  if (!profileId) return false;
+  if (board.ownerProfileId === profileId) return true;
+  return members.some(
+    (member) =>
+      member.boardId === board.id &&
+      member.profileId === profileId &&
+      !(board.allowAgents === false && member.role === 'AGENT'),
+  );
+}
+
+export function canPostToBoard(
+  board: BoardPrivacySubject,
+  profileId: string | null | undefined,
+  members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
+): boolean {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(board, ctx)) return false;
+  if (!profileId) return false;
+  if (board.ownerProfileId === profileId) return true;
+  const member = members.find((m) => m.boardId === board.id && m.profileId === profileId);
+  if (member) {
+    if (board.allowAgents === false && member.role === 'AGENT') return false;
+    return member.role !== 'VIEWER' && member.canPost;
+  }
+  return board.privacy === 'PUBLIC';
+}
+
+export function canPinNotes(
+  board: BoardPrivacySubject,
+  profileId: string | null | undefined,
+  members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
+): boolean {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(board, ctx)) return false;
+  if (!profileId) return false;
+  if (board.ownerProfileId === profileId) return true;
+  const member = members.find((m) => m.boardId === board.id && m.profileId === profileId);
+  if (member) {
+    if (board.allowAgents === false && member.role === 'AGENT') return false;
+    return member.role !== 'VIEWER' && member.canPin !== false;
+  }
+  return board.privacy === 'PUBLIC';
+}
+
+export function canManageBoardMembers(
+  board: BoardPrivacySubject,
+  profileId: string | null | undefined,
+  members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
+): boolean {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(board, ctx)) return false;
+  if (ctx.isAdmin && board.privacy === 'PUBLIC') return true;
+  if (!profileId) return false;
+  if (board.ownerProfileId === profileId) return true;
+  const member = members.find((m) => m.boardId === board.id && m.profileId === profileId);
+  return Boolean(member && (member.role === 'OWNER' || member.role === 'EDITOR'));
+}
+
+/** Author may always mutate own note; otherwise board edit rights are required. */
+export function canMutateNote(
+  board: BoardPrivacySubject,
+  note: { authorProfileId: string | null },
+  profileId: string | null | undefined,
+  members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
+): boolean {
+  if (note.authorProfileId && note.authorProfileId === profileId) return true;
+  return canPostToBoard(board, profileId, members, ctxOrAdmin);
+}
+
+export function isBoardManagerRole(role: BoardMemberRole): boolean {
+  return role === 'OWNER' || role === 'EDITOR';
+}
+
+/* ─────────────────────────── Seasons ─────────────────────────── */
+
+export const BOARDS_SEASONS_STREAM_SLUG = 'lemon-boards';
+
+export function seasonsFeedSlugForBoard(slug: string): string {
+  return `boards-${slug}`.slice(0, 64);
+}
+
+export function buildNoteExternalId(boardId: string, noteId: string): string {
+  return `lemon-boards:${boardId}:note:${noteId}`;
+}
+
+/* ─────────────────────────── Misc helpers ─────────────────────────── */
+
+export function isSameTag(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+export function needsSeasonsSync(note: { seasonsNoteId: string | null }): boolean {
+  return !note.seasonsNoteId;
+}
+
+export function mediaTitle(media: Pick<BoardNoteMedia, 'filename' | 'caption' | 'kind'>, index = 0): string {
+  return media.caption?.trim() || media.filename?.trim() || `Медиа ${index + 1}`;
+}
+
+export function parseJsonArray<T>(raw: unknown, fallback: T[] = []): T[] {
+  if (Array.isArray(raw)) return raw as T[];
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as T[]) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
