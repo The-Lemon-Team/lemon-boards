@@ -3,7 +3,9 @@
   [class.note-card--pinned]="note().isPinned"
   [class.note-card--sticky]="isSticky()"
   [class.note-card--cluster]="isCluster()"
-  [class.note-card--glass]="!isSticky() && !isCluster()"
+  [class.note-card--idea]="isIdea()"
+  [class.note-card--calendar]="isCalendar()"
+  [class.note-card--glass]="!isSticky() && !isCluster() && !isIdea() && !isCalendar()"
   [style.width.px]="note().width"
   (dblclick)="onDoubleClick($event)"
 >
@@ -75,6 +77,15 @@
   }
 
   <div class="px-3 pb-3 pt-1.5">
+    @if (isCalendar() && eventLabel()) {
+      <div class="calendar-badge mb-1.5">
+        <span aria-hidden="true">📅</span>
+        <span>{{ eventLabel() }}</span>
+      </div>
+    }
+    @if (isIdea()) {
+      <span class="idea-mark" aria-hidden="true">💡</span>
+    }
     @if (note().content) {
       <div
         class="markdown-lite break-words text-[13px] leading-[1.45]"
@@ -155,10 +166,5 @@
       </div>
     }
   </div>
-
-  @if (note().hasPin) {
-    <span class="note-pin-stem" aria-hidden="true"></span>
-    <span class="note-pin-dot" aria-hidden="true"></span>
-  }
 </article>
 

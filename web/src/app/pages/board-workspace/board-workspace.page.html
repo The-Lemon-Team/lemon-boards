@@ -24,7 +24,6 @@
         [canEdit]="store.canPost()"
         [canDelete]="store.canPost()"
         (canvasClick)="onCanvasClick($event)"
-        (macroPick)="onMacroPick($event)"
         (noteMoved)="store.moveNote($event.note, $event.x, $event.y)"
         (noteActivated)="store.bringToFront($event)"
         (noteEdit)="onEdit($event)"
@@ -34,7 +33,7 @@
         (todoToggle)="onTodoToggle($event)"
       />
 
-      <div class="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-3 pt-3">
+      <div class="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col items-center gap-3 px-3 pt-3">
         <div class="glass-float pointer-events-auto w-full max-w-[1560px] rounded-3xl px-4 py-2.5">
           <app-board-topbar
             [board]="board"
@@ -46,6 +45,9 @@
             (togglePinned)="pinnedOpen.set(!pinnedOpen())"
             (addNote)="openComposerAtCenter()"
           />
+        </div>
+        <div class="pointer-events-auto w-full max-w-[1240px]">
+          <app-board-macro-dock (picked)="onMacroPick($event)" />
         </div>
       </div>
 
@@ -105,6 +107,8 @@
           [initialStyle]="composerPrefill().style"
           [initialContent]="composerPrefill().content"
           [initialTags]="composerPrefill().tags"
+          [initialTodoText]="composerPrefill().todoText"
+          [initialEventAt]="composerPrefill().eventAt"
           (actorIdChange)="onActorChange($event)"
           (create)="onCreate($event)"
           (cancel)="composerPoint.set(null)"

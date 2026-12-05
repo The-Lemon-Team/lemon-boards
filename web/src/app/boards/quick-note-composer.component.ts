@@ -25,7 +25,7 @@ import {
   normalizeTags,
 } from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
-import { NOTE_STYLE_META } from '../core/board-style.utils';
+import { NOTE_STYLE_META, toDatetimeLocalValue } from '../core/board-style.utils';
 import { ToastService } from '../core/toast.service';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 
@@ -56,6 +56,8 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly initialStyle = input<NoteStyle>('MESSAGE');
   readonly initialContent = input('');
   readonly initialTags = input('');
+  readonly initialTodoText = input('');
+  readonly initialEventAt = input<string | null>(null);
 
   readonly create = output<CreateNoteInput>();
   readonly cancel = output<void>();
@@ -65,6 +67,7 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly accent = signal<AccentColor>('lavender');
   readonly tagsText = signal('');
   readonly todoText = signal('');
+  readonly eventAt = signal<string | null>(null);
   readonly linkTitle = signal('');
   readonly linkUrl = signal('');
   readonly pinned = signal(false);
@@ -77,6 +80,7 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly accents: readonly AccentColor[] = ACCENT_COLORS;
   readonly accentTokens = NOTE_ACCENT_TOKENS;
   readonly styleMeta = NOTE_STYLE_META;
+  readonly toDatetimeLocalValue = toDatetimeLocalValue;
 
   readonly selectedActor = computed<BoardActor | null>(
     () => this.actors().find((actor) => actor.id === this.actorId()) ?? this.actors()[0] ?? null,
@@ -103,6 +107,12 @@ export class QuickNoteComposerComponent implements OnInit {
     this.style.set(this.initialStyle());
     if (this.initialContent()) this.content.set(this.initialContent());
     if (this.initialTags()) this.tagsText.set(this.initialTags());
+    if (this.initialTodoText()) this.todoText.set(this.initialTodoText());
+    if (this.initialStyle() === 'TODO') this.showTodos.set(true);
+    if (this.initialEventAt()) this.eventAt.set(this.initialEventAt());
+    if (this.initialStyle() === 'CALENDAR' && !this.eventAt()) {
+      this.eventAt.set(new Date().toISOString());
+    }
   }
 
   setContent(event: Event): void {
@@ -115,6 +125,11 @@ export class QuickNoteComposerComponent implements OnInit {
 
   setTodoText(event: Event): void {
     this.todoText.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  setEventAt(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.eventAt.set(value ? new Date(value).toISOString() : null);
   }
 
   setLinkTitle(event: Event): void {
@@ -174,6 +189,7 @@ export class QuickNoteComposerComponent implements OnInit {
       todoItems: todoItems.length ? todoItems : undefined,
       linkTitle: this.linkTitle().trim() || undefined,
       linkUrl: this.linkUrl().trim() || undefined,
+      eventAt: this.style() === 'CALENDAR' ? this.eventAt() : null,
       hasPin: true,
     };
     this.create.emit(input);

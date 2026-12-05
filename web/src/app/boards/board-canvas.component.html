@@ -20,10 +20,6 @@
       >
         <app-board-scenery [preset]="board().style.preset" />
 
-        <div class="macro-slot">
-          <app-board-macro-dock (picked)="onMacro($event)" />
-        </div>
-
         @for (note of notes(); track note.id) {
           <div
             class="note-anchor animate-note-in"

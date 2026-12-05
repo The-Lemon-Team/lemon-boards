@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { BoardNoteView } from '@lemon/boards-sdk';
 import { NoteMarkdownPipe } from '../core/note-markdown.pipe';
-import { relativeTime } from '../core/board-style.utils';
+import { formatEventDate, relativeTime } from '../core/board-style.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 import { MediaPlayerComponent } from '../shared/media-player.component';
 import { TodoProgressComponent } from '../shared/todo-progress.component';
@@ -31,6 +31,9 @@ export class BoardNoteCardComponent {
   readonly hiddenTodos = computed(() => Math.max(0, this.note().todoItems.length - 6));
   readonly isSticky = computed(() => this.note().style === 'STICKY');
   readonly isCluster = computed(() => this.note().style === 'CLUSTER');
+  readonly isIdea = computed(() => this.note().style === 'IDEA');
+  readonly isCalendar = computed(() => this.note().style === 'CALENDAR');
+  readonly eventLabel = computed(() => formatEventDate(this.note().eventAt));
 
   onDoubleClick(event: MouseEvent): void {
     const target = event.target as HTMLElement;

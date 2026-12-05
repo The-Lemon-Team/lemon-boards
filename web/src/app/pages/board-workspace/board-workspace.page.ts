@@ -5,7 +5,9 @@ import { BoardMemberInput, BoardNoteView, NoteStyle, UpdateBoardInput, UpdateNot
 import { BoardWorkspaceStore } from '../../core/board-workspace.store';
 import { ToastService } from '../../core/toast.service';
 import { BoardCanvasComponent } from '../../boards/board-canvas.component';
-import { MediaMacroKind } from '../../boards/board-macro-dock.component';
+import { BoardMacroDockComponent } from '../../boards/board-macro-dock.component';
+import { BoardMacroKind } from '../../boards/board-macro-dock.component';
+import { defaultEventAt } from '../../core/board-style.utils';
 import { BoardSettingsModalComponent } from '../../boards/board-settings-modal.component';
 import { BoardStatsView, BoardTopbarComponent } from '../../boards/board-topbar.component';
 import { BoardToolbarComponent } from '../../boards/board-toolbar.component';
@@ -17,14 +19,19 @@ interface ComposerPrefill {
   style: NoteStyle;
   content: string;
   tags: string;
+  todoText: string;
+  eventAt: string | null;
 }
 
-const EMPTY_PREFILL: ComposerPrefill = { style: 'MESSAGE', content: '', tags: '' };
+const EMPTY_PREFILL: ComposerPrefill = { style: 'MESSAGE', content: '', tags: '', todoText: '', eventAt: null };
 
-const MACRO_PREFILL: Record<MediaMacroKind, ComposerPrefill> = {
-  AUDIO: { style: 'AUDIO', content: 'Новый трек', tags: 'музыка' },
-  PHOTO: { style: 'PHOTO', content: 'Новый кадр', tags: 'фото' },
-  VIDEO: { style: 'VIDEO', content: 'Новый клип', tags: 'видео' },
+const MACRO_PREFILL: Record<BoardMacroKind, ComposerPrefill> = {
+  AUDIO: { style: 'AUDIO', content: 'Новый трек', tags: 'музыка', todoText: '', eventAt: null },
+  PHOTO: { style: 'PHOTO', content: 'Новый кадр', tags: 'фото', todoText: '', eventAt: null },
+  VIDEO: { style: 'VIDEO', content: 'Новый клип', tags: 'видео', todoText: '', eventAt: null },
+  CALENDAR: { style: 'CALENDAR', content: 'Новое событие', tags: 'календарь', todoText: '', eventAt: defaultEventAt() },
+  TODO: { style: 'TODO', content: 'Новый чек-лист', tags: 'задачи', todoText: '', eventAt: null },
+  IDEA: { style: 'IDEA', content: 'Новая идея', tags: 'идея', todoText: '', eventAt: null },
 };
 
 @Component({
@@ -34,6 +41,7 @@ const MACRO_PREFILL: Record<MediaMacroKind, ComposerPrefill> = {
     BoardTopbarComponent,
     BoardToolbarComponent,
     BoardCanvasComponent,
+    BoardMacroDockComponent,
     PinnedTrayComponent,
     QuickNoteComposerComponent,
     NoteEditModalComponent,
@@ -87,15 +95,17 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.composerPoint.set(point);
   }
 
-  onMacroPick(pick: { kind: MediaMacroKind; x: number; y: number; clientX: number; clientY: number }): void {
+  onMacroPick(kind: BoardMacroKind): void {
+    const board = this.store.board();
+    if (!board) return;
     if (!this.store.canPost()) {
       this.toast.error('На этой доске у вас нет прав на добавление заметок');
       return;
     }
-    this.composerPrefill.set(MACRO_PREFILL[pick.kind]);
+    this.composerPrefill.set(MACRO_PREFILL[kind]);
     this.composerPoint.set({
-      x: pick.x,
-      y: pick.y,
+      x: Math.round(board.width / 2),
+      y: Math.round(board.height / 2),
       clientX: Math.round(window.innerWidth / 2),
       clientY: Math.max(180, Math.round(window.innerHeight / 2) - 160),
     });

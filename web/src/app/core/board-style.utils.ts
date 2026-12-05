@@ -30,6 +30,8 @@ export const NOTE_STYLE_META: Record<NoteStyle, { label: string; icon: string; h
   AUDIO: { label: 'Аудио', icon: '🎧', hint: 'Музыка и подкасты' },
   VIDEO: { label: 'Видео', icon: '🎬', hint: 'Видео с плеером' },
   TODO: { label: 'Задачи', icon: '✅', hint: 'Чек-лист с прогрессом' },
+  IDEA: { label: 'Идея', icon: '💡', hint: 'Лампочка для быстрой идеи' },
+  CALENDAR: { label: 'Событие', icon: '📅', hint: 'Календарное событие с датой' },
 };
 
 export const ALL_NOTE_STYLES = NOTE_STYLES;
@@ -95,4 +97,34 @@ export function formatSeconds(value: number | null | undefined): string {
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+}
+
+/** Human-readable calendar event date for CALENDAR notes. */
+export function formatEventDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** ISO → value for <input type="datetime-local"> in the local timezone. */
+export function toDatetimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Default event time for the Calendar macro: next full hour. */
+export function defaultEventAt(): string {
+  const date = new Date();
+  date.setMinutes(0, 0, 0);
+  date.setHours(date.getHours() + 1);
+  return date.toISOString();
 }

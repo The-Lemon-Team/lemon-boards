@@ -15,13 +15,12 @@ import { BoardNoteView, BoardView, clampNotePosition } from '@lemon/boards-sdk';
 import { BoardDragDirective } from '../core/board-drag.directive';
 import { boardStyleVars } from '../core/board-style.utils';
 import { BoardSceneryComponent } from '../shared/board-scenery.component';
-import { BoardMacroDockComponent, MediaMacroKind } from './board-macro-dock.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 
 @Component({
   selector: 'app-board-canvas',
   standalone: true,
-  imports: [BoardNoteCardComponent, BoardDragDirective, BoardSceneryComponent, BoardMacroDockComponent],
+  imports: [BoardNoteCardComponent, BoardDragDirective, BoardSceneryComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-canvas.component.html',
 })
@@ -39,7 +38,6 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly canDelete = input(true);
 
   readonly canvasClick = output<{ x: number; y: number; clientX: number; clientY: number }>();
-  readonly macroPick = output<{ kind: MediaMacroKind; x: number; y: number; clientX: number; clientY: number }>();
   readonly noteMoved = output<{ note: BoardNoteView; x: number; y: number }>();
   readonly noteActivated = output<string>();
   readonly noteEdit = output<BoardNoteView>();
@@ -86,18 +84,6 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
       y: point.y,
       clientX: event.clientX,
       clientY: event.clientY,
-    });
-  }
-
-  onMacro(pick: { kind: MediaMacroKind; event: MouseEvent }): void {
-    const point = this.toBoardPoint(pick.event.clientX, pick.event.clientY);
-    if (!point) return;
-    this.macroPick.emit({
-      kind: pick.kind,
-      x: point.x,
-      y: point.y,
-      clientX: pick.event.clientX,
-      clientY: pick.event.clientY,
     });
   }
 

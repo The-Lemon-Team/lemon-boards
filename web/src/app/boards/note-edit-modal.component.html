@@ -120,6 +120,20 @@
         />
       </div>
 
+      @if (style() === 'CALENDAR') {
+        <label class="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-2.5 py-2">
+          <span class="text-[12px]" aria-hidden="true">📅</span>
+          <span class="text-[11px] font-semibold text-amber-900">Когда</span>
+          <input
+            type="datetime-local"
+            class="ml-auto rounded-lg border border-amber-200 bg-white/80 px-2 py-1 text-[11px] text-amber-900 outline-none focus:border-amber-400"
+            [value]="toDatetimeLocalValue(eventAt())"
+            (input)="setEventAt($event)"
+            aria-label="Дата и время события"
+          />
+        </label>
+      }
+
       <section>
         <div class="flex items-center gap-2">
           <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Медиа</p>

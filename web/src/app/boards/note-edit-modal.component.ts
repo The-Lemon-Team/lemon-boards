@@ -14,7 +14,7 @@ import {
   normalizeTags,
 } from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
-import { NOTE_STYLE_META } from '../core/board-style.utils';
+import { NOTE_STYLE_META, toDatetimeLocalValue } from '../core/board-style.utils';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { ToastService } from '../core/toast.service';
 
@@ -49,6 +49,7 @@ export class NoteEditModalComponent implements OnInit {
   readonly accents: readonly AccentColor[] = ACCENT_COLORS;
   readonly accentTokens = NOTE_ACCENT_TOKENS;
   readonly styleMeta = NOTE_STYLE_META;
+  readonly toDatetimeLocalValue = toDatetimeLocalValue;
   readonly priorities: TodoPriority[] = ['LOW', 'MEDIUM', 'HIGH'];
 
   readonly content = signal('');
@@ -58,6 +59,7 @@ export class NoteEditModalComponent implements OnInit {
   readonly pinned = signal(false);
   readonly linkTitle = signal('');
   readonly linkUrl = signal('');
+  readonly eventAt = signal<string | null>(null);
   readonly actorId = signal('');
   readonly media = signal<CreateNoteMediaInput[]>([]);
   readonly todoRows = signal<TodoRow[]>([]);
@@ -75,6 +77,7 @@ export class NoteEditModalComponent implements OnInit {
     this.pinned.set(note.isPinned);
     this.linkTitle.set(note.linkTitle ?? '');
     this.linkUrl.set(note.linkUrl ?? '');
+    this.eventAt.set(note.eventAt);
     this.actorId.set(note.actorId ?? '');
     this.media.set(
       note.media.map((item) => ({
@@ -117,6 +120,11 @@ export class NoteEditModalComponent implements OnInit {
 
   setLinkUrl(event: Event): void {
     this.linkUrl.set((event.target as HTMLInputElement).value);
+  }
+
+  setEventAt(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.eventAt.set(value ? new Date(value).toISOString() : null);
   }
 
   setActor(event: Event): void {
@@ -181,6 +189,7 @@ export class NoteEditModalComponent implements OnInit {
       isPinned: this.pinned(),
       linkTitle: this.linkTitle().trim() || null,
       linkUrl: this.linkUrl().trim() || null,
+      eventAt: this.style() === 'CALENDAR' ? this.eventAt() : null,
       actorId: this.actorId() || null,
       media: this.media(),
       todoItems: this.todoRows()
