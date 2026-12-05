@@ -68,6 +68,11 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
 Never declare a feature done while `sdk:test`, `api:test`, `api:build`, `web:build` fail.
 No skipped/relaxed assertions. UI changes need a real board loaded in the running app.
 
+## Preview & Verification Screenshots
+Follow [`.agents/rules/preview-screenshots.md`](./.agents/rules/preview-screenshots.md):
+`docs/preview*.png` are refreshed in batched `docs:` commits, never per UI tweak; check
+screenshots and Chrome profiles live in the ignored `.verify/` and are never committed.
+
 ## Commit Granularity
 Follow [`.agents/rules/commit-granularity.md`](./.agents/rules/commit-granularity.md):
 `<type>(<scope>): <summary>`; never bundle schema, API, UI, docs and assets into one commit.
