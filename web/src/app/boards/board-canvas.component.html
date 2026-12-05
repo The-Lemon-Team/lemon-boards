@@ -5,21 +5,33 @@
   [class.pattern-dots]="pattern() === 'dots'"
   [class.pattern-waves]="pattern() === 'waves'"
   [class.pattern-stars]="pattern() === 'stars'"
+  [class.is-panning]="isPanning()"
   (click)="onStageClick($event)"
+  (pointerdown)="onStagePointerDown($event)"
+  (pointermove)="onStagePointerMove($event)"
+  (pointerup)="onStagePointerUp($event)"
+  (pointercancel)="onStagePointerUp($event)"
+  (wheel)="onWheel($event)"
 >
+  <div class="board-backdrop">
+    <app-board-scenery [preset]="board().style.preset" />
+  </div>
+
   <div class="board-stage__center">
-    <div class="board-scale" [style.width.px]="scaledWidth()" [style.height.px]="scaledHeight()">
+    <div
+      class="board-scale"
+      [style.width.px]="boardWidth()"
+      [style.height.px]="boardHeight()"
+      [style.transform]="panTransform()"
+    >
       <div
         #boardSurface
         class="board-surface board-surface--full"
-        [style.width.px]="board().width"
-        [style.height.px]="board().height"
-        [style.transform]="'scale(' + scale() + ')'"
+        [style.width.px]="boardWidth()"
+        [style.height.px]="boardHeight()"
         [style]="styleVars()"
         [attr.data-board-dark]="board().style.isDark ? 'true' : 'false'"
       >
-        <app-board-scenery [preset]="board().style.preset" />
-
         @for (note of notes(); track note.id) {
           <div
             class="note-anchor animate-note-in"
@@ -29,9 +41,8 @@
             [style.top.px]="note.y"
             [style.zIndex]="note.zIndex"
             [appBoardDrag]="note"
-            [boardWidth]="board().width"
-            [boardHeight]="board().height"
-            [zoom]="scale()"
+            [boardWidth]="boardWidth()"
+            [boardHeight]="boardHeight()"
             (moved)="noteMoved.emit({ note: note, x: $event.x, y: $event.y })"
             (activated)="noteActivated.emit($event)"
           >
@@ -54,7 +65,7 @@
             <span class="flex h-14 w-14 items-center justify-center rounded-3xl bg-white/60 text-2xl shadow-glass backdrop-blur">📝</span>
             <p class="font-display text-[18px] font-bold" [style.color]="'var(--board-ink)'">Доска пока пустая</p>
             <p class="max-w-sm text-[13px]" [style.color]="'var(--board-ink-muted)'">
-              Кликните в любом месте холста или выберите медиа-макрос справа.
+              Кликните, чтобы добавить заметку, перетащите фон, чтобы сместить карту, или выберите макрос справа.
             </p>
           </div>
         }

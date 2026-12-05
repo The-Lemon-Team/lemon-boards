@@ -4,8 +4,8 @@ import { BoardNoteView, clampNotePosition } from '@lemon/boards-sdk';
 const DRAG_THRESHOLD_PX = 4;
 
 /**
- * Zoom-aware pointer drag for a note anchor. Works in board units: pointer deltas
- * are divided by the current zoom before the position is clamped and emitted.
+ * Pointer drag for a note anchor. The board is fixed at 1:1, so pointer pixels
+ * are board units; the position is clamped to the bounded canvas.
  */
 @Directive({
   selector: '[appBoardDrag]',
@@ -17,7 +17,6 @@ export class BoardDragDirective {
   @Input('appBoardDrag') note!: BoardNoteView;
   @Input() boardWidth = 1920;
   @Input() boardHeight = 1080;
-  @Input() zoom = 1;
 
   @Output() moved = new EventEmitter<{ x: number; y: number }>();
   @Output() activated = new EventEmitter<string>();
@@ -41,8 +40,8 @@ export class BoardDragDirective {
     this.activated.emit(this.note.id);
 
     const onMove = (moveEvent: PointerEvent) => {
-      const dx = (moveEvent.clientX - startX) / this.zoom;
-      const dy = (moveEvent.clientY - startY) / this.zoom;
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
       if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
       if (!dragging) {
         dragging = true;
@@ -58,8 +57,8 @@ export class BoardDragDirective {
       window.removeEventListener('pointercancel', onUp);
       element.classList.remove('is-dragging');
       if (!dragging) return;
-      const dx = (upEvent.clientX - startX) / this.zoom;
-      const dy = (upEvent.clientY - startY) / this.zoom;
+      const dx = upEvent.clientX - startX;
+      const dy = upEvent.clientY - startY;
       const position = clampNotePosition({
         x: startLeft + dx,
         y: startTop + dy,
