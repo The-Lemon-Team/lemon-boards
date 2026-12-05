@@ -1,237 +1,272 @@
 <div class="modal-backdrop" appModalOverlay (closed)="closed.emit()">
   <div
-    class="modal-panel max-w-2xl"
+    class="modal-panel modal-panel--board board-settings max-w-2xl"
     role="dialog"
     aria-modal="true"
     aria-labelledby="board-settings-title"
     (click)="$event.stopPropagation()"
   >
-    <header class="flex items-start gap-3 border-b border-slate-200/80 px-5 py-4">
-      <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-pastel-lavender to-pastel-sky text-lg" aria-hidden="true">⚙</span>
+    <header class="board-settings__head">
+      <span class="board-settings__icon" aria-hidden="true">⚙</span>
       <div class="min-w-0 flex-1">
-        <h2 id="board-settings-title" class="font-display text-[18px] font-extrabold text-text-main">Настройки доски</h2>
-        <p class="text-[12px] text-text-muted">
+        <h2 id="board-settings-title" class="font-display board-settings__title">Настройки доски</h2>
+        <p class="board-settings__subtitle">
           Стиль, приватность, доступ агентов и привязка к Lemon Seasons.
         </p>
       </div>
-      <button
-        type="button"
-        class="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition hover:bg-slate-100"
-        (click)="closed.emit()"
-        aria-label="Закрыть"
-      >
+      <button type="button" class="board-settings__close" (click)="closed.emit()" aria-label="Закрыть">
         ✕
       </button>
     </header>
-
-    <div class="space-y-5 px-5 py-4">
-      <section>
-        <label class="block text-[11px] font-semibold uppercase tracking-wide text-text-dim" for="settings-title">Название</label>
-        <input
-          id="settings-title"
-          type="text"
-          class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[14px] font-semibold text-text-main outline-none focus:border-violet-300"
-          [value]="title()"
-          (input)="setTitle($event)"
-          maxlength="120"
-        />
+    <div class="modal-panel__scroll board-scroll board-settings__body">
+      <section class="space-y-2">
+        <div>
+          <label class="bs-label" for="settings-title">Название</label>
+          <input
+            id="settings-title"
+            type="text"
+            class="bs-input"
+            [value]="title()"
+            (input)="setTitle($event)"
+            maxlength="120"
+          />
+        </div>
         <textarea
           rows="2"
-          class="mt-2 w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] text-text-main outline-none focus:border-violet-300"
+          class="bs-textarea"
           placeholder="Описание доски"
           [value]="description()"
           (input)="setDescription($event)"
           maxlength="600"
         ></textarea>
       </section>
-
       <section>
-        <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Стиль</p>
+        <p class="bs-section-title">Стиль</p>
         <div class="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           @for (item of presets; track item.id) {
             <button
               type="button"
-              class="overflow-hidden rounded-xl border p-1 text-left transition"
-              [class.border-violet-400]="preset() === item.id"
-              [class.ring-2]="preset() === item.id"
-              [class.ring-violet-200]="preset() === item.id"
-              [class.border-slate-200]="preset() !== item.id"
+              class="bs-preset"
+              [class.is-active]="preset() === item.id"
+              [attr.aria-pressed]="preset() === item.id"
               (click)="preset.set(item.id)"
             >
-              <span class="block h-9 w-full rounded-lg" [style.background]="presetPeek(item.id)"></span>
-              <span class="mt-1 block px-0.5 text-[10px] font-bold text-text-main">{{ item.label }}</span>
+              <span class="bs-preset__peek" [style.background]="presetPeek(item.id)"></span>
+              <span class="bs-preset__label">{{ item.label }}</span>
             </button>
           }
         </div>
-        <div class="mt-2 flex items-center gap-2">
-          <label class="flex items-center gap-1 text-[10px] text-text-dim">
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <label class="bs-dimension">
             Ширина
             <input
               type="number"
-              class="w-20 rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-text-main outline-none focus:border-violet-300"
+              class="bs-input bs-input--xs"
               min="720"
               max="4096"
               [value]="width()"
               (input)="setWidth($event)"
             />
           </label>
-          <label class="flex items-center gap-1 text-[10px] text-text-dim">
+          <label class="bs-dimension">
             Высота
             <input
               type="number"
-              class="w-20 rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-text-main outline-none focus:border-violet-300"
+              class="bs-input bs-input--xs"
               min="480"
               max="2400"
               [value]="height()"
               (input)="setHeight($event)"
             />
           </label>
+          <span class="bs-hint">1 юнит = 1 CSS-px</span>
         </div>
       </section>
-
       <section class="grid gap-3 sm:grid-cols-2">
         <div>
-          <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Приватность</p>
-          <div class="mt-1 flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+          <p class="bs-section-title">Приватность</p>
+          <div class="bs-segmented mt-1">
             <button
               type="button"
-              class="flex-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition"
-              [class.bg-white]="privacy() === 'PUBLIC'"
-              [class.shadow-sm]="privacy() === 'PUBLIC'"
-              [class.text-text-main]="privacy() === 'PUBLIC'"
-              [class.text-text-muted]="privacy() !== 'PUBLIC'"
+              class="bs-segment"
+              [class.is-active]="privacy() === 'PUBLIC'"
+              [attr.aria-pressed]="privacy() === 'PUBLIC'"
               (click)="privacy.set('PUBLIC')"
             >
               🌍 Публичная
             </button>
             <button
               type="button"
-              class="flex-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition"
-              [class.bg-white]="privacy() === 'PRIVATE'"
-              [class.shadow-sm]="privacy() === 'PRIVATE'"
-              [class.text-text-main]="privacy() === 'PRIVATE'"
-              [class.text-text-muted]="privacy() !== 'PRIVATE'"
+              class="bs-segment"
+              [class.is-active]="privacy() === 'PRIVATE'"
+              [attr.aria-pressed]="privacy() === 'PRIVATE'"
               (click)="privacy.set('PRIVATE')"
             >
               🔒 Приватная
             </button>
           </div>
-          <p class="mt-1 text-[10px] leading-snug text-text-muted">
+          <p class="bs-hint mt-1">
             Приватную доску видят только владелец и участники ниже — админ-токены не обходят приватность.
           </p>
         </div>
         <div>
-          <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">AI-агенты</p>
-          <label class="mt-1 flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+          <p class="bs-section-title">AI-агенты</p>
+          <label class="bs-check-card mt-1">
             <input
               type="checkbox"
-              class="mt-0.5 h-4 w-4 accent-violet-700"
+              class="bs-checkbox"
               [checked]="allowAgents()"
               (change)="allowAgents.set($any($event.target).checked)"
             />
             <span>
-              <span class="block text-[12px] font-semibold text-text-main">
+              <span class="bs-check-card__title">
                 {{ allowAgents() ? 'Доступ разрешён' : 'AI-агенты запрещены' }}
               </span>
-              <span class="block text-[10px] leading-snug text-text-muted">
+              <span class="bs-check-card__hint">
                 При выключении MCP, агенты, токены и админ-обход теряют доступ к доске (как в TimeLines).
               </span>
             </span>
           </label>
         </div>
       </section>
-
       <section>
-        <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Lemon Seasons</p>
-        <div class="mt-1 rounded-xl border border-slate-200 bg-white p-2.5">
-          <div class="flex flex-wrap items-center gap-2 text-[11px]">
-            <span
-              class="h-1.5 w-1.5 rounded-full"
-              [class.bg-emerald-500]="seasons()?.connected"
-              [class.bg-slate-300]="!seasons()?.connected"
-            ></span>
-            <span class="font-medium text-text-secondary">
-              {{ seasons()?.connected ? 'Neurons online' : 'Seasons offline' }}
-            </span>
-            <span class="font-mono text-[10px] text-text-dim">{{ seasons()?.baseUrl }}</span>
-            <button
-              type="button"
-              class="ml-auto rounded-full border border-slate-200 px-2 py-1 text-[10px] font-semibold text-text-secondary transition hover:bg-slate-50 disabled:opacity-50"
-              [disabled]="busy()"
-              (click)="syncSeasons.emit()"
-            >
-              {{ busy() ? 'Синхронизация…' : 'Синхронизировать всё' }}
-            </button>
+        <p class="bs-section-title">Интеграции</p>
+        <div class="mt-1 space-y-2">
+          <div class="bs-card">
+            <label class="bs-integration-head">
+              <input
+                type="checkbox"
+                class="bs-checkbox"
+                [checked]="seasonsEnabled()"
+                (change)="setSeasonsEnabled($event)"
+              />
+              <span>🍋 Lemon Seasons</span>
+              <span
+                class="bs-status-dot"
+                [class.bs-status-dot--on]="seasons()?.connected"
+                [attr.aria-label]="seasons()?.connected ? 'Lemon Seasons онлайн' : 'Lemon Seasons офлайн'"
+              ></span>
+            </label>
+            <p class="bs-hint mt-1">
+              Доска проецирует сообщения в ленту feed-app. Без интеграции доска остаётся автономной.
+            </p>
+            @if (seasonsEnabled()) {
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <span class="bs-mono">{{ seasons()?.baseUrl }}</span>
+                <button
+                  type="button"
+                  class="bs-btn bs-btn--xs ml-auto"
+                  [disabled]="busy()"
+                  (click)="syncSeasons.emit()"
+                >
+                  {{ busy() ? 'Синхронизация…' : 'Синхронизировать всё' }}
+                </button>
+              </div>
+              <label class="bs-label mt-2" for="feed-slug">Feed slug</label>
+              <input
+                id="feed-slug"
+                type="text"
+                class="bs-input bs-input--mono mt-0.5"
+                [value]="feedSlug()"
+                (input)="setFeed($event)"
+                maxlength="64"
+              />
+            }
+            @if (seasons()?.error) {
+              <p class="bs-error mt-1">{{ seasons()?.error }}</p>
+            }
           </div>
-          <label class="mt-2 block text-[10px] font-semibold text-text-dim" for="feed-slug">Feed slug</label>
-          <input
-            id="feed-slug"
-            type="text"
-            class="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 font-mono text-[11px] text-text-main outline-none focus:border-violet-300"
-            [value]="feedSlug()"
-            (input)="setFeed($event)"
-            maxlength="64"
-          />
-          @if (seasons()?.error) {
-            <p class="mt-1 text-[10px] text-rose-600">{{ seasons()?.error }}</p>
-          }
+          <div class="bs-card">
+            <label class="bs-integration-head">
+              <input
+                type="checkbox"
+                class="bs-checkbox"
+                [checked]="timelinesEnabled()"
+                (change)="setTimelinesEnabled($event)"
+              />
+              <span>🕒 Lemon Universe TimeLines</span>
+              <span
+                class="bs-status-dot"
+                [class.bs-status-dot--on]="integrations()?.timelines?.connected"
+                [attr.aria-label]="integrations()?.timelines?.connected ? 'TimeLines онлайн' : 'TimeLines офлайн'"
+              ></span>
+            </label>
+            <p class="bs-hint mt-1">
+              При включении Boards найдёт или создаст TimeLine board и будет зеркалировать сообщения.
+              Если включён и Seasons — работает сквозной режим TimeLines → Seasons без дублей.
+            </p>
+            @if (board().timelinesBoardUrl) {
+              <a
+                class="bs-link mt-2"
+                [href]="board().timelinesBoardUrl!"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Открыть TimeLine board ↗
+              </a>
+            }
+            @if (integrations()?.timelines?.error) {
+              <p class="bs-error mt-1">{{ integrations()?.timelines?.error }}</p>
+            }
+          </div>
         </div>
       </section>
-
       <section>
-        <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Участники</p>
-        <div class="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+        <p class="bs-section-title">Участники</p>
+        <div class="bs-member-list mt-1">
           @for (member of board().members; track member.profileId) {
-            <div class="flex items-center gap-2 px-2.5 py-2">
-              <span class="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-[9px] font-bold text-slate-600">
+            <div class="bs-member">
+              <span class="bs-avatar">
                 {{ (member.profileName || member.profileId).slice(0, 2).toUpperCase() }}
               </span>
               <div class="min-w-0 flex-1">
-                <p class="truncate text-[11px] font-semibold text-text-main">
+                <p class="bs-member__name truncate">
                   {{ member.profileName || member.profileId }}
                   @if (member.profileId === board().ownerProfileId) {
-                    <span class="text-[9px] font-bold text-violet-600">· владелец</span>
+                    <span class="bs-member__owner">· владелец</span>
                   }
                 </p>
-                <p class="font-mono text-[9px] text-text-dim">{{ member.profileId }}</p>
+                <p class="bs-member__id truncate">{{ member.profileId }}</p>
               </div>
-              <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">{{ member.role }}</span>
+              <span class="bs-role">{{ member.role }}</span>
               @if (member.profileId !== board().ownerProfileId) {
                 <button
                   type="button"
-                  class="rounded-lg px-1.5 py-0.5 text-[10px] text-text-muted transition hover:bg-rose-50 hover:text-rose-600"
+                  class="bs-icon-btn"
                   (click)="removeMember.emit(member.profileId)"
                   title="Удалить участника"
+                  aria-label="Удалить участника"
                 >
                   ✕
                 </button>
               }
             </div>
           } @empty {
-            <p class="px-2.5 py-3 text-[11px] text-text-muted">Пока только владелец.</p>
+            <p class="bs-member__empty">Пока только владелец.</p>
           }
         </div>
-
         <div class="mt-2 grid grid-cols-[1fr_auto] gap-1.5">
           <div class="grid gap-1.5">
             <input
               type="text"
-              class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+              class="bs-input bs-input--mono"
               placeholder="profile-id (UUID из Lemon Universe)"
               [value]="memberProfileId()"
               (input)="setMemberProfile($event)"
+              aria-label="ID профиля"
             />
             <input
               type="text"
-              class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+              class="bs-input"
               placeholder="Имя профиля (необязательно)"
               [value]="memberName()"
               (input)="setMemberName($event)"
+              aria-label="Имя профиля"
             />
           </div>
           <div class="flex flex-col gap-1.5">
             <select
-              class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+              class="bs-select"
               [value]="memberRole()"
               (change)="setMemberRole($event)"
               aria-label="Роль"
@@ -242,7 +277,7 @@
             </select>
             <button
               type="button"
-              class="rounded-lg bg-slate-800 px-3 py-1 text-[10px] font-semibold text-white transition hover:bg-slate-900 disabled:opacity-40"
+              class="bs-btn bs-btn--primary"
               [disabled]="!memberProfileId().trim()"
               (click)="submitMember()"
             >
@@ -252,21 +287,9 @@
         </div>
       </section>
     </div>
-
-    <footer class="flex items-center justify-end gap-2 border-t border-slate-200/80 px-5 py-3">
-      <button
-        type="button"
-        class="rounded-full px-4 py-2 text-[12px] font-semibold text-text-muted transition hover:bg-slate-100"
-        (click)="closed.emit()"
-      >
-        Отмена
-      </button>
-      <button
-        type="button"
-        class="rounded-full bg-violet-700 px-5 py-2 text-[12px] font-semibold text-white shadow-float transition hover:bg-violet-800 disabled:opacity-45"
-        [disabled]="busy()"
-        (click)="submit()"
-      >
+    <footer class="board-settings__foot">
+      <button type="button" class="bs-btn bs-btn--ghost" (click)="closed.emit()">Отмена</button>
+      <button type="button" class="bs-btn bs-btn--primary" [disabled]="busy()" (click)="submit()">
         {{ busy() ? 'Сохраняем…' : 'Сохранить' }}
       </button>
     </footer>

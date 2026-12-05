@@ -7,7 +7,7 @@ import {
   BoardView,
   UpdateBoardInput,
 } from '@lemon/boards-sdk';
-import { BoardSeasonsStatus } from '../core/boards-api.service';
+import { BoardIntegrations, BoardSeasonsStatus } from '../core/boards-api.service';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { PRESET_META, presetPeek } from '../core/board-style.utils';
 
@@ -21,6 +21,7 @@ import { PRESET_META, presetPeek } from '../core/board-style.utils';
 export class BoardSettingsModalComponent implements OnInit {
   readonly board = input.required<BoardView>();
   readonly seasons = input<BoardSeasonsStatus | null>(null);
+  readonly integrations = input<BoardIntegrations | null>(null);
   readonly busy = input(false);
 
   readonly save = output<UpdateBoardInput>();
@@ -41,6 +42,8 @@ export class BoardSettingsModalComponent implements OnInit {
   readonly width = signal(1920);
   readonly height = signal(1080);
   readonly feedSlug = signal('');
+  readonly seasonsEnabled = signal(true);
+  readonly timelinesEnabled = signal(false);
   readonly memberProfileId = signal('');
   readonly memberName = signal('');
   readonly memberRole = signal<BoardMemberRole>('MEMBER');
@@ -55,6 +58,8 @@ export class BoardSettingsModalComponent implements OnInit {
     this.width.set(board.width);
     this.height.set(board.height);
     this.feedSlug.set(board.seasonsFeedSlug);
+    this.seasonsEnabled.set(board.seasonsEnabled);
+    this.timelinesEnabled.set(board.timelinesEnabled);
   }
 
   setTitle(event: Event): void {
@@ -67,6 +72,14 @@ export class BoardSettingsModalComponent implements OnInit {
 
   setFeed(event: Event): void {
     this.feedSlug.set((event.target as HTMLInputElement).value);
+  }
+
+  setSeasonsEnabled(event: Event): void {
+    this.seasonsEnabled.set((event.target as HTMLInputElement).checked);
+  }
+
+  setTimelinesEnabled(event: Event): void {
+    this.timelinesEnabled.set((event.target as HTMLInputElement).checked);
   }
 
   setWidth(event: Event): void {
@@ -99,6 +112,8 @@ export class BoardSettingsModalComponent implements OnInit {
       width: this.width(),
       height: this.height(),
       seasonsFeedSlug: this.feedSlug().trim() || this.board().seasonsFeedSlug,
+      seasonsEnabled: this.seasonsEnabled(),
+      timelinesEnabled: this.timelinesEnabled(),
     };
     this.save.emit(patch);
   }
