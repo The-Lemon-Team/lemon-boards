@@ -66,6 +66,7 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     link_url TEXT,
     media JSONB NOT NULL DEFAULT '[]'::jsonb,
     todo_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    event_at TIMESTAMPTZ,
     seasons_note_id TEXT,
     seasons_synced_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -74,6 +75,7 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
       workstation_user IS NULL OR workstation_user IN ('ПК-1', 'ПК-2', 'ПК-3')
     )
   )`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS event_at TIMESTAMPTZ`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_board ON board_notes(board_id)`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_board_z ON board_notes(board_id, z_index)`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_pinned ON board_notes(board_id, is_pinned, pinned_at DESC)`,

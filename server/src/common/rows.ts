@@ -87,6 +87,7 @@ export interface NoteRow {
   link_url: string | null;
   media: unknown;
   todo_items: unknown;
+  event_at: Date | string | null;
   seasons_note_id: string | null;
   seasons_synced_at: Date | string | null;
   created_at: Date | string;
@@ -219,6 +220,7 @@ export function mapNoteRow(row: NoteRow): BoardNoteView {
     media: normalizeMediaRows(row.media),
     todoItems,
     todoStats: computeTodoProgress(todoItems),
+    eventAt: toIso(row.event_at),
     seasonsNoteId: row.seasons_note_id,
     seasonsSyncedAt: toIso(row.seasons_synced_at),
     createdAt,

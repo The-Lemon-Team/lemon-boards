@@ -73,6 +73,7 @@ export class NotesService {
     }
 
     const style = normalizeNoteStyle(dto.style ?? this.inferStyle(media, todoItems));
+    const defaultEmoji = style === 'IDEA' ? '💡' : style === 'CALENDAR' ? '📅' : null;
     const width = clamp(dto.width ?? 280, 220, 420);
     const position = clampNotePosition({
       x: dto.x,
@@ -105,7 +106,7 @@ export class NotesService {
       author_profile_id: identity.profileId,
       author_profile_name: identity.profileName,
       content,
-      status_emoji: dto.statusEmoji?.trim() || null,
+      status_emoji: dto.statusEmoji?.trim() || defaultEmoji,
       accent_color: normalizeAccentColor(dto.accentColor),
       has_pin: dto.hasPin ?? true,
       is_pinned: isPinned,
@@ -115,6 +116,7 @@ export class NotesService {
       link_url: dto.linkUrl?.trim() || null,
       media,
       todo_items: todoItems,
+      event_at: dto.eventAt ? new Date(dto.eventAt).toISOString() : null,
     });
 
     let note = mapNoteRow(row);
@@ -142,6 +144,9 @@ export class NotesService {
     if (dto.linkTitle !== undefined) fields.link_title = dto.linkTitle?.trim() || null;
     if (dto.linkUrl !== undefined) fields.link_url = dto.linkUrl?.trim() || null;
     if (dto.hasPin !== undefined) fields.has_pin = dto.hasPin;
+    if (dto.eventAt !== undefined) {
+      fields.event_at = dto.eventAt ? new Date(dto.eventAt).toISOString() : null;
+    }
     if (dto.width !== undefined) fields.width = clamp(dto.width, 220, 420);
     if (dto.todoItems !== undefined) fields.todo_items = this.buildTodoItems(dto.todoItems, current.todoItems);
     if (dto.media !== undefined) fields.media = this.buildMedia(dto.media);

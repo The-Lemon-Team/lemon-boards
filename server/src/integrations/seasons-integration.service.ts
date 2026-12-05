@@ -176,6 +176,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
             privacy: board.privacy,
             allowAgents: board.allowAgents,
             linkUrl: note.linkUrl,
+            eventAt: note.eventAt,
             todoStats: computeTodoStats(todoList),
             mediaCount: note.media.length,
           },

@@ -13,7 +13,7 @@ const NOTE_COLUMNS = new Set([
   'id', 'board_id', 'x', 'y', 'z_index', 'width', 'style', 'actor_id', 'actor_name', 'actor_avatar',
   'actor_accent', 'actor_title', 'workstation_user', 'author_profile_id', 'author_profile_name',
   'content', 'status_emoji', 'accent_color', 'has_pin', 'is_pinned', 'pinned_at', 'tags',
-  'link_title', 'link_url', 'media', 'todo_items', 'seasons_note_id', 'seasons_synced_at',
+  'link_title', 'link_url', 'media', 'todo_items', 'event_at', 'seasons_note_id', 'seasons_synced_at',
 ]);
 
 function serialize(key: string, value: unknown): unknown {

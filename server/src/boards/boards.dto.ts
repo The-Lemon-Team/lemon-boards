@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsDateString,
   IsInt,
   IsNumber,
   IsOptional,
@@ -21,7 +22,7 @@ const PRIVACY_VALUES: BoardPrivacy[] = ['PUBLIC', 'PRIVATE'];
 const PRESET_VALUES: BoardThemePreset[] = ['pastel-day', 'mint-garden', 'lavender-dusk', 'sunset-peach', 'midnight-ink'];
 const PATTERN_VALUES = ['grid', 'dots', 'waves', 'stars', 'none'];
 const DECORATION_VALUES = ['city', 'clouds', 'leaves', 'sun', 'stars', 'none'];
-const NOTE_STYLE_VALUES: NoteStyle[] = ['MESSAGE', 'CLUSTER', 'STICKY', 'PHOTO', 'AUDIO', 'VIDEO', 'TODO'];
+const NOTE_STYLE_VALUES: NoteStyle[] = ['MESSAGE', 'CLUSTER', 'STICKY', 'PHOTO', 'AUDIO', 'VIDEO', 'TODO', 'IDEA', 'CALENDAR'];
 const ACCENT_VALUES = ['lavender', 'mint', 'peach', 'sky', 'lemon', 'rose'];
 const PRIORITY_VALUES = ['LOW', 'MEDIUM', 'HIGH'];
 const ROLE_VALUES: BoardMemberRole[] = ['OWNER', 'EDITOR', 'MEMBER', 'AGENT', 'VIEWER'];
@@ -383,6 +384,10 @@ export class CreateNoteDto {
   isPinned?: boolean;
 
   @IsOptional()
+  @IsDateString()
+  eventAt?: string | null;
+
+  @IsOptional()
   @IsInt()
   @Min(220)
   @Max(420)
@@ -445,6 +450,10 @@ export class UpdateNoteDto {
   @IsOptional()
   @IsBoolean()
   isPinned?: boolean;
+
+  @IsOptional()
+  @IsDateString()
+  eventAt?: string | null;
 
   @IsOptional()
   @IsInt()

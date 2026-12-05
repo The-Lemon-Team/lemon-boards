@@ -107,6 +107,7 @@ model BoardNote {
   linkUrl           String?   @map("link_url")
   media             Json      @default("[]")
   todoItems         Json      @default("[]") @map("todo_items")
+  eventAt           DateTime? @map("event_at")
   seasonsNoteId     String?   @map("seasons_note_id")
   seasonsSyncedAt   DateTime? @map("seasons_synced_at")
   createdAt         DateTime  @default(now()) @map("created_at")
