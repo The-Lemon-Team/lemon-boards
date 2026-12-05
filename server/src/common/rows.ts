@@ -7,6 +7,7 @@ import {
   BoardTodoItem,
   BoardView,
   NoteMediaKind,
+  boardIntegrationMode,
   NoteStyle,
   ProfileType,
   WorkstationUser,
@@ -40,6 +41,11 @@ export interface BoardRow {
   tower_element: string | null;
   seasons_stream_slug: string;
   seasons_feed_slug: string;
+  seasons_enabled: boolean;
+  timelines_enabled: boolean;
+  timelines_board_id: string | null;
+  timelines_board_slug: string | null;
+  timelines_board_url: string | null;
   is_archived: boolean;
   is_default: boolean;
   notes_count?: string | number;
@@ -90,6 +96,8 @@ export interface NoteRow {
   event_at: Date | string | null;
   seasons_note_id: string | null;
   seasons_synced_at: Date | string | null;
+  timelines_note_id: string | null;
+  timelines_synced_at: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -132,6 +140,15 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     towerElement: normalizeTowerElement(row.tower_element),
     seasonsStreamSlug: row.seasons_stream_slug,
     seasonsFeedSlug: row.seasons_feed_slug,
+    seasonsEnabled: row.seasons_enabled !== false,
+    timelinesEnabled: Boolean(row.timelines_enabled),
+    timelinesBoardId: row.timelines_board_id,
+    timelinesBoardSlug: row.timelines_board_slug,
+    timelinesBoardUrl: row.timelines_board_url,
+    integrationMode: boardIntegrationMode({
+      seasonsEnabled: row.seasons_enabled !== false,
+      timelinesEnabled: Boolean(row.timelines_enabled),
+    }),
     isArchived: Boolean(row.is_archived),
     isDefault: Boolean(row.is_default),
     notesCount: Number(row.notes_count ?? 0),
@@ -223,6 +240,8 @@ export function mapNoteRow(row: NoteRow): BoardNoteView {
     eventAt: toIso(row.event_at),
     seasonsNoteId: row.seasons_note_id,
     seasonsSyncedAt: toIso(row.seasons_synced_at),
+    timelinesNoteId: row.timelines_note_id,
+    timelinesSyncedAt: toIso(row.timelines_synced_at),
     createdAt,
     updatedAt: toIso(row.updated_at) ?? createdAt,
   };

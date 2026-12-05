@@ -6,7 +6,9 @@ import { BoardMemberRow, BoardRow, NoteRow } from '../common/rows';
 const BOARD_COLUMNS = new Set([
   'id', 'slug', 'title', 'description', 'width', 'height', 'style', 'privacy', 'allow_agents',
   'owner_profile_id', 'owner_profile_name', 'default_actor_id', 'tower_element',
-  'seasons_stream_slug', 'seasons_feed_slug', 'is_archived', 'is_default',
+  'seasons_stream_slug', 'seasons_feed_slug', 'seasons_enabled',
+  'timelines_enabled', 'timelines_board_id', 'timelines_board_slug', 'timelines_board_url',
+  'is_archived', 'is_default',
 ]);
 
 const NOTE_COLUMNS = new Set([
@@ -14,6 +16,7 @@ const NOTE_COLUMNS = new Set([
   'actor_accent', 'actor_title', 'workstation_user', 'author_profile_id', 'author_profile_name',
   'content', 'status_emoji', 'accent_color', 'has_pin', 'is_pinned', 'pinned_at', 'tags',
   'link_title', 'link_url', 'media', 'todo_items', 'event_at', 'seasons_note_id', 'seasons_synced_at',
+  'timelines_note_id', 'timelines_synced_at',
 ]);
 
 function serialize(key: string, value: unknown): unknown {
@@ -202,6 +205,13 @@ export class BoardsRepository {
     await this.db.query(
       'UPDATE board_notes SET seasons_note_id = $2, seasons_synced_at = NOW() WHERE id = $1',
       [noteId, seasonsNoteId],
+    );
+  }
+
+  async recordTimelinesSync(noteId: string, timelinesNoteId: string): Promise<void> {
+    await this.db.query(
+      'UPDATE board_notes SET timelines_note_id = $2, timelines_synced_at = NOW() WHERE id = $1',
+      [noteId, timelinesNoteId],
     );
   }
 }
