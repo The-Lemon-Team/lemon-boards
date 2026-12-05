@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { BoardTodoStats, BoardView } from '@lemon/boards-sdk';
 import { BoardSeasonsStatus } from '../core/boards-api.service';
 import { initials } from '../core/board-style.utils';
+import { BoardViewMode } from '../core/board-view-mode';
+import { BoardViewSwitchComponent } from './board-view-switch.component';
 
 export interface BoardStatsView {
   notes: number;
@@ -11,10 +13,13 @@ export interface BoardStatsView {
   todo: BoardTodoStats;
 }
 
+/** Secondary panel that can be expanded under the header. */
+export type BoardHeaderPanel = 'resources' | 'filters';
+
 @Component({
   selector: 'app-board-topbar',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, BoardViewSwitchComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-topbar.component.html',
 })
@@ -23,11 +28,19 @@ export class BoardTopbarComponent {
   readonly seasons = input<BoardSeasonsStatus | null>(null);
   readonly stats = input<BoardStatsView | null>(null);
   readonly busy = input(false);
+  readonly activePanel = input<BoardHeaderPanel | null>(null);
+  readonly macrosOpen = input(false);
+  readonly resourceCount = input(0);
+  readonly activeFilterCount = input(0);
+  readonly viewMode = input<BoardViewMode>('board');
 
   readonly settings = output<void>();
   readonly syncSeasons = output<void>();
   readonly togglePinned = output<void>();
+  readonly toggleMacros = output<void>();
   readonly addNote = output<void>();
+  readonly panelToggle = output<BoardHeaderPanel>();
+  readonly viewModeChange = output<BoardViewMode>();
 
   readonly privacyLabel = computed(() => (this.board().privacy === 'PUBLIC' ? 'Публичная' : 'Приватная'));
   readonly members = computed(() => this.board().members.slice(0, 5));

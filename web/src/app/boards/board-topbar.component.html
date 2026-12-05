@@ -1,53 +1,39 @@
-<section class="flex flex-wrap items-start justify-between gap-3">
+<section class="board-topbar flex flex-wrap items-start justify-between gap-3">
   <div class="flex min-w-0 items-start gap-3">
-    <a
-      routerLink="/boards"
-      class="mt-0.5 flex h-9 w-9 flex-none items-center justify-center rounded-full border border-tile-border bg-tile text-text-secondary shadow-tile transition hover:text-text-main"
-      title="Все доски"
-      aria-label="Все доски"
-      >←</a
-    >
+    <a routerLink="/boards" class="board-topbar__back mt-0.5" title="Все доски" aria-label="Все доски">←</a>
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-2">
-        <h1 class="font-display truncate text-[22px] font-extrabold leading-tight tracking-tight text-text-main sm:text-[26px]">
+        <h1 class="font-display board-topbar__title truncate text-[22px] font-extrabold leading-tight tracking-tight sm:text-[26px]">
           {{ board().title }}
         </h1>
         <span
-          class="rounded-full border px-2 py-0.5 text-[10px] font-bold"
-          [class.border-violet-200]="board().privacy === 'PUBLIC'"
-          [class.bg-violet-50]="board().privacy === 'PUBLIC'"
-          [class.text-violet-700]="board().privacy === 'PUBLIC'"
-          [class.border-slate-300]="board().privacy !== 'PUBLIC'"
-          [class.bg-slate-100]="board().privacy !== 'PUBLIC'"
-          [class.text-slate-600]="board().privacy !== 'PUBLIC'"
+          class="board-topbar__badge"
+          [class.board-topbar__badge--public]="board().privacy === 'PUBLIC'"
+          [class.board-topbar__badge--private]="board().privacy !== 'PUBLIC'"
         >
           {{ board().privacy === 'PUBLIC' ? '🌍' : '🔒' }} {{ privacyLabel() }}
         </span>
         <span
-          class="rounded-full border px-2 py-0.5 text-[10px] font-bold"
-          [class.border-emerald-200]="board().allowAgents"
-          [class.bg-emerald-50]="board().allowAgents"
-          [class.text-emerald-700]="board().allowAgents"
-          [class.border-rose-200]="!board().allowAgents"
-          [class.bg-rose-50]="!board().allowAgents"
-          [class.text-rose-700]="!board().allowAgents"
+          class="board-topbar__badge"
+          [class.board-topbar__badge--agents-on]="board().allowAgents"
+          [class.board-topbar__badge--agents-off]="!board().allowAgents"
         >
           {{ board().allowAgents ? '🤖 Агенты: доступ' : '🚫 AI-агенты запрещены' }}
         </span>
       </div>
 
-      <p class="mt-0.5 max-w-3xl truncate text-[12px] text-text-muted">
+      <p class="board-topbar__summary mt-0.5 max-w-3xl truncate text-[12px]">
         {{ board().description || 'Ограниченный холст для идей, медиа и чек-листов' }}
       </p>
 
-      <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted">
+      <div class="board-topbar__stats mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
         <span>{{ board().notesCount }} заметок</span>
         <span>📌 {{ board().pinnedCount }} закреплено</span>
         @if (stats(); as summary) {
           @if (summary.todo.total > 0) {
             <span class="flex items-center gap-1.5">
-              <span class="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
-                <span class="block h-full rounded-full bg-violet-500" [style.width.%]="summary.todo.percent"></span>
+              <span class="board-topbar__track">
+                <span class="board-topbar__track-fill" [style.width.%]="summary.todo.percent"></span>
               </span>
               <span class="font-mono text-[10px]">{{ summary.todo.completed }}/{{ summary.todo.total }} задач</span>
             </span>
@@ -64,9 +50,7 @@
                 >
               }
               @if (extraMembers() > 0) {
-                <span class="flex h-5 w-5 items-center justify-center rounded-full border border-white bg-slate-200 text-[8px] font-bold text-slate-600"
-                  >+{{ extraMembers() }}</span
-                >
+                <span class="board-topbar__more">+{{ extraMembers() }}</span>
               }
             </span>
             <span>{{ board().members.length }} участн.</span>
@@ -85,37 +69,67 @@
     </div>
   </div>
 
-  <div class="flex flex-wrap items-center gap-2">
+  <div class="board-topbar__actions flex flex-wrap items-center">
+    <app-board-view-switch
+      [mode]="viewMode()"
+      (modeChange)="viewModeChange.emit($event)"
+    />
+    @if (viewMode() !== 'feed') {
+      <button type="button" class="board-topbar__chip" (click)="togglePinned.emit()">
+        📌 Закреплённые
+        <span class="board-topbar__count">{{ board().pinnedCount }}</span>
+      </button>
+      <button
+        type="button"
+        class="board-topbar__chip"
+        [class.board-topbar__chip--active]="macrosOpen()"
+        [attr.aria-expanded]="macrosOpen()"
+        [attr.aria-controls]="macrosOpen() ? 'board-macros-panel' : null"
+        title="Макросы: музыка, фото, видео, календарь, todolist и идея"
+        (click)="toggleMacros.emit()"
+      >
+        ⚡ Макросы
+      </button>
+    }
     <button
       type="button"
-      class="flex items-center gap-1.5 rounded-full border border-tile-border bg-tile px-3 py-2 text-[12px] font-semibold text-text-secondary shadow-tile transition hover:text-text-main"
-      (click)="togglePinned.emit()"
-    >
-      📌 Закреплённые
-      <span class="rounded-full bg-violet-100 px-1.5 text-[10px] font-bold text-violet-700">{{ board().pinnedCount }}</span>
-    </button>
-    <button
-      type="button"
-      class="flex items-center gap-1.5 rounded-full border border-tile-border bg-tile px-3 py-2 text-[12px] font-semibold text-text-secondary shadow-tile transition hover:text-text-main disabled:opacity-50"
+      class="board-topbar__chip"
       [disabled]="busy()"
       (click)="syncSeasons.emit()"
       title="Выгрузить все заметки в привязанный фид Lemon Seasons"
     >
       🍋 {{ busy() ? 'Синхронизация…' : 'Seasons' }}
     </button>
+    <button type="button" class="board-topbar__chip" (click)="settings.emit()">⚙ Настройки</button>
+    <button type="button" class="board-topbar__cta" (click)="addNote.emit()">＋ Заметка</button>
+  </div>
+
+  <div class="board-topbar__panels flex items-center" role="group" aria-label="Панели доски">
     <button
       type="button"
-      class="flex items-center gap-1.5 rounded-full border border-tile-border bg-tile px-3 py-2 text-[12px] font-semibold text-text-secondary shadow-tile transition hover:text-text-main"
-      (click)="settings.emit()"
+      class="board-topbar__chip board-topbar__chip--panel"
+      [class.board-topbar__chip--active]="activePanel() === 'resources'"
+      [attr.aria-expanded]="activePanel() === 'resources'"
+      [attr.aria-controls]="activePanel() === 'resources' ? 'board-panel-section' : null"
+      title="Panel1 · Ресурсы: интеграции Lemon Seasons и TimeLines"
+      (click)="panelToggle.emit('resources')"
     >
-      ⚙ Настройки
+      🧩 Ресурсы
+      <span class="board-topbar__count">{{ resourceCount() }}</span>
     </button>
     <button
       type="button"
-      class="flex items-center gap-1.5 rounded-full bg-violet-700 px-4 py-2 text-[12px] font-semibold text-white shadow-float transition hover:bg-violet-800"
-      (click)="addNote.emit()"
+      class="board-topbar__chip board-topbar__chip--panel"
+      [class.board-topbar__chip--active]="activePanel() === 'filters'"
+      [attr.aria-expanded]="activePanel() === 'filters'"
+      [attr.aria-controls]="activePanel() === 'filters' ? 'board-panel-section' : null"
+      title="Panel2 · Фильтры: персонаж, стиль, теги и закреплённые"
+      (click)="panelToggle.emit('filters')"
     >
-      ＋ Заметка
+      🎛️ Фильтры
+      @if (activeFilterCount() > 0) {
+        <span class="board-topbar__count">{{ activeFilterCount() }}</span>
+      }
     </button>
   </div>
 </section>
