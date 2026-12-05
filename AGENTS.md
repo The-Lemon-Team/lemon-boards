@@ -53,8 +53,12 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
    a separate entity: it opens the normal composer prefilled with the matching
    `AUDIO/PHOTO/VIDEO/CALENDAR/TODO/IDEA` style, title, tag and (for calendar) `eventAt`.
    Resulting notes obey the same privacy, validation and clamping rules. Pinned messages
-   live in the far-left rail; `Panel1 · Ресурсы` and `Panel2 · Фильтры` are header toggles
+   live in the far-left rail; the pinned tray keeps its own height while the history below
+   takes the rest of the rail and scrolls separately, so a message's length never resizes
+   the neighbouring island. `Panel1 · Ресурсы` and `Panel2 · Фильтры` are header toggles
    that expand a section under the header (integrations or filters) in `layout="section"`.
+   The header itself stays dismissible: `Только холст` hides it together with every panel,
+   while the compact layout collapses it to a single row.
 11. **Chat + integrations** — the chat dock uses the shared `@lemon/universe-ui` feed and
    composer (also used in TimeLines). A board may stay standalone, project to Lemon Seasons,
    mirror to Lemon Universe TimeLines, or run `TIMELINES_SEASONS` pass-through; the last mode

@@ -103,6 +103,8 @@ Lemon Boards — ограниченная интерактивная доска 
   боковыми переключателями, чат остаётся снизу.
 - **Tool panels:** «Закреплённые» — левая дальняя колонка (место Panel1): визуальный стек
   карточек с пейджером `‹ n/N ›`, под ним история сообщений (первые 10, дальше — по скроллу).
+  Плитка закреплённых держит собственную высоту (превью в две строки), а история занимает
+  остаток колонки и скроллится отдельно — длина текста в одной части не меняет размер другой.
   «Макросы» — справа. `Panel1 · Ресурсы` и `Panel2 · Фильтры` открываются секцией под шапкой.
   Все панели используют CSS-переменные темы Board и не входят в перемещаемый слой карты.
 - **Чат-док** — только отправка (`min(680px, 100vw - 24px)`), выровнен с поисковым островом;
@@ -273,6 +275,16 @@ Swagger: `http://localhost:3060/api/docs`.
   так же, как панели, поиск и чат.
   На <=1200px левые панели по умолчанию скрыты, на <=900px — обе колонки; их открывают
   боковые переключатели. Чат на мобильных занимает `44vh` снизу.
+- **Chrome layout:** шапка живёт в двух состояниях — полная трёхрядная и компактная
+  однострочная (`BoardHeaderLayout = 'full' | 'compact'`, `localStorage`
+  `lemon-boards:header-layout`). Компактная строка оставляет стрелку «назад», название,
+  счётчики, переключатель «Карта/Лента» (на телефоне он уступает место названию) и кнопки
+  «＋», «развернуть», «скрыть»; поиск и Panel1/Panel2 в ней не рендерятся, а колонки
+  поднимаются под неё (`.board-fullscreen--header-compact`). Кнопка «Только холст» скрывает шапку, поиск, обе
+  колонки и чат одним классом `.board-fullscreen--chrome-hidden`; на холсте остаётся
+  единственный остров `BoardChromeRestore` («Показать панели»), который возвращает
+  прежнюю раскладку. Режим чистого холста не пишется в `localStorage`, чтобы доска не
+  открывалась пустой после перезагрузки; компактность шапки — наоборот, запоминается.
 - **Общий чат:** `ChatFeedComponent` и `ChatComposerComponent` живут в
   `lemon-universal/packages/universe-ui` (`@lemon/universe-ui`) и используются и в
   Boards, и в TimeLines (`CHAT_FEED` режим). Boards адаптирует `BoardNoteView` →
@@ -284,9 +296,10 @@ Swagger: `http://localhost:3060/api/docs`.
   предзаполненными `style`, `content`, `tags`, а для календаря — `eventAt`.
 - Компоненты: `BoardTopbar`, `BoardViewSwitch`, `BoardSearchIsland`, `BoardToolbar` (Panel2),
   `BoardResourcesPanel` (Panel1), `BoardCanvas`, `BoardFeedView`, `BoardFeedGuide`,
-  `BoardMacroDock`, `BoardChatDock`, `BoardNoteCard`, `BoardScenery`, `QuickNoteComposer`,
-  `NoteEditModal`, `BoardCreateModal`, `BoardSettingsModal`, `PinnedTray`, `MediaPlayer`,
-  `TodoProgress`, `ActorAvatar`, `ToastHost`, `@lemon/universe-ui` chat.
+  `BoardMacroDock`, `BoardChatDock`, `BoardChromeRestore`, `BoardNoteCard`, `BoardScenery`,
+  `QuickNoteComposer`, `NoteEditModal`, `BoardCreateModal`, `BoardSettingsModal`,
+  `PinnedTray`, `MediaPlayer`, `TodoProgress`, `ActorAvatar`, `ToastHost`,
+  `@lemon/universe-ui` chat.
 - **Карикатурные сцены:** `BoardScenery` рисует нижнюю сцену по пресету — город
   (pastel-day), сад с теплицей (mint-garden), горы с обсерваторией (lavender-dusk),
   пляж с океаном (sunset-peach), космическую станцию с планетой (midnight-ink).
@@ -305,10 +318,12 @@ npm run api:build
 npm run web:build
 ```
 
-- SDK-тесты: `packages/boards-sdk/test/boards-sdk.test.ts` (12 тестов), включая режимы
-  интеграций и сборку ссылок Seasons/TimeLines.
+- SDK-тесты: `packages/boards-sdk/test/boards-sdk.test.ts` (13 тестов), включая режимы
+  интеграций, сборку ссылок Seasons/TimeLines и разбор ссылки на TimeLine.
 - API-тесты: `server/test/boards.test.ts` — CRUD, clamp, todo, pin, фильтры,
-  приватность, участники, allowAgents, MCP guardrails, offline-интеграции.
+  приватность, участники, allowAgents, MCP guardrails, offline-интеграции;
+  `server/test/timelines-import.test.ts` — Timeline Board, бэкфилл, идемпотентный sync,
+  read-only гарды и наследование приватности (файлы гоняются последовательно).
 - API-тесты используют `DATABASE_URL` (по умолчанию локальная БД `:5446`) и
   создают/удаляют собственные доски.
 
@@ -321,3 +336,30 @@ npm run web:build
 - Кросс-ссылки между досками и TimeLines-нотами не реализованы (есть капсула-ссылка).
 - Undo-удаление не реализовано: удаление мгновенное, без confirm.
 - MCP реализован в JSON-RPC-стиле LemonStack; OAuth/Streamable HTTP SDK не подключён.
+- **Timeline Board v1 — только чтение и только pull:** писать в дневник из Boards нельзя,
+  удаление в TimeLines не отслеживается (запись остаётся, пока её не уберут вручную),
+  правки старше 30 дней подтягиваются только кнопкой «Вся история», UI перепривязки нет.
+
+## 12. Timeline Board (v1, читающий дневник)
+
+Топорная интеграция с TimeLines: доска, весь привод которой — лента TimeLines.
+
+- **Вид доски.** `board_kind = 'CANVAS' | 'TIMELINE'`; для `TIMELINE` карта, макросы,
+  композер и чат скрыты, остаётся вертикальная лента-дневник с группировкой по дням.
+- **Создание.** `POST /api/boards/from-timelines { link }` разбирает ссылку
+  (`…/timelines/<slug>`, `…/api/timelines/boards/<ref>` или голый ref), резолвит TimeLine
+  от имени вызывающего, наследует `privacy`/`allowAgents`, создаёт доску и делает бэкфилл.
+- **Данные.** Снимок записи в `board_notes`: `source_note_id` + уникальный
+  `(board_id, source_note_id)`, `occurred_at` (dateKey + time, Москва), `source_payload`
+  (title/type/subActor/replyTo/crossRefs), `source_synced_at`, `hidden_at`.
+  `origin`/`isEditable` выводятся из наличия `source_note_id`.
+- **Синхронизация.** `POST /api/boards/:slug/timelines/sync`: первый прогон — вся история,
+  дальше — окно 30 дней; `INSERT … ON CONFLICT (board_id, source_note_id) DO UPDATE …
+  WHERE IS DISTINCT FROM`, поэтому повторный прогон не создаёт дублей и не трогает
+  локальные пин/стиль. Ошибка TimeLines не ломает ленту (статус в `timelines_sync_error`).
+- **Локальное.** Пин и «убрать из дневника» (`hidden_at`) — единственные локальные действия;
+  удаление импортированной записи физически не выполняется. `PATCH /api/notes/:id/hidden`
+  возвращает запись. `DELETE /api/notes/:id` для импортированной записи = скрытие.
+- **Инварианты.** Публичная доска не может быть привязана к приватному TimeLine (`403`);
+  `timelines_enabled` для `TIMELINE` не включается, иначе появится встречная
+  `boards-<slug>` и петля push ↔ pull.
