@@ -22,6 +22,9 @@ import {
   normalizeTowerElement,
   NOTE_STYLES,
   normalizeNoteStyle,
+  boardIntegrationMode,
+  buildSeasonsFeedUrl,
+  buildTimelinesBoardUrl,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -159,4 +162,23 @@ test('idea and calendar note styles are recognized and normalized', () => {
   assert.equal(NOTE_STYLES.length, 9);
   assert.ok(NOTE_STYLES.includes('IDEA'));
   assert.ok(NOTE_STYLES.includes('CALENDAR'));
+});
+
+test('board integrations: standalone, Seasons, TimeLines and pass-through modes', () => {
+  assert.equal(boardIntegrationMode({ seasonsEnabled: true }), 'SEASONS');
+  assert.equal(boardIntegrationMode({ seasonsEnabled: false, timelinesEnabled: true }), 'TIMELINES');
+  assert.equal(
+    boardIntegrationMode({ seasonsEnabled: true, timelinesEnabled: true }),
+    'TIMELINES_SEASONS',
+  );
+  assert.equal(boardIntegrationMode({ seasonsEnabled: false, timelinesEnabled: false }), 'NONE');
+  assert.equal(
+    buildSeasonsFeedUrl('http://127.0.0.1:3001/', 'boards-ideas'),
+    'http://127.0.0.1:3001/all/boards-ideas',
+  );
+  assert.equal(
+    buildTimelinesBoardUrl('http://127.0.0.1:3010/', 'boards-ideas'),
+    'http://127.0.0.1:3010/timelines/boards-ideas',
+  );
+  assert.equal(buildTimelinesBoardUrl('http://127.0.0.1:3010', ''), null);
 });

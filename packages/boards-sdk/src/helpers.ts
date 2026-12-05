@@ -1,6 +1,7 @@
 import {
   AccentColor,
   BoardAccessContext,
+  BoardIntegrationMode,
   BoardMemberPermission,
   BoardMemberRole,
   BoardNoteMedia,
@@ -448,6 +449,40 @@ export function seasonsFeedSlugForBoard(slug: string): string {
 
 export function buildNoteExternalId(boardId: string, noteId: string): string {
   return `lemon-boards:${boardId}:note:${noteId}`;
+}
+
+/* ───────────────────── Board integrations (Seasons/TimeLines) ───────────────────── */
+
+export interface BoardIntegrationFlags {
+  seasonsEnabled?: boolean | null;
+  timelinesEnabled?: boolean | null;
+}
+
+/** UI/API-facing mode: standalone, Seasons, TimeLines, or TimeLines → Seasons pass-through. */
+export function boardIntegrationMode(board: BoardIntegrationFlags): BoardIntegrationMode {
+  const timelines = Boolean(board.timelinesEnabled);
+  const seasons = board.seasonsEnabled !== false;
+  if (timelines) return seasons ? 'TIMELINES_SEASONS' : 'TIMELINES';
+  return seasons ? 'SEASONS' : 'NONE';
+}
+
+export function isTimelinesPassThrough(board: BoardIntegrationFlags): boolean {
+  return boardIntegrationMode(board) === 'TIMELINES_SEASONS';
+}
+
+/** Builds the public feed-app URL for a board's Lemon Seasons feed. */
+export function buildSeasonsFeedUrl(baseUrl: string, feedSlug: string): string {
+  const root = (baseUrl || '').replace(/\/+$/, '');
+  const slug = (feedSlug || '').trim().replace(/^\/+/, '');
+  return slug ? `${root}/all/${encodeURIComponent(slug)}` : root;
+}
+
+/** Builds the TimeLines board URL for the linked Lemon Universe board. */
+export function buildTimelinesBoardUrl(baseUrl: string, boardSlugOrId: string | null | undefined): string | null {
+  const slug = (boardSlugOrId || '').trim();
+  if (!slug) return null;
+  const root = (baseUrl || '').replace(/\/+$/, '');
+  return `${root}/timelines/${encodeURIComponent(slug)}`;
 }
 
 /* ─────────────────────────── Misc helpers ─────────────────────────── */

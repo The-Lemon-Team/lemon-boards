@@ -11,6 +11,12 @@ export type ProfileType = 'HUMAN' | 'AGENT' | 'GM';
 export type WorkstationUser = 'ПК-1' | 'ПК-2' | 'ПК-3';
 export type TowerElement = 'GENESIS' | 'EARTH' | 'WATER' | 'FIRE' | 'AIR';
 
+/**
+ * Board can stay standalone or project messages into one of the ecosystem feeds.
+ * `TIMELINES_SEASONS` is the pass-through mode: Timelines owns the feed projection.
+ */
+export type BoardIntegrationMode = 'NONE' | 'SEASONS' | 'TIMELINES' | 'TIMELINES_SEASONS';
+
 export type NoteStyle =
   | 'MESSAGE'
   | 'CLUSTER'
@@ -79,6 +85,15 @@ export interface BoardView {
   towerElement: TowerElement | null;
   seasonsStreamSlug: string;
   seasonsFeedSlug: string;
+  /** When false, notes are not projected into Lemon Seasons. */
+  seasonsEnabled: boolean;
+  /** When true, the board is mirrored to a Lemon Universe TimeLine board. */
+  timelinesEnabled: boolean;
+  timelinesBoardId: string | null;
+  timelinesBoardSlug: string | null;
+  timelinesBoardUrl: string | null;
+  /** Derived mode used by the UI and integration panel. */
+  integrationMode: BoardIntegrationMode;
   isArchived: boolean;
   isDefault: boolean;
   notesCount: number;
@@ -165,6 +180,9 @@ export interface BoardNoteView {
   eventAt: string | null;
   seasonsNoteId: string | null;
   seasonsSyncedAt: string | null;
+  /** Mirrored TimeLines note id when the board has a TimeLines integration. */
+  timelinesNoteId: string | null;
+  timelinesSyncedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -184,6 +202,12 @@ export interface CreateBoardInput {
   towerElement?: TowerElement | null;
   seasonsStreamSlug?: string;
   seasonsFeedSlug?: string;
+  seasonsEnabled?: boolean;
+  timelinesEnabled?: boolean;
+  /** Optional pre-registered TimeLine board (slug or board id); the API can ensure one automatically. */
+  timelinesBoardSlug?: string | null;
+  timelinesBoardId?: string | null;
+  timelinesBoardUrl?: string | null;
   isDefault?: boolean;
 }
 
