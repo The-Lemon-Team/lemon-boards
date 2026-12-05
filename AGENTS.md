@@ -29,7 +29,8 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
 1. **Bounded geometry** — a board is a fixed `width × height` container, never an infinite canvas.
    Every note `(x, y)` is clamped server-side to the board bounds (`clampNotePosition` from `@lemon/boards-sdk`).
 2. **Coordinate space** — DB stores anchor coordinates in board units; the UI renders with
-   `transform: translate(-50%, -100%)` and divides pointer deltas by the current zoom.
+   `transform: translate(-50%, -100%)` and divides pointer deltas by the actual
+   `scale = fitScale × zoom`.
 3. **Privacy contour** — `PRIVATE` boards are visible only to the owner/added members.
    Global admin/API tokens do **not** bypass private membership (Timelines invariant).
 4. **AI-agent flag** — `allowAgents = false` blocks MCP, agent profiles, API tokens and admin
@@ -42,6 +43,12 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
    sync status is reported, not thrown.
 8. **Pinned notes** — pinning is a first-class flag (`is_pinned`, `pinned_at`), independent of
    the decorative pin stem (`has_pin`).
+9. **Fullscreen fit** — the workspace canvas fills the viewport under the app header, never
+   scrolls, and auto-fits the board (`scale = fitScale × zoom`). Floating topbar/toolbar are
+   islands over the canvas, not layout blocks.
+10. **Media macros** — the three right-side macros are shortcuts, not a separate entity:
+   they open the normal composer prefilled with `AUDIO/PHOTO/VIDEO` style, title and tag,
+   and the resulting note must obey the same privacy and validation rules.
 
 ## Verification Gate
 Never declare a feature done while `sdk:test`, `api:test`, `api:build`, `web:build` fail.

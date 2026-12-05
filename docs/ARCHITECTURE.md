@@ -67,12 +67,15 @@ Lemon Boards — ограниченная интерактивная доска 
 - Хранится точка-якорь (кончик пина); карточка рисуется `translate(-50%, -100%)`.
 - Сервер при создании/перемещении вызывает `clampNotePosition()` из `@lemon/boards-sdk`:
   `x ∈ [max(28, width/2), W - max(28, width/2)]`, `y ∈ [108, H - 50]`.
-- Клиент считает координаты клика с учётом зума:
-  `(clientX - rect.left) / zoom`.
+- Клиент считает координаты клика с учётом фактического масштаба:
+  `(clientX - boardRect.left) / scale`, где `scale = fitScale × zoom`.
+- Полноэкранный холст: `fitScale` вписывает доску в экран, страница не скроллится.
+  Клики по «полям» вокруг доски тоже создают заметку — координаты клампятся к доске.
 - Перетаскивание — собственная pointer-директива `appBoardDrag` (zoom-aware, порог 4 px,
   `bringToFront` через `zIndex = max + 1`). CDK не используется: он конфликтует с
   `transform: scale()` и границами контейнера.
-- Quick composer открывается в точке клика, у краёв флипается по X/Y.
+- Quick composer открывается в точке клика, у краёв флипается по X/Y. Медиа-макрос
+  открывает то же окно по центру с предзаполненным стилем и тегами.
 
 ## 5. Модель данных
 
@@ -181,11 +184,22 @@ Swagger: `http://localhost:3060/api/docs`.
 ## 9. Frontend
 
 - Angular 18 standalone, OnPush, signals, `@if/@for`, Tailwind 3 + `@lemon/themes`.
-- Роуты: `/boards` (каталог), `/boards/:slug` (холст).
-- Страницы: `BoardsDirectoryPage`, `BoardWorkspacePage`.
-- Компоненты: `BoardTopbar`, `BoardToolbar`, `BoardCanvas`, `BoardNoteCard`,
-  `QuickNoteComposer`, `NoteEditModal`, `BoardCreateModal`, `BoardSettingsModal`,
-  `PinnedTray`, `MediaPlayer`, `TodoProgress`, `ActorAvatar`, `ToastHost`.
+- Роуты: `/boards` (каталог), `/boards/:slug` (полноэкранный холст).
+- **Полноэкранный режим:** `.board-fullscreen` фиксируется под шапкой (`top: 64px`),
+  страница доски не скроллится. `BoardCanvas` через `ResizeObserver` считает `fitScale =
+  min(stageW / boardW, stageH / boardH)`; пользовательский зум — множитель над fit
+  (`100%` = весь холст на экране). Шапка доски и панель фильтров/зума — плавающие
+  стеклянные «острова» (`pointer-events-none` у обёрток, `auto` у панелей).
+- **Медиа-макросы:** `BoardMacroDock` с тремя карточками (музыка/фото/видео) стоит справа
+  на холсте. Клик отдаёт `kind`, координаты и экранную точку; `BoardWorkspacePage`
+  открывает `QuickNoteComposer` по центру с предзаполненными `style`, `content` и `tags`.
+- Компоненты: `BoardTopbar`, `BoardToolbar`, `BoardCanvas`, `BoardMacroDock`,
+  `BoardNoteCard`, `BoardScenery`, `QuickNoteComposer`, `NoteEditModal`,
+  `BoardCreateModal`, `BoardSettingsModal`, `PinnedTray`, `MediaPlayer`,
+  `TodoProgress`, `ActorAvatar`, `ToastHost`.
+- **Карикатурные сцены:** `BoardScenery` рисует нижнюю сцену по пресету — город
+  (pastel-day), сад с теплицей (mint-garden), горы с обсерваторией (lavender-dusk),
+  пляж с океаном (sunset-peach), космическую станцию с планетой (midnight-ink).
 - Store: `BoardWorkspaceStore` — загрузка, фильтры, оптимистичные pin/todo/delete,
   drag-save, зум, участники, Seasons-синхронизация.
 - API-сервис: `BoardsApiService`; идентичность — `IdentityService` + interceptor.
