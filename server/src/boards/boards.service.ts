@@ -18,6 +18,7 @@ import {
 import { BoardMemberRow, mapBoardRow, mapMemberRow } from '../common/rows';
 import { DatabaseService } from '../database/database.service';
 import { SeasonsIntegrationService } from '../integrations/seasons-integration.service';
+import { TimelinesIntegrationService } from '../integrations/timelines-integration.service';
 import { BoardAccessService } from './board-access.service';
 import { BoardMemberDto } from './boards.dto';
 import { BoardsRepository } from './boards.repository';
@@ -30,6 +31,7 @@ export class BoardsService {
     private readonly repo: BoardsRepository,
     private readonly access: BoardAccessService,
     private readonly seasons: SeasonsIntegrationService,
+    private readonly timelines: TimelinesIntegrationService,
     private readonly notes: NotesService,
   ) {}
 
@@ -87,6 +89,11 @@ export class BoardsService {
       tower_element: normalizeTowerElement(dto.towerElement ?? null),
       seasons_stream_slug: dto.seasonsStreamSlug?.trim() || 'lemon-boards',
       seasons_feed_slug: dto.seasonsFeedSlug?.trim() || seasonsFeedSlugForBoard(slug),
+      seasons_enabled: dto.seasonsEnabled === true,
+      timelines_enabled: Boolean(dto.timelinesEnabled),
+      timelines_board_id: dto.timelinesBoardId?.trim() || null,
+      timelines_board_slug: dto.timelinesBoardSlug?.trim() || null,
+      timelines_board_url: dto.timelinesBoardUrl?.trim() || null,
       is_archived: false,
       is_default: dto.isDefault ?? false,
       created_at: now,
@@ -107,8 +114,8 @@ export class BoardsService {
     const row = await this.repo.findBoardById(boardId);
     if (!row) throw new NotFoundException('Созданная доска не найдена');
     const members = await this.repo.loadMembers(boardId);
-    const view = mapBoardRow(row, members);
-    void this.seasons.ensureBoardFeed(view).catch(() => undefined);
+    const view = await this.ensureTimelinesLink(mapBoardRow(row, members));
+    if (view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
     return view;
   }
 
@@ -136,15 +143,65 @@ export class BoardsService {
     if (dto.towerElement !== undefined) fields.tower_element = normalizeTowerElement(dto.towerElement);
     if (dto.seasonsStreamSlug !== undefined) fields.seasons_stream_slug = dto.seasonsStreamSlug.trim() || 'lemon-boards';
     if (dto.seasonsFeedSlug !== undefined) fields.seasons_feed_slug = dto.seasonsFeedSlug.trim();
+    if (dto.seasonsEnabled !== undefined) fields.seasons_enabled = Boolean(dto.seasonsEnabled);
+    if (dto.timelinesEnabled !== undefined) fields.timelines_enabled = Boolean(dto.timelinesEnabled);
+    if (dto.timelinesBoardId !== undefined) fields.timelines_board_id = dto.timelinesBoardId?.trim() || null;
+    if (dto.timelinesBoardSlug !== undefined) fields.timelines_board_slug = dto.timelinesBoardSlug?.trim() || null;
+    if (dto.timelinesBoardUrl !== undefined) fields.timelines_board_url = dto.timelinesBoardUrl?.trim() || null;
     if (dto.isArchived !== undefined) fields.is_archived = Boolean(dto.isArchived);
     if (dto.isDefault !== undefined) fields.is_default = Boolean(dto.isDefault);
 
     const updated = await this.repo.updateBoard(context.row.id, fields);
     if (!updated) throw new NotFoundException('Доска не найдена');
     const members = await this.repo.loadMembers(context.row.id);
-    const view = mapBoardRow(updated, members);
-    void this.seasons.ensureBoardFeed(view).catch(() => undefined);
+    const view = await this.ensureTimelinesLink(mapBoardRow(updated, members));
+    if (view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
     return view;
+  }
+
+  /** Creates/links a TimeLine board on demand and persists the refs on the board row. */
+  private async ensureTimelinesLink(view: BoardView): Promise<BoardView> {
+    if (!view.timelinesEnabled || view.timelinesBoardSlug) return view;
+    const link = await this.timelines.ensureBoard(view);
+    if (!link) return view;
+    const updated = await this.repo.updateBoard(view.id, {
+      timelines_board_id: link.boardId,
+      timelines_board_slug: link.boardSlug,
+      timelines_board_url: link.url || null,
+    });
+    if (!updated) return view;
+    const members = await this.repo.loadMembers(view.id);
+    return mapBoardRow(updated, members);
+  }
+
+  async getIntegrations(slug: string, identity: RequestIdentity) {
+    const context = await this.access.requireBoard(slug, identity, 'view');
+    const [seasonsStatus, timelinesStatus] = await Promise.all([
+      context.view.seasonsEnabled
+        ? this.seasons.getStatus(context.view.seasonsFeedSlug)
+        : Promise.resolve({
+            connected: false,
+            baseUrl: this.seasons.baseUrl,
+            webUrl: this.seasons.webUrl,
+            streamSlug: context.view.seasonsStreamSlug,
+            feedSlug: context.view.seasonsFeedSlug,
+            lastSyncedAt: null as string | null,
+            error: 'Seasons integration is disabled',
+          }),
+      this.timelines.getStatus(context.view),
+    ]);
+    return {
+      mode: context.view.integrationMode,
+      seasons: {
+        ...seasonsStatus,
+        enabled: context.view.seasonsEnabled,
+        feedSlug: context.view.seasonsFeedSlug,
+      },
+      timelines: {
+        ...timelinesStatus,
+        enabled: context.view.timelinesEnabled,
+      },
+    };
   }
 
   async addMember(slug: string, dto: BoardMemberDto, identity: RequestIdentity): Promise<BoardMemberView> {
@@ -180,6 +237,7 @@ export class BoardsService {
     const status = await this.seasons.getStatus(context.view.seasonsFeedSlug);
     return {
       ...status,
+      enabled: context.view.seasonsEnabled,
       boardSlug: context.view.slug,
       streamSlug: context.view.seasonsStreamSlug,
       feedSlug: context.view.seasonsFeedSlug,
@@ -188,9 +246,32 @@ export class BoardsService {
 
   async syncBoardToSeasons(slug: string, identity: RequestIdentity) {
     const context = await this.access.requireBoard(slug, identity, 'manage');
+    if (!context.view.seasonsEnabled && !context.view.timelinesEnabled) {
+      return { synced: 0, failed: 0, feedSlug: context.view.seasonsFeedSlug, disabled: true };
+    }
     const notes = await this.notes.listNotes(slug, {}, identity);
     let synced = 0;
     let failed = 0;
+
+    // In pass-through mode TimeLines owns the Seasons projection; avoid duplicate notes.
+    if (context.view.timelinesEnabled) {
+      for (const note of notes) {
+        const result = await this.timelines.syncNote(context.view, note);
+        if (result.synced && result.noteId) {
+          synced += 1;
+          await this.repo.recordTimelinesSync(note.id, result.noteId);
+        } else {
+          failed += 1;
+        }
+      }
+      if (synced > 0 || failed === 0) {
+        return { synced, failed, feedSlug: context.view.seasonsFeedSlug, mode: context.view.integrationMode };
+      }
+      if (!context.view.seasonsEnabled) {
+        return { synced, failed, feedSlug: context.view.seasonsFeedSlug, mode: context.view.integrationMode };
+      }
+    }
+
     for (const note of notes) {
       const result = await this.seasons.syncNote(context.view, note);
       if (result.synced && result.noteId) {
@@ -200,6 +281,6 @@ export class BoardsService {
         failed += 1;
       }
     }
-    return { synced, failed, feedSlug: context.view.seasonsFeedSlug };
+    return { synced, failed, feedSlug: context.view.seasonsFeedSlug, mode: context.view.integrationMode };
   }
 }

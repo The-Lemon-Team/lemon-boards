@@ -35,6 +35,8 @@ function noteTitle(note: BoardNoteView): string {
 export class SeasonsIntegrationService implements OnModuleDestroy {
   private readonly logger = new Logger(SeasonsIntegrationService.name);
   public readonly baseUrl: string;
+  /** Browser URL of the feed-app (API and UI live on different ports). */
+  public readonly webUrl: string;
   private readonly client: SeasonsApiClient;
   private readonly bridge: SeasonsCombinatorBridge;
   private readonly ensuredFeeds = new Set<string>();
@@ -42,6 +44,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
 
   constructor() {
     this.baseUrl = (process.env.LEMON_SEASONS_URL || 'http://127.0.0.1:3001').replace(/\/+$/, '');
+    this.webUrl = (process.env.LEMON_SEASONS_WEB_URL || 'http://127.0.0.1:5180').replace(/\/+$/, '');
     const token =
       process.env.LEMON_SEASONS_TOKEN ||
       process.env.ADMIN_TOKEN ||
@@ -62,6 +65,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
   async getStatus(feedSlug?: string): Promise<{
     connected: boolean;
     baseUrl: string;
+    webUrl: string;
     streamSlug: string;
     feedSlug?: string;
     lastSyncedAt: string | null;
@@ -72,6 +76,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
       return {
         connected: res.ok,
         baseUrl: this.baseUrl,
+        webUrl: this.webUrl,
         streamSlug: BOARDS_SEASONS_STREAM_SLUG,
         feedSlug,
         lastSyncedAt: this.lastSyncedAt,
@@ -80,6 +85,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
       return {
         connected: false,
         baseUrl: this.baseUrl,
+        webUrl: this.webUrl,
         streamSlug: BOARDS_SEASONS_STREAM_SLUG,
         feedSlug,
         lastSyncedAt: this.lastSyncedAt,

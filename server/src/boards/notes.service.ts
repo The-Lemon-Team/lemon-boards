@@ -25,6 +25,7 @@ import {
 import { mapNoteRow, normalizeMediaRows } from '../common/rows';
 import { DatabaseService } from '../database/database.service';
 import { SeasonsIntegrationService } from '../integrations/seasons-integration.service';
+import { TimelinesIntegrationService } from '../integrations/timelines-integration.service';
 import { ActorsService } from '../actors/actors.service';
 import { BoardAccessService } from './board-access.service';
 import { BoardsRepository } from './boards.repository';
@@ -45,6 +46,7 @@ export class NotesService {
     private readonly access: BoardAccessService,
     private readonly actors: ActorsService,
     private readonly seasons: SeasonsIntegrationService,
+    private readonly timelines: TimelinesIntegrationService,
   ) {}
 
   async listNotes(slug: string, filters: BoardNoteFilters, identity: RequestIdentity): Promise<BoardNoteView[]> {
@@ -121,7 +123,7 @@ export class NotesService {
 
     let note = mapNoteRow(row);
     if (!options.skipSeasonsSync) {
-      note = await this.pushToSeasons(context.view, note);
+      note = await this.pushToIntegrations(context.view, note);
     }
     return note;
   }
@@ -161,7 +163,7 @@ export class NotesService {
 
     const row = await this.repo.updateNote(id, fields);
     if (!row) throw new NotFoundException('Заметка не найдена');
-    return this.pushToSeasons(context.view, mapNoteRow(row));
+    return this.pushToIntegrations(context.view, mapNoteRow(row));
   }
 
   async moveNote(
@@ -200,7 +202,7 @@ export class NotesService {
       pinned_at: next ? new Date().toISOString() : null,
     });
     if (!row) throw new NotFoundException('Заметка не найдена');
-    return this.pushToSeasons(context.view, mapNoteRow(row));
+    return this.pushToIntegrations(context.view, mapNoteRow(row));
   }
 
   async toggleTodo(
@@ -219,19 +221,47 @@ export class NotesService {
 
     const row = await this.repo.updateNote(id, { todo_items: items });
     if (!row) throw new NotFoundException('Заметка не найдена');
-    return this.pushToSeasons(context.view, mapNoteRow(row));
+    return this.pushToIntegrations(context.view, mapNoteRow(row));
   }
 
-  async deleteNote(id: string, identity: RequestIdentity): Promise<{ deleted: boolean; seasonsDeleted: boolean }> {
+  async deleteNote(
+    id: string,
+    identity: RequestIdentity,
+  ): Promise<{ deleted: boolean; seasonsDeleted: boolean; timelinesDeleted: boolean }> {
     const context = await this.access.requireNote(id, identity, 'post');
     const note = mapNoteRow(context.note);
     const deleted = await this.repo.deleteNote(id);
     if (!deleted) throw new NotFoundException('Заметка не найдена');
-    const seasonsResult = await this.seasons.deleteNote(note);
-    return { deleted: true, seasonsDeleted: seasonsResult.deleted };
+    const [seasonsResult, timelinesResult] = await Promise.all([
+      context.view.seasonsEnabled ? this.seasons.deleteNote(note) : Promise.resolve({ deleted: false }),
+      context.view.timelinesEnabled ? this.timelines.deleteNote(context.view, note) : Promise.resolve({ deleted: false }),
+    ]);
+    return {
+      deleted: true,
+      seasonsDeleted: seasonsResult.deleted,
+      timelinesDeleted: timelinesResult.deleted,
+    };
   }
 
-  private async pushToSeasons(board: BoardView, note: BoardNoteView): Promise<BoardNoteView> {
+  /**
+   * Routes a note to the configured ecosystem feed.
+   * - TimeLines pass-through mode: TimeLines owns the Seasons projection, so Boards
+   *   does not create a duplicate Seasons note.
+   * - Seasons-only: direct `ingestNote`.
+   */
+  private async pushToIntegrations(board: BoardView, note: BoardNoteView): Promise<BoardNoteView> {
+    if (board.timelinesEnabled) {
+      const timeline = await this.timelines.syncNote(board, note);
+      if (timeline.synced && timeline.noteId) {
+        await this.repo.recordTimelinesSync(note.id, timeline.noteId);
+        return { ...note, timelinesNoteId: timeline.noteId, timelinesSyncedAt: new Date().toISOString() };
+      }
+      // Best-effort fallback so a TimeLines outage does not lose the Seasons projection.
+      if (!board.seasonsEnabled) return note;
+    } else if (!board.seasonsEnabled) {
+      return note;
+    }
+
     const result = await this.seasons.syncNote(board, note);
     if (!result.synced || !result.noteId) return note;
     await this.repo.recordSeasonsSync(note.id, result.noteId);

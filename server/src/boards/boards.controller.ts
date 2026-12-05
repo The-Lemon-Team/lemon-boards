@@ -112,4 +112,10 @@ export class BoardsController {
   syncSeasons(@Param('slug') slug: string, @Req() req: Request) {
     return this.boards.syncBoardToSeasons(slug, resolveIdentity(req));
   }
+
+  @Get(':slug/integrations')
+  @ApiOperation({ summary: 'Board integration panel: Seasons feed and TimeLines board status/links' })
+  integrations(@Param('slug') slug: string, @Req() req: Request) {
+    return this.boards.getIntegrations(slug, resolveIdentity(req));
+  }
 }

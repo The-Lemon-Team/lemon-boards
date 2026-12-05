@@ -133,6 +133,29 @@ export class CreateBoardDto {
 
   @IsOptional()
   @IsBoolean()
+  seasonsEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  timelinesEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  timelinesBoardSlug?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  timelinesBoardId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  timelinesBoardUrl?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
   isDefault?: boolean;
 }
 
@@ -190,6 +213,29 @@ export class UpdateBoardDto {
   @IsString()
   @MaxLength(64)
   seasonsFeedSlug?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  seasonsEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  timelinesEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  timelinesBoardSlug?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  timelinesBoardId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  timelinesBoardUrl?: string | null;
 
   @IsOptional()
   @IsBoolean()
