@@ -1,77 +1,103 @@
-<aside
-  class="glass-float fixed left-4 top-[196px] z-[60] flex max-h-[calc(100vh-216px)] w-[330px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-3xl"
-  role="complementary"
-  aria-label="Закреплённые заметки"
->
-  <header class="flex items-center gap-2 border-b border-slate-200/70 px-4 py-3">
-    <span class="text-[15px]" aria-hidden="true">📌</span>
+<aside class="board-island board-tool-panel board-tool-panel--pinned" role="complementary" aria-label="Закреплённые сообщения">
+  <header class="board-tool-panel__head">
+    <span class="board-tool-panel__icon" aria-hidden="true">📌</span>
     <div class="min-w-0 flex-1">
-      <h2 class="font-display text-[14px] font-bold text-text-main">Закреплённые</h2>
-      <p class="text-[10px] text-text-muted">{{ notes().length }} заметок держим на виду</p>
+      <h2 class="board-tool-panel__title">Закреплённые</h2>
+      <p class="board-tool-panel__subtitle">
+        @if (notes().length > 1) {
+          {{ notes().length }} в стеке · листайте
+        } @else if (notes().length === 1) {
+          1 сообщение на виду
+        } @else {
+          пусто
+        }
+      </p>
     </div>
-    <button
-      type="button"
-      class="flex h-7 w-7 items-center justify-center rounded-lg text-text-muted transition hover:bg-slate-100 hover:text-text-main"
-      (click)="close.emit()"
-      aria-label="Закрыть панель"
-    >
+    <button type="button" class="board-tool-panel__close" (click)="close.emit()" aria-label="Скрыть панель сообщений">
       ✕
     </button>
   </header>
 
-  <div class="scroll-thin flex-1 overflow-y-auto p-2">
+  <div class="board-tool-panel__body board-tool-panel__body--pinned">
     @if (!notes().length) {
-      <div class="px-3 py-8 text-center">
+      <div class="board-tool-panel__empty">
         <p class="text-2xl" aria-hidden="true">📍</p>
-        <p class="mt-2 text-[12px] font-semibold text-text-secondary">Пока ничего не закреплено</p>
-        <p class="mt-1 text-[11px] text-text-muted">Нажмите 📌 на карточке — заметка появится здесь.</p>
+        <p class="mt-2 text-[12px] font-semibold">Пока ничего не закреплено</p>
+        <p class="mt-1 text-[11px]">Нажмите 📌 на карточке — сообщение появится здесь.</p>
       </div>
-    }
-
-    @for (note of notes(); track note.id) {
-      <div
-        class="group mb-1.5 w-full cursor-pointer rounded-2xl border border-transparent p-2.5 text-left transition hover:border-slate-200 hover:bg-white/70"
-        role="button"
-        tabindex="0"
-        (click)="focus.emit(note)"
-        (keydown.enter)="focus.emit(note)"
-      >
-        <div class="flex items-center gap-2">
-          <app-actor-avatar
-            [avatar]="note.actorAvatar"
-            [title]="note.actorName"
-            [accent]="note.actorAccent || 'violet'"
-            [size]="26"
-          />
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-[11px] font-bold text-text-main">{{ note.actorName }}</p>
-            <p class="text-[9px] text-text-muted">
-              {{ when(note.pinnedAt || note.updatedAt) }}
-              @if (note.workstationUser) {
-                · <span class="font-mono">{{ note.workstationUser }}</span>
-              }
-            </p>
-          </div>
-          @if (canPin()) {
-            <button
-              type="button"
-              class="flex h-6 w-6 flex-none items-center justify-center rounded-lg text-[10px] text-text-muted opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100"
-              title="Открепить"
-              (click)="$event.stopPropagation(); unpin.emit(note)"
-            >
-              ✕
-            </button>
-          }
-        </div>
-        <p class="mt-1.5 line-clamp-2 text-[11px] leading-snug text-text-secondary">{{ snippet(note.content) }}</p>
-        @if (note.tags.length) {
-          <div class="mt-1.5 flex flex-wrap gap-1">
-            @for (tag of note.tags.slice(0, 3); track tag) {
-              <span class="tag-pill">#{{ tag }}</span>
+    } @else {
+      @if (activeNote(); as note) {
+        <div class="pinned-stack" [style.--stack-accent]="accent(note)">
+          <div class="pinned-stack__deck">
+            @if (notes().length > 2) {
+              <span class="pinned-stack__layer pinned-stack__layer--back" aria-hidden="true"></span>
             }
+            @if (notes().length > 1) {
+              <span class="pinned-stack__layer pinned-stack__layer--mid" aria-hidden="true"></span>
+            }
+
+            <article
+              class="pinned-stack__card"
+              role="button"
+              tabindex="0"
+              (click)="focusActive()"
+              (keydown.enter)="focusActive()"
+              [attr.aria-label]="'Показать на доске: ' + note.actorName + ' — ' + snippet(note.content)"
+            >
+              <header class="pinned-stack__head">
+                <app-actor-avatar
+                  [avatar]="note.actorAvatar"
+                  [title]="note.actorName"
+                  [accent]="note.actorAccent || 'violet'"
+                  [size]="28"
+                />
+                <div class="min-w-0 flex-1">
+                  <p class="pinned-stack__author">{{ note.actorName }}</p>
+                  <p class="pinned-stack__when">{{ meta(note) }}</p>
+                </div>
+
+                @if (notes().length > 1) {
+                  <div class="pinned-stack__pager" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                    <button type="button" (click)="prev()" aria-label="Предыдущее закреплённое сообщение">‹</button>
+                    <span>{{ activeIndex() + 1 }}/{{ notes().length }}</span>
+                    <button type="button" (click)="next()" aria-label="Следующее закреплённое сообщение">›</button>
+                  </div>
+                }
+
+                <span class="pinned-stack__style" [title]="styleLabel(note)" aria-hidden="true">{{ styleIcon(note) }}</span>
+              </header>
+
+              <p class="pinned-stack__text">{{ snippet(note.content) }}</p>
+
+              <footer class="pinned-stack__foot">
+                <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                  @if (note.timelinesNoteId) {
+                    <span class="pinned-stack__badge">TimeLines</span>
+                  } @else if (note.seasonsNoteId) {
+                    <span class="pinned-stack__badge"><span class="pinned-stack__dot" aria-hidden="true"></span>Seasons</span>
+                  }
+                  @for (tag of note.tags.slice(0, 2); track tag) {
+                    <span class="tag-pill">#{{ tag }}</span>
+                  }
+                </div>
+                @if (canPin()) {
+                  <button
+                    type="button"
+                    class="pinned-stack__unpin"
+                    title="Открепить"
+                    aria-label="Открепить сообщение"
+                    (click)="$event.stopPropagation(); unpin.emit(note)"
+                  >
+                    ✕
+                  </button>
+                }
+              </footer>
+            </article>
           </div>
-        }
-      </div>
+
+          <p class="pinned-stack__hint">Клик — показать на доске · ‹ › — листать стек</p>
+        </div>
+      }
     }
   </div>
 </aside>

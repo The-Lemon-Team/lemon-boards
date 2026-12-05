@@ -1,8 +1,12 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { BoardNoteView } from '@lemon/boards-sdk';
-import { relativeTime } from '../core/board-style.utils';
+import { NOTE_STYLE_META, accentTokens, relativeTime } from '../core/board-style.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 
+/**
+ * Pinned messages as a visual stack (like the TimeLines cluster stack):
+ * one active card, offset layers behind it and a ‹ n/N › pager.
+ */
 @Component({
   selector: 'app-pinned-tray',
   standalone: true,
@@ -18,8 +22,61 @@ export class PinnedTrayComponent {
   readonly unpin = output<BoardNoteView>();
   readonly close = output<void>();
 
-  when(iso: string | null): string {
-    return relativeTime(iso);
+  readonly activeIndex = signal(0);
+
+  readonly activeNote = computed(() => {
+    const notes = this.notes();
+    if (!notes.length) return null;
+    return notes[Math.min(this.activeIndex(), notes.length - 1)] ?? notes[0];
+  });
+
+  constructor() {
+    effect(
+      () => {
+        const total = this.notes().length;
+        if (!total) this.activeIndex.set(0);
+        else if (this.activeIndex() > total - 1) this.activeIndex.set(total - 1);
+      },
+      { allowSignalWrites: true },
+    );
+  }
+
+  prev(): void {
+    const total = this.notes().length;
+    if (total < 2) return;
+    this.activeIndex.update((index) => (index - 1 + total) % total);
+  }
+
+  next(): void {
+    const total = this.notes().length;
+    if (total < 2) return;
+    this.activeIndex.update((index) => (index + 1) % total);
+  }
+
+  focusActive(): void {
+    const note = this.activeNote();
+    if (note) this.focus.emit(note);
+  }
+
+  styleIcon(note: BoardNoteView): string {
+    return NOTE_STYLE_META[note.style].icon;
+  }
+
+  styleLabel(note: BoardNoteView): string {
+    return NOTE_STYLE_META[note.style].label;
+  }
+
+  accent(note: BoardNoteView): string {
+    return accentTokens(note.accentColor).dot;
+  }
+
+  when(note: BoardNoteView): string {
+    return relativeTime(note.pinnedAt || note.updatedAt);
+  }
+
+  meta(note: BoardNoteView): string {
+    const time = this.when(note);
+    return note.workstationUser ? `${time} · ${note.workstationUser}` : time;
   }
 
   snippet(content: string): string {
@@ -28,6 +85,6 @@ export class PinnedTrayComponent {
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/\s+/g, ' ')
       .trim();
-    return plain.length > 96 ? `${plain.slice(0, 96)}…` : plain || 'Без текста';
+    return plain.length > 110 ? `${plain.slice(0, 110)}…` : plain || 'Без текста';
   }
 }
