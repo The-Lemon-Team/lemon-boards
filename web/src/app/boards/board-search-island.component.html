@@ -1,0 +1,17 @@
+<div class="board-search-island board-island" role="search">
+  <span class="board-search-island__icon" aria-hidden="true">🔎</span>
+  <input
+    type="search"
+    class="board-search-island__input"
+    placeholder="Поиск по сообщениям, тегам и персонажам…"
+    [value]="search()"
+    (input)="onInput($event)"
+    aria-label="Поиск по доске"
+  />
+  @if (search().trim()) {
+    @if (resultCount() !== null) {
+      <span class="board-search-island__count">{{ resultCount() }}</span>
+    }
+    <button type="button" class="board-search-island__clear" (click)="clear.emit()" aria-label="Сбросить поиск">✕</button>
+  }
+</div>
