@@ -162,7 +162,7 @@ export function normalizeProfileType(raw?: string | null): ProfileType {
 
 export function normalizeNoteStyle(raw?: string | null): NoteStyle {
   const value = String(raw ?? '').toUpperCase();
-  const allowed: NoteStyle[] = ['MESSAGE', 'CLUSTER', 'STICKY', 'PHOTO', 'AUDIO', 'VIDEO', 'TODO'];
+  const allowed: NoteStyle[] = ['MESSAGE', 'CLUSTER', 'STICKY', 'PHOTO', 'AUDIO', 'VIDEO', 'TODO', 'IDEA', 'CALENDAR'];
   return (allowed as string[]).includes(value) ? (value as NoteStyle) : 'MESSAGE';
 }
 
@@ -329,6 +329,8 @@ export const NOTE_STYLES: readonly NoteStyle[] = [
   'AUDIO',
   'VIDEO',
   'TODO',
+  'IDEA',
+  'CALENDAR',
 ];
 
 /* ───────────────────────── Board privacy ───────────────────────── */

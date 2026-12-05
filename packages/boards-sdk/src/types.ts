@@ -11,7 +11,16 @@ export type ProfileType = 'HUMAN' | 'AGENT' | 'GM';
 export type WorkstationUser = 'ПК-1' | 'ПК-2' | 'ПК-3';
 export type TowerElement = 'GENESIS' | 'EARTH' | 'WATER' | 'FIRE' | 'AIR';
 
-export type NoteStyle = 'MESSAGE' | 'CLUSTER' | 'STICKY' | 'PHOTO' | 'AUDIO' | 'VIDEO' | 'TODO';
+export type NoteStyle =
+  | 'MESSAGE'
+  | 'CLUSTER'
+  | 'STICKY'
+  | 'PHOTO'
+  | 'AUDIO'
+  | 'VIDEO'
+  | 'TODO'
+  | 'IDEA'
+  | 'CALENDAR';
 export type NoteMediaKind = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
 export type AccentColor = 'lavender' | 'mint' | 'peach' | 'sky' | 'lemon' | 'rose';
 export type TodoPriority = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -152,6 +161,8 @@ export interface BoardNoteView {
   media: BoardNoteMedia[];
   todoItems: BoardTodoItem[];
   todoStats: BoardTodoStats;
+  /** Optional calendar event date (ISO) for CALENDAR notes. */
+  eventAt: string | null;
   seasonsNoteId: string | null;
   seasonsSyncedAt: string | null;
   createdAt: string;
@@ -230,6 +241,8 @@ export interface CreateNoteInput {
   hasPin?: boolean;
   isPinned?: boolean;
   width?: number;
+  /** ISO date/time for CALENDAR notes. */
+  eventAt?: string | null;
   media?: CreateNoteMediaInput[];
   todoItems?: CreateTodoItemInput[];
 }
@@ -245,6 +258,8 @@ export interface UpdateNoteInput {
   hasPin?: boolean;
   isPinned?: boolean;
   width?: number;
+  /** ISO date/time for CALENDAR notes. */
+  eventAt?: string | null;
   media?: CreateNoteMediaInput[];
   todoItems?: CreateTodoItemInput[];
   actorId?: string | null;
