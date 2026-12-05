@@ -1,0 +1,87 @@
+{
+  "$schema": "https://raw.githubusercontent.com/The-Lemon-Team/lemon-projectarium/master/schemas/projectarium.schema.json",
+  "projectId": "stand-lemon-boards-lbds0001",
+  "projectName": "Lemon Boards",
+  "projectSlug": "lemon-boards",
+  "neuronWorkspace": "workspace.lemon-boards",
+  "projectToken": "proj_lemon-boards_lbds0001",
+  "ports": {
+    "web": 4260,
+    "api": 3060,
+    "mcp": 4340,
+    "db": 5446
+  },
+  "environment": "production",
+  "networkMode": "lan",
+  "cluster": {
+    "projectariumUrl": "http://192.168.1.100:3200",
+    "projectariumCockpit": "http://192.168.1.100:4205",
+    "portShieldStatus": "PROTECTED",
+    "collisionFreeVerified": true
+  },
+  "apps": [
+    {
+      "id": "app-lemon-boards-api",
+      "appName": "Lemon Boards API",
+      "port": 3060,
+      "healthUrl": "http://192.168.1.100:3060/api/health",
+      "devUrl": "http://localhost:3060/api",
+      "framework": "NestJS + PostgreSQL 16",
+      "role": "api",
+      "status": "ONLINE",
+      "description": "Bounded boards, pinned notes, members privacy, todo & media API"
+    },
+    {
+      "id": "app-lemon-boards-mcp",
+      "appName": "Lemon Boards MCP",
+      "port": 4340,
+      "healthUrl": "http://192.168.1.100:4340/health",
+      "devUrl": "http://localhost:4340/mcp",
+      "framework": "Node.js HTTP MCP (JSON-RPC 2.0)",
+      "role": "mcp",
+      "status": "ONLINE",
+      "description": "Board & note MCP tools with allowAgents guardrails"
+    },
+    {
+      "id": "app-lemon-boards-web",
+      "appName": "Lemon Boards Web UI",
+      "port": 4260,
+      "healthUrl": "http://192.168.1.100:4260/",
+      "devUrl": "http://localhost:4260",
+      "framework": "Angular 18 Standalone + Tailwind CSS",
+      "role": "web",
+      "status": "ONLINE",
+      "description": "Pastel canvas, drag & drop notes, player, todo progress"
+    },
+    {
+      "id": "app-lemon-boards-db",
+      "appName": "Lemon Boards DB",
+      "port": 5446,
+      "healthUrl": "postgresql://192.168.1.100:5446/lemon_boards_db",
+      "framework": "PostgreSQL 16",
+      "role": "db",
+      "status": "ONLINE",
+      "description": "Boards, members, notes, media metadata and todo checklists"
+    }
+  ],
+  "internalApps": [
+    { "id": "boards:directory", "name": "Boards Directory", "route": "/boards", "category": "productivity" },
+    { "id": "boards:canvas", "name": "Board Canvas", "route": "/boards/:slug", "category": "productivity" },
+    { "id": "boards:pinned", "name": "Pinned Notes", "route": "/boards/:slug?pinned=1", "category": "productivity" }
+  ],
+  "context": {
+    "domain": "Bounded pinned-notes boards for the internal LemonStack",
+    "stack": [
+      "Angular 18",
+      "NestJS",
+      "PostgreSQL 16",
+      "Tailwind CSS",
+      "@lemon/themes",
+      "@lemon/heroes-sdk",
+      "@lemon/seasons-neurons",
+      "Docker"
+    ],
+    "description": "Доска внутри ограниченного контейнера: заметки с персонажами, ПК-1/ПК-2/ПК-3, медиа-плеером, todo-прогрессом, приватностью и флагом запрета AI-агентам."
+  },
+  "registeredAt": "2026-12-05T00:00:00.000Z"
+}

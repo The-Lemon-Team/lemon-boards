@@ -1,0 +1,99 @@
+name: lemon-boards
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lemon-boards-postgres
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lemon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lemon_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-lemon_boards_db}
+    ports:
+      - "${POSTGRES_PORT:-5446}:5432"
+    volumes:
+      - lemon_boards_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lemon} -d ${POSTGRES_DB:-lemon_boards_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: lemon-boards/docker/api/Dockerfile
+    image: lemon-boards-api:latest
+    container_name: lemon-boards-api
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${API_PORT:-3060}:3060"
+    environment:
+      NODE_ENV: production
+      PORT: 3060
+      DATABASE_URL: ${API_DATABASE_URL:-postgresql://lemon:lemon_dev_password@host.docker.internal:5446/lemon_boards_db}
+      LEMON_TIMELINES_API_URL: ${LEMON_TIMELINES_API_URL:-http://host.docker.internal:3010/api}
+      LEMON_HEROES_WEB_URL: ${LEMON_HEROES_WEB_URL:-http://host.docker.internal:4250}
+      LEMON_SEASONS_URL: ${LEMON_SEASONS_URL:-http://host.docker.internal:3001}
+      LEMON_SEASONS_TOKEN: ${LEMON_SEASONS_TOKEN:-lenta_adm_master_permanent_7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c}
+      LEMON_MEDIA_HUB_URL: ${LEMON_MEDIA_HUB_URL:-http://host.docker.internal:3005}
+      LEMON_MEDIA_HUB_USERNAME: ${LEMON_MEDIA_HUB_USERNAME:-admin}
+      LEMON_MEDIA_HUB_PASSWORD: ${LEMON_MEDIA_HUB_PASSWORD:-lemon_admin_change_me}
+      DEFAULT_MCP_AGENT_PROFILE_ID: ${DEFAULT_MCP_AGENT_PROFILE_ID:-a7e49c10-9100-4b22-a811-9000a6e17001}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      NO_PROXY: "localhost,127.0.0.1,postgres,api,host.docker.internal,192.168.1.100"
+      no_proxy: "localhost,127.0.0.1,postgres,api,host.docker.internal,192.168.1.100"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3060/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mcp:
+    image: lemon-boards-api:latest
+    container_name: lemon-boards-mcp
+    restart: unless-stopped
+    ports:
+      - "${MCP_PORT:-4340}:4340"
+    environment:
+      NODE_ENV: production
+      MCP_PORT: 4340
+      BOARDS_API_URL: http://api:3060/api
+      NO_PROXY: "localhost,127.0.0.1,api,postgres,192.168.1.100"
+      no_proxy: "localhost,127.0.0.1,api,postgres,192.168.1.100"
+    command: ["node", "dist/mcp/boards-mcp.http.js"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4340/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  web:
+    build:
+      context: ..
+      dockerfile: lemon-boards/docker/web/Dockerfile
+    image: lemon-boards-web:latest
+    container_name: lemon-boards-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-4260}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  lemon_boards_pgdata:

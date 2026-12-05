@@ -1,0 +1,26 @@
+{
+  "name": "lemon-boards",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lemon Boards — bounded pastel board with pinned notes, characters, ПК workstations, media player, todolists and Lemon Seasons neurons",
+  "scripts": {
+    "sdk:install": "npm --prefix packages/boards-sdk install",
+    "sdk:build": "npm --prefix packages/boards-sdk run build",
+    "sdk:test": "npm --prefix packages/boards-sdk test",
+    "api:install": "npm --prefix server install",
+    "api:build": "npm --prefix server run build",
+    "api:start": "npm --prefix server run start:prod",
+    "api:dev": "npm --prefix server run start:dev",
+    "api:test": "npm --prefix server test",
+    "web:install": "npm --prefix web install",
+    "web:start": "npm --prefix web start",
+    "web:preview": "npm --prefix web run preview",
+    "web:build": "npm --prefix web run build",
+    "web:test": "npm --prefix web run test:ci",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "install:all": "npm run sdk:install && npm run sdk:build && npm run api:install && npm run web:install",
+    "build:all": "npm run sdk:build && npm run api:build && npm run web:build",
+    "test": "npm run sdk:test && npm run api:test"
+  }
+}

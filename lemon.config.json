@@ -1,0 +1,33 @@
+{
+  "name": "lemon-boards",
+  "version": "0.1.0",
+  "type": "boards-platform",
+  "projectToken": "proj_lemon-boards_lbds0001",
+  "standId": "stand-lemon-boards-lbds0001",
+  "ports": {
+    "web": 4260,
+    "api": 3060,
+    "mcp": 4340,
+    "postgres": 5446
+  },
+  "urls": {
+    "web": "http://192.168.1.100:4260",
+    "api": "http://192.168.1.100:3060/api",
+    "swagger": "http://192.168.1.100:3060/api/docs",
+    "mcp": "http://192.168.1.100:4340/mcp",
+    "healthCheckApi": "http://192.168.1.100:3060/api/health",
+    "healthCheckMcp": "http://192.168.1.100:4340/health",
+    "healthCheckWeb": "http://192.168.1.100:4260/"
+  },
+  "projectarium": {
+    "server": "http://192.168.1.100:3200",
+    "endpoint": "/api/projectarium/register",
+    "cockpit": "http://192.168.1.100:4205"
+  },
+  "runtime": {
+    "frontend": "Angular 18 (Standalone)",
+    "backend": "NestJS",
+    "database": "PostgreSQL 16",
+    "themes": "@lemon/themes"
+  }
+}

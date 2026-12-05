@@ -1,0 +1,21 @@
+FROM node:20-alpine AS builder
+WORKDIR /workspace
+
+COPY lemon-boards/packages/boards-sdk/package.json lemon-boards/packages/boards-sdk/tsconfig.build.json ./lemon-boards/packages/boards-sdk/
+COPY lemon-boards/packages/boards-sdk/src ./lemon-boards/packages/boards-sdk/src
+COPY lemon-boards/packages/boards-sdk/dist ./lemon-boards/packages/boards-sdk/dist
+COPY lemon-heroes/packages/heroes-sdk/package.json ./lemon-heroes/packages/heroes-sdk/
+COPY lemon-heroes/packages/heroes-sdk/dist ./lemon-heroes/packages/heroes-sdk/dist
+COPY lemon-themes/package.json ./lemon-themes/
+COPY lemon-themes/dist ./lemon-themes/dist
+
+COPY lemon-boards/web/package.json lemon-boards/web/angular.json lemon-boards/web/tsconfig.json lemon-boards/web/tsconfig.app.json lemon-boards/web/tailwind.config.js ./lemon-boards/web/
+COPY lemon-boards/web/src ./lemon-boards/web/src
+
+RUN npm --prefix lemon-boards/web install --no-audit --no-fund --install-links \
+  && npm --prefix lemon-boards/web run build
+
+FROM nginx:1.27-alpine
+COPY lemon-boards/docker/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /workspace/lemon-boards/web/dist/lemon-boards-web/browser /usr/share/nginx/html
+EXPOSE 80

@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+.angular/
+.test-dist/
+out-tsc/
+coverage/
+
+# environment
+.env
+.env.local
+*.local
+
+# runtime artifacts
+uploads/
+logs/
+*.log
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# docker volumes
+.pgdata/

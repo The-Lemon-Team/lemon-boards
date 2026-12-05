@@ -1,0 +1,52 @@
+# Lemon Boards — Agent Guidelines & Project Rules
+
+Lemon Boards is a standalone app of the **LemonStack**: a bounded pastel canvas with
+pinned notes (characters, ПК-1/ПК-2/ПК-3 workstations, media player, todo progress,
+privacy and an AI-agent access flag). It reuses the ecosystem patterns of
+**Timelines** (privacy/agents/members), **Lemon Seasons neurons** (feed binding) and
+**Lemon Media Hub** (uploads & playback).
+
+## Source of truth
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — adapted architecture, data model and API contract.
+- [`docs/ADAPTATION.md`](./docs/ADAPTATION.md) — what changed vs. the original start documents and why.
+- The `*.md` files in the repo root are the **original** start documents; they are kept for history.
+
+## Component Architecture (Angular 18)
+All Angular components must follow [`.agents/rules/component-architecture.md`](./.agents/rules/component-architecture.md):
+- **External templates (`templateUrl`)** — inline `template` is prohibited for markup > 15 lines.
+- **Size limits** — `.component.ts` 50–200 lines (soft 250, hard 350); `.component.html` 30–150 lines (soft 200, hard 300).
+- **SOLID** — components render and delegate; HTTP, computation, drag math and playback state live in services/helpers.
+- **OnPush + signals** — `ChangeDetectionStrategy.OnPush`, `input()`, `output()`, `@if`, `@for ... track`.
+- **Dumb vs smart** — routed pages orchestrate; canvas/cards/player are presentational.
+
+## Modal Rule
+All dialogs follow [`.agents/rules/modal-interaction.md`](./.agents/rules/modal-interaction.md):
+Escape closes, backdrop closes only when both `mousedown` and `click` start on the backdrop,
+explicit close/cancel, clean state reset, `role="dialog"`, `aria-modal="true"`.
+Use `ModalOverlayDirective` (`appModalOverlay`).
+
+## Board Invariants (must not regress)
+1. **Bounded geometry** — a board is a fixed `width × height` container, never an infinite canvas.
+   Every note `(x, y)` is clamped server-side to the board bounds (`clampNotePosition` from `@lemon/boards-sdk`).
+2. **Coordinate space** — DB stores anchor coordinates in board units; the UI renders with
+   `transform: translate(-50%, -100%)` and divides pointer deltas by the current zoom.
+3. **Privacy contour** — `PRIVATE` boards are visible only to the owner/added members.
+   Global admin/API tokens do **not** bypass private membership (Timelines invariant).
+4. **AI-agent flag** — `allowAgents = false` blocks MCP, agent profiles, API tokens and admin
+   bypass for that board (see `isAgentAccessBlocked`). UI must show the lock badge.
+5. **Characters & workstations** — notes snapshot `actorId/actorName/actorAvatar/actorAccent`
+   from the canonical Lemon Heroes roster and record `workstationUser` (`ПК-1|ПК-2|ПК-3`).
+6. **Media** — binaries go through Lemon Media Hub (`/api/media/upload` proxy); never store
+   base64 blobs in PostgreSQL. Local fallback is allowed only when the hub is offline.
+7. **Seasons binding is best-effort** — a Seasons/Media outage never fails note creation;
+   sync status is reported, not thrown.
+8. **Pinned notes** — pinning is a first-class flag (`is_pinned`, `pinned_at`), independent of
+   the decorative pin stem (`has_pin`).
+
+## Verification Gate
+Never declare a feature done while `sdk:test`, `api:test`, `api:build`, `web:build` fail.
+No skipped/relaxed assertions. UI changes need a real board loaded in the running app.
+
+## Commit Granularity
+Follow [`.agents/rules/commit-granularity.md`](./.agents/rules/commit-granularity.md):
+`<type>(<scope>): <summary>`; never bundle schema, API, UI, docs and assets into one commit.
