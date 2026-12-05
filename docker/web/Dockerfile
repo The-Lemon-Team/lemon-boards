@@ -8,6 +8,8 @@ COPY lemon-heroes/packages/heroes-sdk/package.json ./lemon-heroes/packages/heroe
 COPY lemon-heroes/packages/heroes-sdk/dist ./lemon-heroes/packages/heroes-sdk/dist
 COPY lemon-themes/package.json ./lemon-themes/
 COPY lemon-themes/dist ./lemon-themes/dist
+COPY lemon-universal/packages/universe-ui/package.json ./lemon-universal/packages/universe-ui/
+COPY lemon-universal/packages/universe-ui/src ./lemon-universal/packages/universe-ui/src
 
 COPY lemon-boards/web/package.json lemon-boards/web/angular.json lemon-boards/web/tsconfig.json lemon-boards/web/tsconfig.app.json lemon-boards/web/tailwind.config.js ./lemon-boards/web/
 COPY lemon-boards/web/src ./lemon-boards/web/src

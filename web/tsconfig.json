@@ -19,7 +19,10 @@
     "module": "ES2022",
     "lib": ["ES2022", "dom"],
     "paths": {
-      "@lemon/boards-sdk": ["../packages/boards-sdk/src/index.ts"]
+      "@angular/*": ["./node_modules/@angular/*"],
+      "@lemon/heroes-sdk": ["./node_modules/@lemon/heroes-sdk"],
+      "@lemon/boards-sdk": ["../packages/boards-sdk/src/index.ts"],
+      "@lemon/universe-ui": ["../../lemon-universal/packages/universe-ui/src/index.ts"]
     }
   },
   "angularCompilerOptions": {
