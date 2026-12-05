@@ -15,6 +15,7 @@ import { HealthController } from './health.controller';
 import { MediaIntegrationService } from './integrations/media-integration.service';
 import { MediaController } from './integrations/media.controller';
 import { SeasonsIntegrationService } from './integrations/seasons-integration.service';
+import { TimelinesImportService } from './integrations/timelines-import.service';
 import { TimelinesIntegrationService } from './integrations/timelines-integration.service';
 import { SeedMediaService } from './seed-media/seed-media.service';
 
@@ -34,6 +35,7 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     ActorsService,
     SeasonsIntegrationService,
     TimelinesIntegrationService,
+    TimelinesImportService,
     MediaIntegrationService,
     SeedMediaService,
     BoardsService,

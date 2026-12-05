@@ -1,23 +1,27 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   BoardMemberView,
   BoardStyleConfig,
   BoardView,
+  CreateBoardFromTimelinesInput,
   CreateBoardInput,
   RequestIdentity,
+  TimelinesSyncReport,
   UpdateBoardInput,
   clampBoardSize,
   normalizeBoardSlug,
   normalizeBoardStyle,
   normalizePrivacy,
   normalizeTowerElement,
+  parseTimelinesBoardRef,
   seasonsFeedSlugForBoard,
   withSlugSuffix,
 } from '@lemon/boards-sdk';
 import { BoardMemberRow, mapBoardRow, mapMemberRow } from '../common/rows';
 import { DatabaseService } from '../database/database.service';
 import { SeasonsIntegrationService } from '../integrations/seasons-integration.service';
+import { TimelinesImportService } from '../integrations/timelines-import.service';
 import { TimelinesIntegrationService } from '../integrations/timelines-integration.service';
 import { BoardAccessService } from './board-access.service';
 import { BoardMemberDto } from './boards.dto';
@@ -32,6 +36,7 @@ export class BoardsService {
     private readonly access: BoardAccessService,
     private readonly seasons: SeasonsIntegrationService,
     private readonly timelines: TimelinesIntegrationService,
+    private readonly timelinesImport: TimelinesImportService,
     private readonly notes: NotesService,
   ) {}
 
@@ -90,6 +95,7 @@ export class BoardsService {
       seasons_stream_slug: dto.seasonsStreamSlug?.trim() || 'lemon-boards',
       seasons_feed_slug: dto.seasonsFeedSlug?.trim() || seasonsFeedSlugForBoard(slug),
       seasons_enabled: dto.seasonsEnabled === true,
+      board_kind: 'CANVAS',
       timelines_enabled: Boolean(dto.timelinesEnabled),
       timelines_board_id: dto.timelinesBoardId?.trim() || null,
       timelines_board_slug: dto.timelinesBoardSlug?.trim() || null,
@@ -117,6 +123,126 @@ export class BoardsService {
     const view = await this.ensureTimelinesLink(mapBoardRow(row, members));
     if (view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
     return view;
+  }
+
+  /**
+   * Creates a read-only diary board from a pasted TimeLine link and backfills its history.
+   * The board inherits privacy and the agent flag from the source, so a private TimeLine can
+   * never leak into a public board.
+   */
+  async createBoardFromTimelines(
+    dto: CreateBoardFromTimelinesInput,
+    identity: RequestIdentity,
+  ): Promise<{ board: BoardView; report: TimelinesSyncReport }> {
+    this.db.ensureAvailable();
+    const ref = parseTimelinesBoardRef(dto.link);
+    if (!ref) throw new BadRequestException('Не удалось разобрать ссылку на TimeLine');
+
+    const resolved = await this.timelines.resolveSourceBoard(ref, identity);
+    if (!resolved.board) {
+      throw new BadRequestException(resolved.error || 'TimeLine недоступен');
+    }
+    const source = resolved.board;
+
+    const title = dto.title?.trim() || source.title;
+    const baseSlug = normalizeBoardSlug(`tl-${source.slug}`);
+    let slug = baseSlug;
+    for (let index = 2; await this.repo.slugExists(slug); index += 1) {
+      slug = withSlugSuffix(baseSlug, index);
+    }
+
+    const now = new Date().toISOString();
+    const boardId = `board-${randomUUID()}`;
+    await this.repo.createBoard({
+      id: boardId,
+      slug,
+      title,
+      description: source.description || `Дневник TimeLine «${source.title}»`,
+      width: 1440,
+      height: 900,
+      style: normalizeBoardStyle({ preset: 'pastel-day' }),
+      privacy: source.privacy,
+      allow_agents: source.allowAgents,
+      owner_profile_id: identity.profileId,
+      owner_profile_name: identity.profileName,
+      seasons_stream_slug: 'lemon-boards',
+      seasons_feed_slug: seasonsFeedSlugForBoard(slug),
+      seasons_enabled: false,
+      board_kind: 'TIMELINE',
+      timelines_enabled: false,
+      timelines_board_id: source.id,
+      timelines_board_slug: source.slug,
+      timelines_board_url: source.url || null,
+      timelines_link: dto.link.trim(),
+      is_archived: false,
+      is_default: false,
+      created_at: now,
+      updated_at: now,
+    });
+
+    await this.repo.upsertMember({
+      boardId,
+      profileId: identity.profileId,
+      profileName: identity.profileName,
+      profileType: identity.profileType,
+      role: 'OWNER',
+      canPost: true,
+      canPin: true,
+      addedByProfileId: identity.profileId,
+    });
+
+    const row = await this.repo.findBoardById(boardId);
+    if (!row) throw new NotFoundException('Созданная доска не найдена');
+    const members = await this.repo.loadMembers(boardId);
+    const board = mapBoardRow(row, members);
+    const report = await this.timelinesImport.sync(board, identity);
+    const refreshed = await this.repo.findBoardById(boardId);
+    return {
+      board: refreshed ? mapBoardRow(refreshed, await this.repo.loadMembers(boardId)) : board,
+      report,
+    };
+  }
+
+  /** Pull the linked TimeLine into a `TIMELINE` board. Best-effort: errors land in the report. */
+  async syncTimelines(
+    slug: string,
+    identity: RequestIdentity,
+    options: { full?: boolean } = {},
+  ): Promise<{ board: BoardView; report: TimelinesSyncReport }> {
+    const context = await this.access.requireBoard(slug, identity, 'manage');
+    if (context.view.boardKind !== 'TIMELINE' || !context.view.timelinesBoardSlug) {
+      throw new BadRequestException('Доска не привязана к TimeLine');
+    }
+
+    const resolved = await this.timelines.resolveSourceBoard(context.view.timelinesBoardSlug, identity);
+    if (!resolved.board) {
+      const error = resolved.error || 'TimeLine недоступен';
+      const report: TimelinesSyncReport = {
+        boardSlug: context.view.slug,
+        sourceBoardSlug: context.view.timelinesBoardSlug,
+        imported: 0,
+        updated: 0,
+        skipped: 0,
+        synced: false,
+        backfill: false,
+        error,
+      };
+      await this.repo.updateBoard(context.view.id, { timelines_sync_error: error });
+      const row = await this.repo.findBoardById(context.view.id);
+      const members = await this.repo.loadMembers(context.view.id);
+      return { board: row ? mapBoardRow(row, members) : context.view, report };
+    }
+    if (context.view.privacy === 'PUBLIC' && resolved.board.privacy === 'PRIVATE') {
+      throw new ForbiddenException('Приватный TimeLine нельзя синхронизировать в публичную доску');
+    }
+
+    const report = await this.timelinesImport.sync(
+      options.full ? { ...context.view, timelinesBackfilledAt: null } : context.view,
+      identity,
+    );
+    const row = await this.repo.findBoardById(context.view.id);
+    const members = await this.repo.loadMembers(context.view.id);
+    return { board: row ? mapBoardRow(row, members) : context.view, report };
   }
 
   async updateBoard(slug: string, dto: UpdateBoardInput, identity: RequestIdentity): Promise<BoardView> {
@@ -161,7 +287,7 @@ export class BoardsService {
 
   /** Creates/links a TimeLine board on demand and persists the refs on the board row. */
   private async ensureTimelinesLink(view: BoardView): Promise<BoardView> {
-    if (!view.timelinesEnabled || view.timelinesBoardSlug) return view;
+    if (view.boardKind !== 'CANVAS' || !view.timelinesEnabled || view.timelinesBoardSlug) return view;
     const link = await this.timelines.ensureBoard(view);
     if (!link) return view;
     const updated = await this.repo.updateBoard(view.id, {
@@ -199,7 +325,7 @@ export class BoardsService {
       },
       timelines: {
         ...timelinesStatus,
-        enabled: context.view.timelinesEnabled,
+        enabled: context.view.timelinesEnabled || context.view.boardKind === 'TIMELINE',
       },
     };
   }

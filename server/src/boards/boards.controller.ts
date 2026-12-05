@@ -12,7 +12,7 @@ import {
 import { resolveIdentity } from '../common/request-context';
 import { BoardsService } from './boards.service';
 import { NotesService } from './notes.service';
-import { BoardMemberDto, CreateBoardDto, CreateNoteDto, UpdateBoardDto } from './boards.dto';
+import { BoardMemberDto, CreateBoardDto, CreateBoardFromTimelinesDto, CreateNoteDto, UpdateBoardDto } from './boards.dto';
 
 @ApiTags('boards')
 @Controller('boards')
@@ -32,6 +32,12 @@ export class BoardsController {
   @ApiOperation({ summary: 'Create a board with style, privacy and the AI-agent access flag' })
   create(@Body() dto: CreateBoardDto, @Req() req: Request) {
     return this.boards.createBoard(dto as unknown as CreateBoardInput, resolveIdentity(req));
+  }
+
+  @Post('from-timelines')
+  @ApiOperation({ summary: 'Create a read-only TIMELINE board from a paste link and backfill its history' })
+  createFromTimelines(@Body() dto: CreateBoardFromTimelinesDto, @Req() req: Request) {
+    return this.boards.createBoardFromTimelines(dto, resolveIdentity(req));
   }
 
   @Get(':slug')
@@ -74,6 +80,7 @@ export class BoardsController {
     @Query('pinned') pinned: string | undefined,
     @Query('search') search: string | undefined,
     @Query('workstationUser') workstationUser: string | undefined,
+    @Query('includeHidden') includeHidden: string | undefined,
     @Req() req: Request,
   ) {
     const filters: BoardNoteFilters = {
@@ -83,6 +90,7 @@ export class BoardsController {
       pinnedOnly: pinned === 'true' || pinned === '1',
       search,
       workstationUser: workstationUser as WorkstationUser | undefined,
+      includeHidden: includeHidden === 'true' || includeHidden === '1',
     };
     return this.notes.listNotes(slug, filters, resolveIdentity(req));
   }
@@ -111,6 +119,18 @@ export class BoardsController {
   @ApiOperation({ summary: 'Push every board note into the bound Lemon Seasons feed' })
   syncSeasons(@Param('slug') slug: string, @Req() req: Request) {
     return this.boards.syncBoardToSeasons(slug, resolveIdentity(req));
+  }
+
+  @Post(':slug/timelines/sync')
+  @ApiOperation({ summary: 'Pull the linked TimeLine into a TIMELINE board (backfill on first run)' })
+  syncTimelines(
+    @Param('slug') slug: string,
+    @Req() req: Request,
+    @Query('full') full?: string,
+  ) {
+    return this.boards.syncTimelines(slug, resolveIdentity(req), {
+      full: full === 'true' || full === '1',
+    });
   }
 
   @Get(':slug/integrations')

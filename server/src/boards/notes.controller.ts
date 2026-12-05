@@ -3,7 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { resolveIdentity } from '../common/request-context';
 import { NotesService } from './notes.service';
-import { MoveNoteDto, PinNoteDto, ToggleTodoDto, UpdateNoteDto } from './boards.dto';
+import { MoveNoteDto, PinNoteDto, ToggleTodoDto, UpdateNoteDto, HiddenNoteDto } from './boards.dto';
 
 @ApiTags('notes')
 @Controller('notes')
@@ -43,6 +43,12 @@ export class NotesController {
     @Req() req: Request,
   ) {
     return this.notes.toggleTodo(id, todoId, dto.completed, resolveIdentity(req));
+  }
+
+  @Patch(':id/hidden')
+  @ApiOperation({ summary: 'Hide or restore a mirrored TimeLine entry without touching the source' })
+  setHidden(@Param('id') id: string, @Body() dto: HiddenNoteDto, @Req() req: Request) {
+    return this.notes.setHidden(id, dto.hidden ?? true, resolveIdentity(req));
   }
 
   @Delete(':id')

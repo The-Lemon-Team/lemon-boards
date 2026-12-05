@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   AccentColor,
@@ -67,6 +67,9 @@ export class NotesService {
     options: { skipSeasonsSync?: boolean } = {},
   ): Promise<BoardNoteView> {
     const context = await this.access.requireBoard(slug, identity, 'post');
+    if (context.view.boardKind === 'TIMELINE') {
+      throw new ForbiddenException('Timeline-доска доступна только для чтения');
+    }
     const content = (dto.content ?? '').trim();
     const media = this.buildMedia(dto.media ?? []);
     const todoItems = this.buildTodoItems(dto.todoItems ?? []);
@@ -130,6 +133,9 @@ export class NotesService {
 
   async updateNote(id: string, dto: UpdateNoteInput, identity: RequestIdentity): Promise<BoardNoteView> {
     const context = await this.access.requireNote(id, identity, 'post');
+    if (context.note.source_note_id) {
+      throw new ForbiddenException('Запись из TimeLines доступна только для чтения');
+    }
     const current = mapNoteRow(context.note);
     const fields: Record<string, unknown> = {};
 
@@ -227,9 +233,15 @@ export class NotesService {
   async deleteNote(
     id: string,
     identity: RequestIdentity,
-  ): Promise<{ deleted: boolean; seasonsDeleted: boolean; timelinesDeleted: boolean }> {
+  ): Promise<{ deleted: boolean; hidden?: boolean; seasonsDeleted: boolean; timelinesDeleted: boolean }> {
     const context = await this.access.requireNote(id, identity, 'post');
     const note = mapNoteRow(context.note);
+    // A mirrored TimeLine entry cannot be deleted locally: hide it instead, so the next
+    // sync does not resurrect it and local pins are not lost.
+    if (note.source) {
+      await this.repo.updateNote(id, { hidden_at: new Date().toISOString() });
+      return { deleted: false, hidden: true, seasonsDeleted: false, timelinesDeleted: false };
+    }
     const deleted = await this.repo.deleteNote(id);
     if (!deleted) throw new NotFoundException('Заметка не найдена');
     const [seasonsResult, timelinesResult] = await Promise.all([
@@ -243,6 +255,19 @@ export class NotesService {
     };
   }
 
+  /** Hide or restore a mirrored TimeLine entry without touching the source. */
+  async setHidden(id: string, hidden: boolean, identity: RequestIdentity): Promise<BoardNoteView> {
+    const context = await this.access.requireNote(id, identity, 'post');
+    if (!context.note.source_note_id) {
+      throw new BadRequestException('Скрывать можно только записи из TimeLines');
+    }
+    const row = await this.repo.updateNote(id, {
+      hidden_at: hidden ? new Date().toISOString() : null,
+    });
+    if (!row) throw new NotFoundException('Заметка не найдена');
+    return mapNoteRow(row);
+  }
+
   /**
    * Routes a note to the configured ecosystem feed.
    * - TimeLines pass-through mode: TimeLines owns the Seasons projection, so Boards
@@ -250,6 +275,8 @@ export class NotesService {
    * - Seasons-only: direct `ingestNote`.
    */
   private async pushToIntegrations(board: BoardView, note: BoardNoteView): Promise<BoardNoteView> {
+    // Mirrored TimeLine entries are read-only replicas: never push them back.
+    if (note.source) return note;
     if (board.timelinesEnabled) {
       const timeline = await this.timelines.syncNote(board, note);
       if (timeline.synced && timeline.noteId) {

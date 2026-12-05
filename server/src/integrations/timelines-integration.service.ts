@@ -2,10 +2,56 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   BoardNoteView,
   BoardView,
+  RequestIdentity,
   buildTimelinesBoardUrl,
 } from '@lemon/boards-sdk';
 
 const SYNC_TIMEOUT_MS = 4500;
+
+/** Visible TimeLine board resolved from a pasted link. */
+export interface TimelinesSourceBoard {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  privacy: 'PUBLIC' | 'PRIVATE';
+  allowAgents: boolean;
+  notesCount: number;
+  url: string;
+}
+
+/** Raw TimeLine note as returned by `GET /api/timelines/boards/:ref/notes`. */
+export interface TimelinesNotePayload {
+  id: string;
+  boardId: string;
+  dateKey: string;
+  time: string;
+  timeMinutes?: number;
+  type?: string;
+  actorId?: string;
+  actorName?: string;
+  actorAvatar?: string;
+  actorAccent?: string;
+  actorTitle?: string | null;
+  subActorId?: string | null;
+  subActorName?: string | null;
+  subActorAvatar?: string | null;
+  subActorAccent?: string | null;
+  authorProfileId?: string | null;
+  authorProfileName?: string | null;
+  title?: string | null;
+  text?: string;
+  moodEmoji?: string | null;
+  tags?: string[];
+  mediaAttachments?: unknown[];
+  replyToNoteId?: string | null;
+  replyToAuthorName?: string | null;
+  replyToTextSnippet?: string | null;
+  isPinned?: boolean;
+  visibility?: string;
+  crossRefs?: unknown[];
+  createdAt?: string;
+}
 
 interface TimelinesBoardRef {
   id: string;
@@ -164,6 +210,96 @@ export class TimelinesIntegrationService {
       this.logger.warn(`TimeLines board link skipped: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
+  }
+
+  /**
+   * Resolves a pasted link/ref into a visible TimeLine board. Best-effort: it returns an
+   * error instead of throwing so the board wizard can show it without a stack trace.
+   */
+  async resolveSourceBoard(
+    ref: string,
+    identity: Pick<RequestIdentity, 'profileId' | 'profileName' | 'profileType'>,
+  ): Promise<{ board: TimelinesSourceBoard | null; error?: string }> {
+    try {
+      const response = await withTimeout(
+        fetch(`${this.baseUrl}/api/timelines/boards/${encodeURIComponent(ref)}`, {
+          headers: this.identityHeaders(identity),
+          signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+        }),
+        SYNC_TIMEOUT_MS,
+      );
+      if (!response.ok) {
+        return {
+          board: null,
+          error: response.status === 404 ? 'TimeLine не найден' : `TimeLines ответил ${response.status}`,
+        };
+      }
+      const payload = (await response.json()) as { board?: Record<string, unknown> } & Record<string, unknown>;
+      const raw = (payload.board ?? payload) as Record<string, unknown>;
+      const slug = String(raw.slug ?? raw.id ?? '').trim();
+      if (!slug) return { board: null, error: 'TimeLines вернул пустой ответ' };
+      return {
+        board: {
+          id: String(raw.id ?? slug),
+          slug,
+          title: String(raw.title ?? slug),
+          description: raw.description ? String(raw.description) : null,
+          privacy: raw.privacy === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE',
+          allowAgents: raw.allowAgents !== false,
+          notesCount: Number(raw.notesCount ?? 0) || 0,
+          url: buildTimelinesBoardUrl(this.webUrl, slug) ?? '',
+        },
+      };
+    } catch (err) {
+      return { board: null, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  /** One page of TimeLine notes, newest first (`order=chronological`). */
+  async fetchSourceNotes(
+    ref: string,
+    identity: Pick<RequestIdentity, 'profileId' | 'profileName' | 'profileType'>,
+    params: { fromDate?: string; toDate?: string; limit?: number; offset?: number } = {},
+  ): Promise<{ notes: TimelinesNotePayload[]; error?: string }> {
+    const search = new URLSearchParams({
+      order: 'chronological',
+      limit: String(params.limit ?? 200),
+      offset: String(params.offset ?? 0),
+    });
+    if (params.fromDate) search.set('fromDate', params.fromDate);
+    if (params.toDate) search.set('toDate', params.toDate);
+
+    try {
+      const response = await withTimeout(
+        fetch(
+          `${this.baseUrl}/api/timelines/boards/${encodeURIComponent(ref)}/notes?${search.toString()}`,
+          {
+            headers: this.identityHeaders(identity),
+            signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+          },
+        ),
+        SYNC_TIMEOUT_MS,
+      );
+      if (!response.ok) {
+        return { notes: [], error: `TimeLines ответил ${response.status}` };
+      }
+      const payload = (await response.json()) as TimelinesNotePayload[] | { notes?: TimelinesNotePayload[] };
+      const notes = Array.isArray(payload) ? payload : Array.isArray(payload.notes) ? payload.notes : [];
+      return { notes };
+    } catch (err) {
+      return { notes: [], error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  identityHeaders(
+    identity: Pick<RequestIdentity, 'profileId' | 'profileName' | 'profileType'>,
+  ): Record<string, string> {
+    const headers: Record<string, string> = {
+      'x-profile-id': identity.profileId,
+      'x-profile-type': identity.profileType,
+    };
+    if (identity.profileName) headers['x-profile-name'] = encodeURIComponent(identity.profileName);
+    return headers;
   }
 
   /** Best-effort projection of a board note into the linked TimeLine board. */

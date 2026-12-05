@@ -246,6 +246,17 @@ export class UpdateBoardDto {
   isDefault?: boolean;
 }
 
+export class CreateBoardFromTimelinesDto {
+  @IsString()
+  @Length(1, 500)
+  link!: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  title?: string;
+}
+
 export class BoardMemberDto {
   @IsString()
   @Length(1, 80)
@@ -553,4 +564,10 @@ export class PinNoteDto {
   @IsOptional()
   @IsBoolean()
   pinned?: boolean;
+}
+
+export class HiddenNoteDto {
+  @IsOptional()
+  @IsBoolean()
+  hidden?: boolean;
 }
