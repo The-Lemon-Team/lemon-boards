@@ -49,7 +49,8 @@ export const BOARDS_MCP_TOOLS = [
   },
   {
     name: 'boards_update_board',
-    description: 'Update board title, description, style preset, privacy, allowAgents or seasons feed slug.',
+    description:
+      'Update board title, description, style preset, privacy, allowAgents, Seasons feed or TimeLines mirror.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -60,6 +61,9 @@ export const BOARDS_MCP_TOOLS = [
         allowAgents: { type: 'boolean' },
         stylePreset: { type: 'string' },
         seasonsFeedSlug: { type: 'string' },
+        seasonsEnabled: { type: 'boolean' },
+        timelinesEnabled: { type: 'boolean' },
+        timelinesBoardSlug: { type: 'string' },
         isArchived: { type: 'boolean' },
       },
       required: ['slug'],
@@ -279,6 +283,9 @@ export class BoardsMcpExecutor {
         if (args.privacy !== undefined) patch.privacy = args.privacy;
         if (args.allowAgents !== undefined) patch.allowAgents = Boolean(args.allowAgents);
         if (args.seasonsFeedSlug !== undefined) patch.seasonsFeedSlug = String(args.seasonsFeedSlug);
+        if (args.seasonsEnabled !== undefined) patch.seasonsEnabled = Boolean(args.seasonsEnabled);
+        if (args.timelinesEnabled !== undefined) patch.timelinesEnabled = Boolean(args.timelinesEnabled);
+        if (args.timelinesBoardSlug !== undefined) patch.timelinesBoardSlug = String(args.timelinesBoardSlug);
         if (args.isArchived !== undefined) patch.isArchived = Boolean(args.isArchived);
         if (args.stylePreset) patch.style = { preset: String(args.stylePreset) };
         return this.boards.updateBoard(String(args.slug), patch, identity);
