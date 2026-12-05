@@ -1,0 +1,140 @@
+@if (active(); as item) {
+  <div class="player-shell" [class.player-shell--image]="item.kind === 'IMAGE'">
+    @switch (item.kind) {
+      @case ('IMAGE') {
+        <img
+          [src]="item.url"
+          [alt]="item.caption || item.filename || 'Фото'"
+          class="block max-h-56 w-full object-cover"
+          loading="lazy"
+        />
+        <div class="flex items-center gap-2 bg-black/40 px-3 py-2 text-[11px] text-white/90">
+          <span class="truncate">{{ item.caption || item.filename || 'Изображение' }}</span>
+          @if (hasPlaylist()) {
+            <div class="ml-auto flex items-center gap-1">
+              <button type="button" class="rounded-full bg-white/15 px-2 py-0.5" (click)="previous()" aria-label="Предыдущее медиа">‹</button>
+              <span class="font-mono text-[10px]">{{ safeIndex() + 1 }}/{{ media().length }}</span>
+              <button type="button" class="rounded-full bg-white/15 px-2 py-0.5" (click)="next()" aria-label="Следующее медиа">›</button>
+            </div>
+          }
+        </div>
+      }
+
+      @case ('VIDEO') {
+        <video
+          #videoEl
+          [src]="item.url"
+          [poster]="item.thumbnailUrl || ''"
+          preload="metadata"
+          playsinline
+          class="block max-h-56 w-full bg-black object-cover"
+          (play)="onPlay()"
+          (pause)="onPause()"
+          (timeupdate)="onTime()"
+          (loadedmetadata)="onMeta()"
+          (ended)="onEnded()"
+        ></video>
+      }
+
+      @case ('AUDIO') {
+        <audio
+          #audioEl
+          [src]="item.url"
+          preload="metadata"
+          (play)="onPlay()"
+          (pause)="onPause()"
+          (timeupdate)="onTime()"
+          (loadedmetadata)="onMeta()"
+          (ended)="onEnded()"
+        ></audio>
+        <div class="player-art">
+          <div class="flex flex-col items-center gap-2">
+            <span class="text-3xl drop-shadow" aria-hidden="true">🎧</span>
+            <div class="flex h-8 items-end gap-1 text-white/85" aria-hidden="true">
+              @for (bar of [0, 1, 2, 3, 4, 5, 6, 7]; track bar) {
+                <span
+                  class="eq-bar h-8"
+                  [class.animate-wave]="playing()"
+                  [style.animation-delay.ms]="bar * 90"
+                  [style.opacity]="playing() ? 1 : 0.4"
+                ></span>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      @default {
+        <a [href]="item.url" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 px-3 py-3 text-[12px] font-semibold text-white/90">
+          <span aria-hidden="true">📄</span>
+          <span class="truncate">{{ item.filename || 'Документ' }}</span>
+        </a>
+      }
+    }
+
+    @if (item.kind !== 'IMAGE' && item.kind !== 'DOCUMENT') {
+      <div class="px-3 pb-2">
+        <input
+          type="range"
+          class="player-range w-full"
+          min="0"
+          [max]="effectiveDuration() || 1"
+          step="0.05"
+          [value]="currentTime()"
+          (input)="seek($event)"
+          aria-label="Позиция воспроизведения"
+        />
+        <div class="mt-1 flex items-center justify-between font-mono text-[10px] text-white/65">
+          <span>{{ formatTime(currentTime()) }}</span>
+          <span>{{ formatTime(effectiveDuration()) }}</span>
+        </div>
+        <div class="mt-1.5 flex items-center gap-2">
+          <button
+            type="button"
+            class="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[12px] text-white transition hover:bg-white/25"
+            (click)="togglePlay()"
+            [attr.aria-label]="playing() ? 'Пауза' : 'Играть'"
+          >
+            {{ playing() ? '❚❚' : '▶' }}
+          </button>
+          <button
+            type="button"
+            class="flex h-7 w-7 items-center justify-center rounded-full text-[12px] text-white/80 transition hover:bg-white/10"
+            (click)="toggleMute()"
+            [attr.aria-label]="muted() ? 'Включить звук' : 'Выключить звук'"
+          >
+            {{ muted() ? '🔇' : '🔊' }}
+          </button>
+          <input
+            type="range"
+            class="player-range w-14"
+            min="0"
+            max="1"
+            step="0.05"
+            [value]="volume()"
+            (input)="setVolume($event)"
+            aria-label="Громкость"
+          />
+          <button
+            type="button"
+            class="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/80 transition hover:bg-white/20"
+            (click)="cycleRate()"
+            title="Скорость воспроизведения"
+          >
+            {{ rate() }}×
+          </button>
+          @if (hasPlaylist()) {
+            <div class="ml-auto flex items-center gap-1">
+              <button type="button" class="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80" (click)="previous()" aria-label="Предыдущее">⏮</button>
+              <span class="font-mono text-[10px] text-white/60">{{ safeIndex() + 1 }}/{{ media().length }}</span>
+              <button type="button" class="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80" (click)="next()" aria-label="Следующее">⏭</button>
+            </div>
+          }
+        </div>
+        @if (item.caption || item.filename) {
+          <p class="mt-1 truncate text-[10px] text-white/55">{{ item.caption || item.filename }}</p>
+        }
+      </div>
+    }
+  </div>
+}

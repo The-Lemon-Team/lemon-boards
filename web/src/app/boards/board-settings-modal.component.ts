@@ -1,0 +1,120 @@
+import { ChangeDetectionStrategy, Component, OnInit, input, output, signal } from '@angular/core';
+import {
+  BoardMemberInput,
+  BoardMemberRole,
+  BoardPrivacy,
+  BoardThemePreset,
+  BoardView,
+  UpdateBoardInput,
+} from '@lemon/boards-sdk';
+import { BoardSeasonsStatus } from '../core/boards-api.service';
+import { ModalOverlayDirective } from '../core/modal-overlay.directive';
+import { PRESET_META, presetPeek } from '../core/board-style.utils';
+
+@Component({
+  selector: 'app-board-settings-modal',
+  standalone: true,
+  imports: [ModalOverlayDirective],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './board-settings-modal.component.html',
+})
+export class BoardSettingsModalComponent implements OnInit {
+  readonly board = input.required<BoardView>();
+  readonly seasons = input<BoardSeasonsStatus | null>(null);
+  readonly busy = input(false);
+
+  readonly save = output<UpdateBoardInput>();
+  readonly addMember = output<BoardMemberInput>();
+  readonly removeMember = output<string>();
+  readonly syncSeasons = output<void>();
+  readonly closed = output<void>();
+
+  readonly presets = PRESET_META;
+  readonly presetPeek = presetPeek;
+  readonly roles: BoardMemberRole[] = ['MEMBER', 'EDITOR', 'VIEWER', 'AGENT'];
+
+  readonly title = signal('');
+  readonly description = signal('');
+  readonly preset = signal<BoardThemePreset>('pastel-day');
+  readonly privacy = signal<BoardPrivacy>('PRIVATE');
+  readonly allowAgents = signal(true);
+  readonly width = signal(1920);
+  readonly height = signal(1080);
+  readonly feedSlug = signal('');
+  readonly memberProfileId = signal('');
+  readonly memberName = signal('');
+  readonly memberRole = signal<BoardMemberRole>('MEMBER');
+
+  ngOnInit(): void {
+    const board = this.board();
+    this.title.set(board.title);
+    this.description.set(board.description ?? '');
+    this.preset.set(board.style.preset);
+    this.privacy.set(board.privacy);
+    this.allowAgents.set(board.allowAgents);
+    this.width.set(board.width);
+    this.height.set(board.height);
+    this.feedSlug.set(board.seasonsFeedSlug);
+  }
+
+  setTitle(event: Event): void {
+    this.title.set((event.target as HTMLInputElement).value);
+  }
+
+  setDescription(event: Event): void {
+    this.description.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  setFeed(event: Event): void {
+    this.feedSlug.set((event.target as HTMLInputElement).value);
+  }
+
+  setWidth(event: Event): void {
+    this.width.set(Number((event.target as HTMLInputElement).value) || this.board().width);
+  }
+
+  setHeight(event: Event): void {
+    this.height.set(Number((event.target as HTMLInputElement).value) || this.board().height);
+  }
+
+  setMemberProfile(event: Event): void {
+    this.memberProfileId.set((event.target as HTMLInputElement).value);
+  }
+
+  setMemberName(event: Event): void {
+    this.memberName.set((event.target as HTMLInputElement).value);
+  }
+
+  setMemberRole(event: Event): void {
+    this.memberRole.set((event.target as HTMLSelectElement).value as BoardMemberRole);
+  }
+
+  submit(): void {
+    const patch: UpdateBoardInput = {
+      title: this.title().trim() || this.board().title,
+      description: this.description().trim(),
+      style: { preset: this.preset() },
+      privacy: this.privacy(),
+      allowAgents: this.allowAgents(),
+      width: this.width(),
+      height: this.height(),
+      seasonsFeedSlug: this.feedSlug().trim() || this.board().seasonsFeedSlug,
+    };
+    this.save.emit(patch);
+  }
+
+  submitMember(): void {
+    const profileId = this.memberProfileId().trim();
+    if (!profileId) return;
+    this.addMember.emit({
+      profileId,
+      profileName: this.memberName().trim() || undefined,
+      profileType: this.memberRole() === 'AGENT' ? 'AGENT' : 'HUMAN',
+      role: this.memberRole(),
+      canPost: this.memberRole() !== 'VIEWER',
+      canPin: this.memberRole() !== 'VIEWER',
+    });
+    this.memberProfileId.set('');
+    this.memberName.set('');
+  }
+}

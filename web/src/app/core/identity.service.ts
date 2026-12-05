@@ -1,0 +1,85 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { ProfileType, WORKSTATIONS, WorkstationUser, normalizeWorkstationUser } from '@lemon/boards-sdk';
+
+export interface BoardIdentity {
+  profileId: string;
+  profileName: string;
+  profileType: ProfileType;
+  workstationUser: WorkstationUser;
+}
+
+const STORAGE_KEY = 'lemon_boards_identity';
+
+const DEFAULT_IDENTITY: BoardIdentity = {
+  profileId: '1f3e6a64-721c-4d1d-8d52-6c3f4e30d30b',
+  profileName: 'Мой Дом (Игрок)',
+  profileType: 'HUMAN',
+  workstationUser: 'ПК-1',
+};
+
+@Injectable({ providedIn: 'root' })
+export class IdentityService {
+  private readonly state = signal<BoardIdentity>(this.restore());
+  readonly identity = this.state.asReadonly();
+  readonly workstation = computed(() => this.state().workstationUser);
+  readonly profileName = computed(() => this.state().profileName);
+  readonly profileType = computed(() => this.state().profileType);
+  readonly initials = computed(() => {
+    const name = this.state().profileName.trim();
+    return name ? name.slice(0, 1).toUpperCase() : 'Я';
+  });
+  readonly workstationOptions = WORKSTATIONS;
+
+  setWorkstation(user: WorkstationUser): void {
+    if (!WORKSTATIONS.includes(user)) return;
+    this.patch({ workstationUser: user });
+  }
+
+  setProfileName(name: string): void {
+    const clean = name.trim().slice(0, 120);
+    if (!clean) return;
+    this.patch({ profileName: clean });
+  }
+
+  setProfileType(type: ProfileType): void {
+    this.patch({ profileType: type });
+  }
+
+  headers(): Record<string, string> {
+    const identity = this.state();
+    return {
+      'x-profile-id': identity.profileId,
+      // HTTP headers are latin1: percent-encode the Cyrillic profile name.
+      'x-profile-name': encodeURIComponent(identity.profileName),
+      'x-profile-type': identity.profileType,
+      // ПК-1 → PC-1 keeps the header ASCII; the API normalizes it back.
+      'x-workstation-user': identity.workstationUser.replace('ПК-', 'PC-'),
+    };
+  }
+
+  private patch(patch: Partial<BoardIdentity>): void {
+    const next = { ...this.state(), ...patch };
+    this.state.set(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // private mode / storage disabled — identity still works for the session
+    }
+  }
+
+  private restore(): BoardIdentity {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return DEFAULT_IDENTITY;
+      const parsed = JSON.parse(raw) as Partial<BoardIdentity>;
+      return {
+        profileId: parsed.profileId?.trim() || DEFAULT_IDENTITY.profileId,
+        profileName: parsed.profileName?.trim() || DEFAULT_IDENTITY.profileName,
+        profileType: parsed.profileType === 'AGENT' || parsed.profileType === 'GM' ? parsed.profileType : 'HUMAN',
+        workstationUser: normalizeWorkstationUser(parsed.workstationUser) ?? DEFAULT_IDENTITY.workstationUser,
+      };
+    } catch {
+      return DEFAULT_IDENTITY;
+    }
+  }
+}

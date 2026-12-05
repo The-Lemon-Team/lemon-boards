@@ -1,0 +1,241 @@
+<div class="modal-backdrop" appModalOverlay (closed)="closed.emit()">
+  <div
+    class="modal-panel max-w-2xl"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="note-edit-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="flex items-start gap-3 border-b border-slate-200/80 px-5 py-4">
+      <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-pastel-lemon to-pastel-rose text-lg" aria-hidden="true">✎</span>
+      <div class="min-w-0 flex-1">
+        <h2 id="note-edit-title" class="font-display text-[18px] font-extrabold text-text-main">Редактировать заметку</h2>
+        <p class="text-[11px] text-text-muted">
+          {{ note().actorName }}
+          @if (note().workstationUser) {
+            · <span class="font-mono">{{ note().workstationUser }}</span>
+          }
+          @if (note().seasonsNoteId) {
+            · 🍋 Seasons
+          }
+        </p>
+      </div>
+      <button
+        type="button"
+        class="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition hover:bg-slate-100"
+        (click)="closed.emit()"
+        aria-label="Закрыть"
+      >
+        ✕
+      </button>
+    </header>
+
+    <div class="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-4">
+      <textarea
+        rows="3"
+        class="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] leading-snug text-text-main outline-none focus:border-violet-300"
+        placeholder="Текст заметки"
+        [value]="content()"
+        (input)="setContent($event)"
+      ></textarea>
+
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Стиль</p>
+        <div class="mt-1 flex flex-wrap gap-1">
+          @for (item of styles; track item) {
+            <button
+              type="button"
+              class="flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition"
+              [class.border-violet-300]="style() === item"
+              [class.bg-violet-50]="style() === item"
+              [class.text-violet-700]="style() === item"
+              [class.border-slate-200]="style() !== item"
+              [class.text-text-muted]="style() !== item"
+              (click)="style.set(item)"
+            >
+              {{ styleMeta[item].icon }} {{ styleMeta[item].label }}
+            </button>
+          }
+        </div>
+        <div class="mt-2 flex items-center gap-1.5">
+          @for (color of accents; track color) {
+            <button
+              type="button"
+              class="h-5 w-5 rounded-full border-2 transition"
+              [style.background]="accentTokens[color].bg"
+              [style.borderColor]="accent() === color ? accentTokens[color].dot : 'transparent'"
+              [attr.aria-label]="'Акцент ' + color"
+              (click)="accent.set(color)"
+            ></button>
+          }
+          <input
+            type="text"
+            class="ml-2 min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+            placeholder="#теги через запятую"
+            [value]="tagsText()"
+            (input)="setTags($event)"
+          />
+        </div>
+      </div>
+
+      <div class="grid gap-2 sm:grid-cols-2">
+        <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2">
+          <input
+            type="checkbox"
+            class="h-4 w-4 accent-violet-700"
+            [checked]="pinned()"
+            (change)="pinned.set($any($event.target).checked)"
+          />
+          <span class="text-[11px] font-semibold text-text-main">📌 Закрепить на доске</span>
+        </label>
+        <label class="block">
+          <span class="text-[10px] font-semibold text-text-dim">Персонаж</span>
+          <select
+            class="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] outline-none focus:border-violet-300"
+            [value]="actorId()"
+            (change)="setActor($event)"
+          >
+            <option value="">Без персонажа</option>
+            @for (actor of actors(); track actor.id) {
+              <option [value]="actor.id">{{ actor.name }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="grid gap-1.5 sm:grid-cols-2">
+        <input
+          type="text"
+          class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+          placeholder="Название ссылки"
+          [value]="linkTitle()"
+          (input)="setLinkTitle($event)"
+        />
+        <input
+          type="url"
+          class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+          placeholder="https://…"
+          [value]="linkUrl()"
+          (input)="setLinkUrl($event)"
+        />
+      </div>
+
+      <section>
+        <div class="flex items-center gap-2">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Медиа</p>
+          <button
+            type="button"
+            class="rounded-full border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-text-secondary transition hover:bg-slate-50 disabled:opacity-50"
+            [disabled]="uploading()"
+            (click)="fileInput.click()"
+          >
+            {{ uploading() ? '⏳ Загрузка…' : '＋ Прикрепить' }}
+          </button>
+          <input #fileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
+        </div>
+        <div class="mt-1.5 flex flex-wrap gap-1">
+          @for (item of media(); track $index; let index = $index) {
+            <span class="flex max-w-full items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[10px] text-text-secondary">
+              <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : item.kind === 'IMAGE' ? '🖼️' : '📄' }}</span>
+              <span class="truncate">{{ item.filename || item.caption || 'медиа' }}</span>
+              <button type="button" class="text-text-muted hover:text-rose-600" (click)="removeMedia(index)" aria-label="Убрать">✕</button>
+            </span>
+          } @empty {
+            <span class="text-[10px] text-text-muted">Медиа пока нет.</span>
+          }
+        </div>
+      </section>
+
+      <section>
+        <div class="flex items-center gap-2">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Задачи</p>
+          <span class="font-mono text-[10px] text-text-dim">{{ todoStats().completed }}/{{ todoStats().total }} · {{ todoStats().percent }}%</span>
+          <button
+            type="button"
+            class="ml-auto rounded-full border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-text-secondary transition hover:bg-slate-50"
+            (click)="addTodo()"
+          >
+            ＋ Пункт
+          </button>
+        </div>
+        <div class="todo-track mt-1.5" style="--board-accent: #7c3aed">
+          <div class="todo-fill" [style.width.%]="todoStats().percent"></div>
+        </div>
+        <div class="mt-2 space-y-1">
+          @for (row of todoRows(); track row.key) {
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="todo-check flex-none"
+                [class.is-done]="row.completed"
+                style="--board-accent: #7c3aed"
+                (click)="toggleTodo(row.key)"
+                [attr.aria-checked]="row.completed"
+                role="checkbox"
+              >
+                @if (row.completed) {
+                  <span class="text-[9px] leading-none">✓</span>
+                }
+              </button>
+              <input
+                type="text"
+                class="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+                placeholder="Что сделать"
+                [value]="row.title"
+                (input)="updateTodoTitle(row.key, $event)"
+                maxlength="240"
+              />
+              <select
+                class="rounded-lg border border-slate-200 px-1 py-1 text-[10px] outline-none"
+                [value]="row.priority"
+                (change)="updateTodoPriority(row.key, $event)"
+                aria-label="Приоритет"
+              >
+                @for (priority of priorities; track priority) {
+                  <option [value]="priority">{{ priority }}</option>
+                }
+              </select>
+              <button
+                type="button"
+                class="rounded-lg px-1.5 py-1 text-[10px] text-text-muted transition hover:bg-rose-50 hover:text-rose-600"
+                (click)="removeTodo(row.key)"
+                aria-label="Удалить пункт"
+              >
+                ✕
+              </button>
+            </div>
+          } @empty {
+            <p class="text-[10px] text-text-muted">Добавьте пункты — прогресс появится на карточке.</p>
+          }
+        </div>
+      </section>
+    </div>
+
+    <footer class="flex items-center gap-2 border-t border-slate-200/80 px-5 py-3">
+      <button
+        type="button"
+        class="rounded-full px-3 py-2 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50"
+        (click)="deleted.emit(note().id)"
+      >
+        Удалить
+      </button>
+      <div class="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          class="rounded-full px-4 py-2 text-[12px] font-semibold text-text-muted transition hover:bg-slate-100"
+          (click)="closed.emit()"
+        >
+          Отмена
+        </button>
+        <button
+          type="button"
+          class="rounded-full bg-violet-700 px-5 py-2 text-[12px] font-semibold text-white shadow-float transition hover:bg-violet-800 disabled:opacity-45"
+          [disabled]="busy()"
+          (click)="submit()"
+        >
+          {{ busy() ? 'Сохраняем…' : 'Сохранить' }}
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>

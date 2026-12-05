@@ -1,0 +1,164 @@
+<article
+  class="note-card"
+  [class.note-card--pinned]="note().isPinned"
+  [class.note-card--sticky]="isSticky()"
+  [class.note-card--cluster]="isCluster()"
+  [class.note-card--glass]="!isSticky() && !isCluster()"
+  [style.width.px]="note().width"
+  (dblclick)="onDoubleClick($event)"
+>
+  <header class="flex items-start gap-2 px-3 pb-1 pt-3">
+    <app-actor-avatar
+      [avatar]="note().actorAvatar"
+      [title]="note().actorName"
+      [accent]="note().actorAccent || 'violet'"
+      [size]="30"
+    />
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1.5">
+        <span class="font-display truncate text-[12px] font-bold leading-tight">{{ note().actorName }}</span>
+        @if (note().statusEmoji) {
+          <span class="text-[12px]" aria-hidden="true">{{ note().statusEmoji }}</span>
+        }
+        @if (note().isPinned) {
+          <span class="text-[11px]" title="Закреплено" aria-label="Закреплено">📌</span>
+        }
+      </div>
+      <div class="mt-0.5 flex items-center gap-1.5 text-[10px]" [style.color]="'var(--board-ink-muted)'">
+        @if (note().workstationUser) {
+          <span class="workstation-chip">{{ note().workstationUser }}</span>
+        }
+        <span>{{ when() }}</span>
+        @if (note().seasonsNoteId) {
+          <span class="text-[9px] opacity-70" title="Синхронизировано с Lemon Seasons">🍋</span>
+        }
+      </div>
+    </div>
+    <div class="note-card__actions -mr-1 flex items-center gap-0.5" (dblclick)="$event.stopPropagation()">
+      <button
+        type="button"
+        class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5 disabled:opacity-30"
+        [disabled]="!canPin()"
+        [title]="note().isPinned ? 'Открепить' : 'Закрепить'"
+        [attr.aria-pressed]="note().isPinned"
+        (click)="pin.emit(note())"
+      >
+        {{ note().isPinned ? '📌' : '📍' }}
+      </button>
+      @if (canEdit()) {
+        <button
+          type="button"
+          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5"
+          title="Редактировать"
+          (click)="edit.emit(note())"
+        >
+          ✎
+        </button>
+      }
+      @if (canDelete()) {
+        <button
+          type="button"
+          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-rose-500/10"
+          title="Удалить"
+          (click)="remove.emit(note())"
+        >
+          ✕
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (isMediaFirst() && note().media.length) {
+    <div class="px-2 pt-1" data-no-drag>
+      <app-media-player [media]="note().media" />
+    </div>
+  }
+
+  <div class="px-3 pb-3 pt-1.5">
+    @if (note().content) {
+      <div
+        class="markdown-lite break-words text-[13px] leading-[1.45]"
+        [class.text-center]="isCluster()"
+        [class.font-display]="isSticky()"
+        [innerHTML]="note().content | noteMarkdown"
+      ></div>
+    }
+
+    @if (note().tags.length) {
+      <div class="mt-2 flex flex-wrap gap-1" [class.justify-center]="isCluster()">
+        @for (tag of note().tags; track tag) {
+          <button
+            type="button"
+            class="tag-pill max-w-full truncate transition hover:opacity-80"
+            [style.font-size.px]="isCluster() ? 12 : null"
+            (click)="$event.stopPropagation(); tagClick.emit(tag)"
+            title="Фильтровать по тегу"
+          >
+            #{{ tag }}
+          </button>
+        }
+      </div>
+    }
+
+    @if (note().linkUrl) {
+      <a
+        class="link-capsule mt-2"
+        [href]="note().linkUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        (click)="$event.stopPropagation()"
+        data-no-drag
+      >
+        <span aria-hidden="true">🔗</span>
+        <span class="truncate">{{ note().linkTitle || note().linkUrl }}</span>
+      </a>
+    }
+
+    @if (!isMediaFirst() && note().media.length) {
+      <div class="mt-2" data-no-drag>
+        <app-media-player [media]="note().media" />
+      </div>
+    }
+
+    @if (note().todoItems.length) {
+      <div class="mt-2.5" data-no-drag>
+        <app-todo-progress [stats]="note().todoStats" />
+        <ul class="mt-2 space-y-1">
+          @for (item of visibleTodos(); track item.id) {
+            <li class="flex items-start gap-1.5">
+              <button
+                type="button"
+                class="todo-check mt-0.5"
+                [class.is-done]="item.completed"
+                [attr.aria-checked]="item.completed"
+                role="checkbox"
+                (click)="$event.stopPropagation(); toggleTodo(item.id)"
+                [title]="item.completed ? 'Отметить невыполненной' : 'Отметить выполненной'"
+              >
+                @if (item.completed) {
+                  <span class="text-[9px] leading-none">✓</span>
+                }
+              </button>
+              <span
+                class="text-[12px] leading-snug"
+                [class.line-through]="item.completed"
+                [class.opacity-50]="item.completed"
+              >
+                {{ item.title }}
+              </span>
+            </li>
+          }
+        </ul>
+        @if (hiddenTodos() > 0) {
+          <p class="mt-1 text-[10px]" [style.color]="'var(--board-ink-muted)'">+{{ hiddenTodos() }} ещё в редакторе</p>
+        }
+      </div>
+    }
+  </div>
+
+  @if (note().hasPin) {
+    <span class="note-pin-stem" aria-hidden="true"></span>
+    <span class="note-pin-dot" aria-hidden="true"></span>
+  }
+</article>
+

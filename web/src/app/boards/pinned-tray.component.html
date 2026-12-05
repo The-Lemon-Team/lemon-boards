@@ -1,0 +1,77 @@
+<aside
+  class="glass-float fixed right-4 top-44 z-[60] flex max-h-[calc(100vh-200px)] w-[330px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-3xl"
+  role="complementary"
+  aria-label="Закреплённые заметки"
+>
+  <header class="flex items-center gap-2 border-b border-slate-200/70 px-4 py-3">
+    <span class="text-[15px]" aria-hidden="true">📌</span>
+    <div class="min-w-0 flex-1">
+      <h2 class="font-display text-[14px] font-bold text-text-main">Закреплённые</h2>
+      <p class="text-[10px] text-text-muted">{{ notes().length }} заметок держим на виду</p>
+    </div>
+    <button
+      type="button"
+      class="flex h-7 w-7 items-center justify-center rounded-lg text-text-muted transition hover:bg-slate-100 hover:text-text-main"
+      (click)="close.emit()"
+      aria-label="Закрыть панель"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="scroll-thin flex-1 overflow-y-auto p-2">
+    @if (!notes().length) {
+      <div class="px-3 py-8 text-center">
+        <p class="text-2xl" aria-hidden="true">📍</p>
+        <p class="mt-2 text-[12px] font-semibold text-text-secondary">Пока ничего не закреплено</p>
+        <p class="mt-1 text-[11px] text-text-muted">Нажмите 📌 на карточке — заметка появится здесь.</p>
+      </div>
+    }
+
+    @for (note of notes(); track note.id) {
+      <div
+        class="group mb-1.5 w-full cursor-pointer rounded-2xl border border-transparent p-2.5 text-left transition hover:border-slate-200 hover:bg-white/70"
+        role="button"
+        tabindex="0"
+        (click)="focus.emit(note)"
+        (keydown.enter)="focus.emit(note)"
+      >
+        <div class="flex items-center gap-2">
+          <app-actor-avatar
+            [avatar]="note.actorAvatar"
+            [title]="note.actorName"
+            [accent]="note.actorAccent || 'violet'"
+            [size]="26"
+          />
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[11px] font-bold text-text-main">{{ note.actorName }}</p>
+            <p class="text-[9px] text-text-muted">
+              {{ when(note.pinnedAt || note.updatedAt) }}
+              @if (note.workstationUser) {
+                · <span class="font-mono">{{ note.workstationUser }}</span>
+              }
+            </p>
+          </div>
+          @if (canPin()) {
+            <button
+              type="button"
+              class="flex h-6 w-6 flex-none items-center justify-center rounded-lg text-[10px] text-text-muted opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100"
+              title="Открепить"
+              (click)="$event.stopPropagation(); unpin.emit(note)"
+            >
+              ✕
+            </button>
+          }
+        </div>
+        <p class="mt-1.5 line-clamp-2 text-[11px] leading-snug text-text-secondary">{{ snippet(note.content) }}</p>
+        @if (note.tags.length) {
+          <div class="mt-1.5 flex flex-wrap gap-1">
+            @for (tag of note.tags.slice(0, 3); track tag) {
+              <span class="tag-pill">#{{ tag }}</span>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+</aside>

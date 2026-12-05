@@ -1,0 +1,88 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { BoardActor, BoardPrivacy, BoardThemePreset, BoardView, CreateBoardInput } from '@lemon/boards-sdk';
+import { BoardsApiService } from '../core/boards-api.service';
+import { ModalOverlayDirective } from '../core/modal-overlay.directive';
+import { PRESET_META, presetPeek } from '../core/board-style.utils';
+import { ToastService } from '../core/toast.service';
+
+type BoardSize = 'compact' | 'standard' | 'wide';
+
+const SIZES: Record<BoardSize, { width: number; height: number; label: string; hint: string }> = {
+  compact: { width: 1440, height: 900, label: 'Компакт', hint: '1440 × 900' },
+  standard: { width: 1920, height: 1080, label: 'Стандарт', hint: '1920 × 1080' },
+  wide: { width: 2400, height: 1080, label: 'Широкий', hint: '2400 × 1080' },
+};
+
+@Component({
+  selector: 'app-board-create-modal',
+  standalone: true,
+  imports: [ModalOverlayDirective],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './board-create-modal.component.html',
+})
+export class BoardCreateModalComponent {
+  private readonly api = inject(BoardsApiService);
+  private readonly toast = inject(ToastService);
+
+  readonly actors = input<BoardActor[]>([]);
+  readonly created = output<BoardView>();
+  readonly closed = output<void>();
+
+  readonly presets = PRESET_META;
+  readonly presetPeek = presetPeek;
+  readonly sizes = Object.entries(SIZES).map(([id, value]) => ({ id: id as BoardSize, ...value }));
+
+  readonly title = signal('');
+  readonly description = signal('');
+  readonly preset = signal<BoardThemePreset>('pastel-day');
+  readonly privacy = signal<BoardPrivacy>('PRIVATE');
+  readonly allowAgents = signal(true);
+  readonly size = signal<BoardSize>('standard');
+  readonly defaultActorId = signal<string>('');
+  readonly saving = signal(false);
+  readonly error = signal<string | null>(null);
+
+  readonly preview = computed(() => presetPeek(this.preset()));
+  readonly dimensions = computed(() => SIZES[this.size()]);
+  readonly canSubmit = computed(() => this.title().trim().length > 0 && !this.saving());
+
+  setTitle(event: Event): void {
+    this.title.set((event.target as HTMLInputElement).value);
+  }
+
+  setDescription(event: Event): void {
+    this.description.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  setActor(event: Event): void {
+    this.defaultActorId.set((event.target as HTMLSelectElement).value);
+  }
+
+  async submit(): Promise<void> {
+    if (!this.canSubmit()) return;
+    this.saving.set(true);
+    this.error.set(null);
+    const dimensions = this.dimensions();
+    const input: CreateBoardInput = {
+      title: this.title().trim(),
+      description: this.description().trim() || undefined,
+      style: { preset: this.preset() },
+      privacy: this.privacy(),
+      allowAgents: this.allowAgents(),
+      width: dimensions.width,
+      height: dimensions.height,
+      defaultActorId: this.defaultActorId() || undefined,
+    };
+    try {
+      const board = await this.api.createBoard(input);
+      this.created.emit(board);
+      this.toast.success(`Доска «${board.title}» создана`);
+      this.closed.emit();
+    } catch (err) {
+      this.error.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}
+

@@ -1,0 +1,178 @@
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import {
+  BoardActor,
+  BoardMemberInput,
+  BoardMemberView,
+  BoardNoteFilters,
+  BoardNoteMedia,
+  BoardNoteView,
+  BoardView,
+  CreateBoardInput,
+  CreateNoteInput,
+  MoveNoteInput,
+  SeasonsSyncResult,
+  UpdateBoardInput,
+  UpdateNoteInput,
+} from '@lemon/boards-sdk';
+
+export interface UploadedMedia extends BoardNoteMedia {
+  source: 'MEDIA_HUB' | 'LOCAL_FALLBACK';
+}
+
+export interface BoardSeasonsStatus {
+  connected: boolean;
+  baseUrl: string;
+  streamSlug: string;
+  feedSlug?: string;
+  lastSyncedAt?: string | null;
+  boardSlug?: string;
+  error?: string;
+}
+
+export interface BoardSummary {
+  total: number;
+  pinned: number;
+  withMedia: number;
+  todo: { total: number; completed: number; pending: number; percent: number };
+}
+
+export function toErrorMessage(err: unknown): string {
+  if (err instanceof HttpErrorResponse) {
+    const payload = err.error as { message?: unknown; error?: unknown } | null;
+    if (typeof payload?.message === 'string') return payload.message;
+    if (Array.isArray(payload?.message)) return payload.message.map(String).join('; ');
+    if (typeof payload?.error === 'string') return payload.error;
+    if (err.status === 0) return 'API недоступен. Проверьте, что lemon-boards-api запущен на :3060.';
+    return `Ошибка API ${err.status}`;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+@Injectable({ providedIn: 'root' })
+export class BoardsApiService {
+  private readonly http = inject(HttpClient);
+  private readonly base = '/api';
+
+  listBoards(includeArchived = false): Promise<BoardView[]> {
+    return this.request<BoardView[]>('GET', '/boards', undefined, new HttpParams().set('includeArchived', String(includeArchived)));
+  }
+
+  getBoard(slug: string): Promise<BoardView> {
+    return this.request<BoardView>('GET', `/boards/${encodeURIComponent(slug)}`);
+  }
+
+  createBoard(input: CreateBoardInput): Promise<BoardView> {
+    return this.request<BoardView>('POST', '/boards', input);
+  }
+
+  updateBoard(slug: string, patch: UpdateBoardInput): Promise<BoardView> {
+    return this.request<BoardView>('PATCH', `/boards/${encodeURIComponent(slug)}`, patch);
+  }
+
+  archiveBoard(slug: string): Promise<BoardView> {
+    return this.request<BoardView>('DELETE', `/boards/${encodeURIComponent(slug)}`);
+  }
+
+  addMember(slug: string, member: BoardMemberInput): Promise<BoardMemberView> {
+    return this.request<BoardMemberView>('POST', `/boards/${encodeURIComponent(slug)}/members`, member);
+  }
+
+  removeMember(slug: string, profileId: string): Promise<{ removed: boolean }> {
+    return this.request<{ removed: boolean }>(
+      'DELETE',
+      `/boards/${encodeURIComponent(slug)}/members/${encodeURIComponent(profileId)}`,
+    );
+  }
+
+  listNotes(slug: string, filters: BoardNoteFilters = {}): Promise<BoardNoteView[]> {
+    let params = new HttpParams();
+    if (filters.tag) params = params.set('tag', filters.tag);
+    if (filters.actorId) params = params.set('actorId', filters.actorId);
+    if (filters.style) params = params.set('style', filters.style);
+    if (filters.pinnedOnly) params = params.set('pinned', 'true');
+    if (filters.search) params = params.set('search', filters.search);
+    if (filters.workstationUser) params = params.set('workstationUser', filters.workstationUser);
+    return this.request<BoardNoteView[]>('GET', `/boards/${encodeURIComponent(slug)}/notes`, undefined, params);
+  }
+
+  createNote(slug: string, input: CreateNoteInput): Promise<BoardNoteView> {
+    return this.request<BoardNoteView>('POST', `/boards/${encodeURIComponent(slug)}/notes`, input);
+  }
+
+  updateNote(noteId: string, patch: UpdateNoteInput): Promise<BoardNoteView> {
+    return this.request<BoardNoteView>('PATCH', `/notes/${encodeURIComponent(noteId)}`, patch);
+  }
+
+  moveNote(noteId: string, input: MoveNoteInput): Promise<{ id: string; x: number; y: number; zIndex: number; updatedAt: string }> {
+    return this.request('PATCH', `/notes/${encodeURIComponent(noteId)}/position`, input);
+  }
+
+  pinNote(noteId: string, pinned?: boolean): Promise<BoardNoteView> {
+    return this.request<BoardNoteView>('PATCH', `/notes/${encodeURIComponent(noteId)}/pin`, { pinned });
+  }
+
+  toggleTodo(noteId: string, todoId: string, completed?: boolean): Promise<BoardNoteView> {
+    return this.request<BoardNoteView>(
+      'PATCH',
+      `/notes/${encodeURIComponent(noteId)}/todo/${encodeURIComponent(todoId)}`,
+      { completed },
+    );
+  }
+
+  deleteNote(noteId: string): Promise<{ deleted: boolean; seasonsDeleted: boolean }> {
+    return this.request('DELETE', `/notes/${encodeURIComponent(noteId)}`);
+  }
+
+  getSummary(slug: string): Promise<BoardSummary> {
+    return this.request<BoardSummary>('GET', `/boards/${encodeURIComponent(slug)}/summary`);
+  }
+
+  getSeasonsStatus(slug: string): Promise<BoardSeasonsStatus> {
+    return this.request<BoardSeasonsStatus>('GET', `/boards/${encodeURIComponent(slug)}/seasons`);
+  }
+
+  syncSeasons(slug: string): Promise<{ synced: number; failed: number; feedSlug: string }> {
+    return this.request('POST', `/boards/${encodeURIComponent(slug)}/seasons/sync`, {});
+  }
+
+  listActors(): Promise<BoardActor[]> {
+    return this.request<BoardActor[]>('GET', '/actors');
+  }
+
+  async uploadMedia(file: File, caption?: string): Promise<UploadedMedia> {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('folderPath', 'boards');
+    if (caption?.trim()) form.append('caption', caption.trim());
+    return this.request<UploadedMedia>('POST', '/media/upload', form);
+  }
+
+  mediaLibrary(): Promise<{ connected: boolean; items: unknown[] }> {
+    return this.request('GET', '/media/library');
+  }
+
+  private async request<T>(
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+    params?: HttpParams,
+  ): Promise<T> {
+    const url = `${this.base}${path}`;
+    const options = params ? { params } : {};
+    try {
+      const response =
+        method === 'GET'
+          ? this.http.get<T>(url, options)
+          : method === 'DELETE'
+            ? this.http.delete<T>(url, options)
+            : method === 'POST'
+              ? this.http.post<T>(url, body ?? {}, options)
+              : this.http.patch<T>(url, body ?? {}, options);
+      return await firstValueFrom(response);
+    } catch (err) {
+      throw new Error(toErrorMessage(err));
+    }
+  }
+}
