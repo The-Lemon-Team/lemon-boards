@@ -19,6 +19,10 @@ uploads/
 logs/
 *.log
 
+# local UI verification artifacts (screenshots, headless Chrome profiles)
+.verify/
+.verify-lead/
+
 # IDE / OS
 .DS_Store
 Thumbs.db
