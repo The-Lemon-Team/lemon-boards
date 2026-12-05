@@ -1,5 +1,9 @@
 # Архитектура Backend (Nest.js + Prisma + PostgreSQL)
 
+> ⚠️ **Исходный документ.** В LemonStack runtime работает на `pg` + идемпотентном DDL,
+> а Prisma-схема остаётся зеркалом документации. Актуально:
+> [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md), [`prisma/schema.prisma`](./prisma/schema.prisma).
+
 ## 1. Схема базы данных (`prisma/schema.prisma`)
 
 ```prisma

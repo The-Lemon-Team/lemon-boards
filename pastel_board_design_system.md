@@ -5,6 +5,10 @@ description: "An airy, glassmorphic pastel design system for an interactive mini
 
 ## Overview
 
+> ⚠️ **Исходный документ.** Реализация использует Tailwind 3 + `@lemon/themes`, 5 пресетов
+> стиля и тёмную тему `midnight-ink`. Актуально: [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md),
+> [`docs/ADAPTATION.md`](./docs/ADAPTATION.md).
+
 **Pastel Board** is an airy, calm, and tactile visual collaboration system designed for a bounded interactive whiteboard. Rather than an overwhelming infinite void with heavy toolbars, it frames ideation inside a serene daylight-to-twilight canvas where frosted-glass notes float lightly over a subtle grid and pastel horizon.
 
 The aesthetic blends **high-craft glassmorphism** with **editorial minimalism**: generous whitespace, pill-shaped floating controls, ultra-clean geometric sans-serif typography, and soft diffused lavender shadows.
