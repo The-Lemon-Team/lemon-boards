@@ -6,6 +6,7 @@ import { BoardsRepository } from '../src/boards/boards.repository';
 import { BoardAccessService } from '../src/boards/board-access.service';
 import { ActorsService } from '../src/actors/actors.service';
 import { SeasonsIntegrationService } from '../src/integrations/seasons-integration.service';
+import { TimelinesIntegrationService } from '../src/integrations/timelines-integration.service';
 import { MediaIntegrationService } from '../src/integrations/media-integration.service';
 import { SeedMediaService } from '../src/seed-media/seed-media.service';
 import { NotesService } from '../src/boards/notes.service';
@@ -58,8 +59,9 @@ before(async () => {
     process.env.BOARDS_TEST_DATABASE_URL ||
     process.env.DATABASE_URL ||
     'postgresql://lemon:lemon_dev_password@127.0.0.1:5446/lemon_boards_db';
-  // Seasons must be offline during unit tests: the bridge is best-effort and must not block writes.
+  // Seasons and TimeLines must be offline during unit tests: integrations are best-effort.
   process.env.LEMON_SEASONS_URL = 'http://127.0.0.1:9';
+  process.env.LEMON_TIMELINES_URL = 'http://127.0.0.1:9';
 
   db = new DatabaseService();
   await db.onModuleInit();
@@ -71,10 +73,11 @@ before(async () => {
   access = new BoardAccessService(db, repo);
   const actors = new ActorsService();
   seasons = new SeasonsIntegrationService();
+  const timelines = new TimelinesIntegrationService();
   media = new MediaIntegrationService();
   const seedMedia = new SeedMediaService(media);
-  notes = new NotesService(db, repo, access, actors, seasons);
-  boards = new BoardsService(db, repo, access, seasons, notes);
+  notes = new NotesService(db, repo, access, actors, seasons, timelines);
+  boards = new BoardsService(db, repo, access, seasons, timelines, notes);
   mcp = new BoardsMcpExecutor(boards, notes, actors);
   void seedMedia;
 });
@@ -417,4 +420,50 @@ test('mcp: tools/list and tool guardrails through the JSON-RPC executor', async 
     MCP_AGENT,
   );
   assert.equal(deleted.result.structuredContent.deleted, true);
+});
+
+test('board integrations: standalone, Seasons and offline TimeLines are best-effort', async () => {
+  const slug = 'test-integrations-flow';
+  await db.query('DELETE FROM boards WHERE slug = $1', [slug]);
+
+  const standalone = await boards.createBoard(
+    {
+      title: 'Standalone board',
+      slug,
+      privacy: 'PUBLIC',
+      seasonsEnabled: false,
+      timelinesEnabled: false,
+    },
+    OWNER,
+  );
+  createdBoardIds.push(standalone.id);
+  assert.equal(standalone.seasonsEnabled, false);
+  assert.equal(standalone.timelinesEnabled, false);
+  assert.equal(standalone.integrationMode, 'NONE');
+
+  const timelinesOnly = await boards.updateBoard(slug, { timelinesEnabled: true }, OWNER);
+  assert.equal(timelinesOnly.timelinesEnabled, true);
+  assert.equal(timelinesOnly.integrationMode, 'TIMELINES');
+  // The service is offline in tests: the flag persists, no link is fabricated.
+  assert.equal(timelinesOnly.timelinesBoardSlug, null);
+
+  const integrations = await boards.getIntegrations(slug, OWNER);
+  assert.equal(integrations.mode, 'TIMELINES');
+  assert.equal(integrations.seasons.enabled, false);
+  assert.equal(integrations.timelines.connected, false);
+
+  const timelinesSync = await boards.syncBoardToSeasons(slug, OWNER);
+  assert.equal(timelinesSync.disabled, undefined);
+  assert.equal(timelinesSync.mode, 'TIMELINES');
+
+  const note = await notes.createNote(
+    slug,
+    { x: 400, y: 400, content: 'Offline integration still saves the note' },
+    OWNER,
+  );
+  assert.ok(note.id);
+  assert.equal(note.timelinesNoteId, null);
+
+  const passThrough = await boards.updateBoard(slug, { seasonsEnabled: true }, OWNER);
+  assert.equal(passThrough.integrationMode, 'TIMELINES_SEASONS');
 });
