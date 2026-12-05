@@ -61,18 +61,227 @@
 
   /* ───────────────────────── board surface ───────────────────────── */
 
-  .board-viewport {
-    position: relative;
-    max-height: calc(100vh - 238px);
-    min-height: 420px;
-    overflow: auto;
-    border-radius: 34px;
-    padding: 6px;
-    scroll-behavior: smooth;
+  .board-fullscreen {
+    position: fixed;
+    top: 64px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  app-board-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+
+  .board-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    cursor: crosshair;
+    background: linear-gradient(100deg, var(--board-from) 0%, var(--board-mid) 52%, var(--board-to) 100%);
+  }
+
+  .board-stage::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: var(--pattern-layer, none);
+    background-size: var(--pattern-size, auto);
+  }
+
+  .board-stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(900px 420px at 82% -8%, rgba(255, 255, 255, 0.5), transparent 70%),
+      radial-gradient(700px 380px at 8% 108%, rgba(255, 255, 255, 0.38), transparent 72%);
+  }
+
+  [data-board-dark='true'] .board-surface {
+    background: transparent;
+  }
+
+  .board-stage__center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .board-scale {
+    position: relative;
     flex: none;
+  }
+
+  .board-surface--full {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: top left;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  .board-surface--full::after {
+    display: none;
+  }
+
+  .board-scenery {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 0;
+    width: 100%;
+    height: auto;
+    opacity: 0.92;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  [data-board-dark='true'] .board-scenery {
+    opacity: 0.85;
+  }
+
+  .macro-slot {
+    position: absolute;
+    top: 520px;
+    right: 70px;
+    z-index: 6;
+  }
+
+  .macro-dock {
+    display: flex;
+    width: 236px;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .macro-dock__head {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 0 8px 2px;
+    text-align: right;
+  }
+
+  .macro-dock__kicker {
+    font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--board-ink);
+    opacity: 0.65;
+  }
+
+  .macro-dock__hint {
+    font-size: 9px;
+    color: var(--board-ink-muted);
+  }
+
+  .macro-card {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 10px;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background: color-mix(in srgb, var(--board-card) 82%, transparent);
+    color: var(--board-ink);
+    text-align: left;
+    box-shadow:
+      0 12px 28px -14px rgba(76, 29, 149, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(14px);
+    transition:
+      transform 160ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 160ms ease-out;
+    cursor: pointer;
+  }
+
+  .macro-card:hover {
+    transform: translateY(-2px) scale(1.015);
+    box-shadow:
+      0 18px 34px -14px rgba(76, 29, 149, 0.4),
+      inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+
+  .macro-card:active {
+    transform: scale(0.99);
+  }
+
+  .macro-card__icon {
+    display: flex;
+    height: 36px;
+    width: 36px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+    font-size: 17px;
+    background: rgba(255, 255, 255, 0.6);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  }
+
+  .macro-card--audio .macro-card__icon {
+    background: linear-gradient(135deg, #ede9fe, #c4b5fd);
+  }
+
+  .macro-card--photo .macro-card__icon {
+    background: linear-gradient(135deg, #e0f2fe, #bae6fd);
+  }
+
+  .macro-card--video .macro-card__icon {
+    background: linear-gradient(135deg, #ffe4e6, #fecdd3);
+  }
+
+  .macro-card__body {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .macro-card__body strong {
+    font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: -0.1px;
+  }
+
+  .macro-card__body small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 9px;
+    color: var(--board-ink-muted);
+  }
+
+  .macro-card__plus {
+    flex: none;
+    font-size: 12px;
+    opacity: 0.45;
+  }
+
+  [data-board-dark='true'] .macro-card {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(30, 41, 59, 0.72);
   }
 
   .note-anchor--focused .note-card {
@@ -121,28 +330,28 @@
   }
 
   .pattern-grid {
-    background-image:
+    --pattern-layer:
       linear-gradient(to right, var(--board-line) 1px, transparent 1px),
       linear-gradient(to bottom, var(--board-line) 1px, transparent 1px);
-    background-size: 48px 48px;
+    --pattern-size: 48px 48px;
   }
 
   .pattern-dots {
-    background-image: radial-gradient(var(--board-line) 1.4px, transparent 1.4px);
-    background-size: 26px 26px;
+    --pattern-layer: radial-gradient(var(--board-line) 1.4px, transparent 1.4px);
+    --pattern-size: 26px 26px;
   }
 
   .pattern-waves {
-    background-image: radial-gradient(circle at 50% 100%, transparent 16px, var(--board-line) 17px, transparent 18px);
-    background-size: 64px 64px;
+    --pattern-layer: radial-gradient(circle at 50% 100%, transparent 16px, var(--board-line) 17px, transparent 18px);
+    --pattern-size: 64px 64px;
   }
 
   .pattern-stars {
-    background-image:
+    --pattern-layer:
       radial-gradient(1.6px 1.6px at 30px 40px, var(--board-line), transparent),
       radial-gradient(1.2px 1.2px at 140px 120px, var(--board-line), transparent),
       radial-gradient(1.8px 1.8px at 240px 70px, var(--board-line), transparent);
-    background-size: 280px 200px;
+    --pattern-size: 280px 200px;
   }
 
   /* ───────────────────────── note cards ───────────────────────── */

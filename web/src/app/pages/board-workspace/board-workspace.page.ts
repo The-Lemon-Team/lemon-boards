@@ -1,16 +1,31 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { BoardMemberInput, BoardNoteView, UpdateBoardInput, UpdateNoteInput } from '@lemon/boards-sdk';
+import { BoardMemberInput, BoardNoteView, NoteStyle, UpdateBoardInput, UpdateNoteInput } from '@lemon/boards-sdk';
 import { BoardWorkspaceStore } from '../../core/board-workspace.store';
 import { ToastService } from '../../core/toast.service';
 import { BoardCanvasComponent } from '../../boards/board-canvas.component';
+import { MediaMacroKind } from '../../boards/board-macro-dock.component';
 import { BoardSettingsModalComponent } from '../../boards/board-settings-modal.component';
 import { BoardStatsView, BoardTopbarComponent } from '../../boards/board-topbar.component';
 import { BoardToolbarComponent } from '../../boards/board-toolbar.component';
 import { NoteEditModalComponent } from '../../boards/note-edit-modal.component';
 import { PinnedTrayComponent } from '../../boards/pinned-tray.component';
 import { ComposerPoint, QuickNoteComposerComponent } from '../../boards/quick-note-composer.component';
+
+interface ComposerPrefill {
+  style: NoteStyle;
+  content: string;
+  tags: string;
+}
+
+const EMPTY_PREFILL: ComposerPrefill = { style: 'MESSAGE', content: '', tags: '' };
+
+const MACRO_PREFILL: Record<MediaMacroKind, ComposerPrefill> = {
+  AUDIO: { style: 'AUDIO', content: 'Новый трек', tags: 'музыка' },
+  PHOTO: { style: 'PHOTO', content: 'Новый кадр', tags: 'фото' },
+  VIDEO: { style: 'VIDEO', content: 'Новый клип', tags: 'видео' },
+};
 
 @Component({
   selector: 'app-board-workspace-page',
@@ -36,6 +51,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
 
   readonly store = inject(BoardWorkspaceStore);
   readonly composerPoint = signal<ComposerPoint | null>(null);
+  readonly composerPrefill = signal<ComposerPrefill>(EMPTY_PREFILL);
   readonly editingNote = signal<BoardNoteView | null>(null);
   readonly settingsOpen = signal(false);
   readonly pinnedOpen = signal(false);
@@ -64,19 +80,35 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
 
   onCanvasClick(point: ComposerPoint): void {
     if (!this.store.canPost()) {
-      this.toast.error('РќР° СЌС‚РѕР№ РґРѕСЃРєРµ Сѓ РІР°СЃ РЅРµС‚ РїСЂР°РІ РЅР° РґРѕР±Р°РІР»РµРЅРёРµ Р·Р°РјРµС‚РѕРє');
+      this.toast.error('На этой доске у вас нет прав на добавление заметок');
       return;
     }
+    this.composerPrefill.set(EMPTY_PREFILL);
     this.composerPoint.set(point);
+  }
+
+  onMacroPick(pick: { kind: MediaMacroKind; x: number; y: number; clientX: number; clientY: number }): void {
+    if (!this.store.canPost()) {
+      this.toast.error('На этой доске у вас нет прав на добавление заметок');
+      return;
+    }
+    this.composerPrefill.set(MACRO_PREFILL[pick.kind]);
+    this.composerPoint.set({
+      x: pick.x,
+      y: pick.y,
+      clientX: Math.round(window.innerWidth / 2),
+      clientY: Math.max(180, Math.round(window.innerHeight / 2) - 160),
+    });
   }
 
   openComposerAtCenter(): void {
     const board = this.store.board();
     if (!board) return;
     if (!this.store.canPost()) {
-      this.toast.error('РќР° СЌС‚РѕР№ РґРѕСЃРєРµ Сѓ РІР°СЃ РЅРµС‚ РїСЂР°РІ РЅР° РґРѕР±Р°РІР»РµРЅРёРµ Р·Р°РјРµС‚РѕРє');
+      this.toast.error('На этой доске у вас нет прав на добавление заметок');
       return;
     }
+    this.composerPrefill.set(EMPTY_PREFILL);
     this.composerPoint.set({
       x: Math.round(board.width / 2),
       y: Math.round(board.height / 2),

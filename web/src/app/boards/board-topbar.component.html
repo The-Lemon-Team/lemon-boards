@@ -1,4 +1,4 @@
-<section class="mb-3 flex flex-wrap items-start justify-between gap-3">
+<section class="flex flex-wrap items-start justify-between gap-3">
   <div class="flex min-w-0 items-start gap-3">
     <a
       routerLink="/boards"
@@ -76,9 +76,10 @@
           <span
             class="h-1.5 w-1.5 rounded-full"
             [class.bg-emerald-500]="seasonsOnline()"
-            [class.bg-slate-300]="!seasonsOnline()"
+            [class.bg-amber-400]="seasons() === null"
+            [class.bg-slate-300]="seasons() !== null && !seasonsOnline()"
           ></span>
-          {{ seasonsOnline() ? 'Seasons online' : 'Seasons offline' }}
+          {{ seasons() === null ? 'Seasons…' : seasonsOnline() ? 'Seasons online' : 'Seasons offline' }}
         </span>
       </div>
     </div>

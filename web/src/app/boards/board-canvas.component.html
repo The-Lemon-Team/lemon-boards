@@ -1,99 +1,68 @@
-<div class="board-viewport scroll-thin">
-  <div
-    class="board-scale relative mx-auto"
-    [style.width.px]="scaledWidth()"
-    [style.height.px]="scaledHeight()"
-  >
-    <div
-      class="board-frame board-surface"
-      [style.width.px]="board().width"
-      [style.height.px]="board().height"
-      [style.transform]="'scale(' + zoom() + ')'"
-      style="transform-origin: top left"
-      [style]="styleVars()"
-      [attr.data-board-dark]="board().style.isDark ? 'true' : 'false'"
-      [class.pattern-grid]="pattern() === 'grid'"
-      [class.pattern-dots]="pattern() === 'dots'"
-      [class.pattern-waves]="pattern() === 'waves'"
-      [class.pattern-stars]="pattern() === 'stars'"
-      (click)="onCanvasClick($event)"
-    >
-      @if (hasDecoration('city')) {
-        <svg class="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-44 w-full opacity-45" viewBox="0 0 1920 220" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 220V168h84v-38h64v38h52V96h74v72h46v-46h88v46h58V60h70v108h44v-34h96v34h62V124h78v46h58v-52h84v52h56v-82h72v82h42v-40h72v40h54v-70h76v70h42v-36h76v36h50v-56h80v56h56V220Z" fill="currentColor" class="text-violet-300/70" />
-          <path d="M0 220v-26h120v-30h90v30h110v-44h100v44h140v-24h120v24h160v-36h110v36h130v-26h120v26h150v-40h110v40h120v-22h100v22Z" fill="currentColor" class="text-indigo-300/45" />
-        </svg>
-      }
-      @if (hasDecoration('clouds')) {
-        <svg class="pointer-events-none absolute left-8 top-10 z-0 h-28 w-72 opacity-60" viewBox="0 0 280 110" aria-hidden="true">
-          <ellipse cx="70" cy="60" rx="62" ry="26" fill="white" />
-          <ellipse cx="130" cy="46" rx="46" ry="22" fill="white" />
-          <ellipse cx="196" cy="64" rx="54" ry="24" fill="white" />
-        </svg>
-        <svg class="pointer-events-none absolute bottom-24 right-12 z-0 h-24 w-56 opacity-45" viewBox="0 0 240 100" aria-hidden="true">
-          <ellipse cx="70" cy="52" rx="54" ry="22" fill="white" />
-          <ellipse cx="140" cy="44" rx="48" ry="20" fill="white" />
-        </svg>
-      }
-      @if (hasDecoration('sun')) {
-        <div class="pointer-events-none absolute right-16 top-12 z-0 h-28 w-28 rounded-full bg-gradient-to-br from-amber-200 to-orange-300 opacity-70 blur-[1px]" aria-hidden="true"></div>
-      }
-      @if (hasDecoration('leaves')) {
-        <svg class="pointer-events-none absolute -right-6 -top-6 z-0 h-48 w-48 opacity-40" viewBox="0 0 200 200" aria-hidden="true">
-          <path d="M200 0C120 30 60 90 30 200c70-20 130-70 170-140Z" fill="#6EE7B7" />
-          <path d="M200 80c-50 20-90 60-110 120 40-10 80-40 110-80Z" fill="#34D399" opacity="0.6" />
-        </svg>
-      }
-      @if (hasDecoration('stars')) {
-        <div class="pointer-events-none absolute inset-0 z-0 opacity-80" aria-hidden="true">
-          <span class="absolute left-[12%] top-[18%] h-1 w-1 rounded-full bg-white"></span>
-          <span class="absolute left-[32%] top-[8%] h-1.5 w-1.5 rounded-full bg-violet-200"></span>
-          <span class="absolute left-[54%] top-[22%] h-1 w-1 rounded-full bg-white"></span>
-          <span class="absolute left-[74%] top-[12%] h-1.5 w-1.5 rounded-full bg-sky-200"></span>
-          <span class="absolute left-[88%] top-[30%] h-1 w-1 rounded-full bg-white"></span>
-          <span class="absolute left-[22%] top-[62%] h-1 w-1 rounded-full bg-violet-200"></span>
-          <span class="absolute left-[64%] top-[72%] h-1.5 w-1.5 rounded-full bg-white"></span>
-        </div>
-      }
+<div
+  class="board-stage"
+  [style]="styleVars()"
+  [class.pattern-grid]="pattern() === 'grid'"
+  [class.pattern-dots]="pattern() === 'dots'"
+  [class.pattern-waves]="pattern() === 'waves'"
+  [class.pattern-stars]="pattern() === 'stars'"
+  (click)="onStageClick($event)"
+>
+  <div class="board-stage__center">
+    <div class="board-scale" [style.width.px]="scaledWidth()" [style.height.px]="scaledHeight()">
+      <div
+        #boardSurface
+        class="board-surface board-surface--full"
+        [style.width.px]="board().width"
+        [style.height.px]="board().height"
+        [style.transform]="'scale(' + scale() + ')'"
+        [style]="styleVars()"
+        [attr.data-board-dark]="board().style.isDark ? 'true' : 'false'"
+      >
+        <app-board-scenery [preset]="board().style.preset" />
 
-      @for (note of notes(); track note.id) {
-        <div
-          class="note-anchor animate-note-in"
-          [class.note-anchor--focused]="focusedNoteId() === note.id"
-          [attr.data-note-id]="note.id"
-          [style.left.px]="note.x"
-          [style.top.px]="note.y"
-          [style.zIndex]="note.zIndex"
-          [appBoardDrag]="note"
-          [boardWidth]="board().width"
-          [boardHeight]="board().height"
-          [zoom]="zoom()"
-          (moved)="noteMoved.emit({ note: note, x: $event.x, y: $event.y })"
-          (activated)="noteActivated.emit($event)"
-        >
-          <app-board-note-card
-            [note]="note"
-            [canPin]="canPin()"
-            [canEdit]="canEdit()"
-            [canDelete]="canDelete()"
-            (edit)="noteEdit.emit($event)"
-            (remove)="noteDelete.emit($event)"
-            (pin)="notePin.emit($event)"
-            (tagClick)="tagClick.emit($event)"
-            (todoToggle)="todoToggle.emit($event)"
-          />
+        <div class="macro-slot">
+          <app-board-macro-dock (picked)="onMacro($event)" />
         </div>
-      }
 
-      @if (!notes().length) {
-        <div class="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center gap-3 text-center">
-          <span class="flex h-14 w-14 items-center justify-center rounded-3xl bg-white/60 text-2xl shadow-glass backdrop-blur">📝</span>
-          <p class="font-display text-[18px] font-bold" [style.color]="'var(--board-ink)'">Доска пока пустая</p>
-          <p class="max-w-sm text-[13px]" [style.color]="'var(--board-ink-muted)'">
-            Кликните в любом месте холста, чтобы оставить первую заметку. Перетаскивайте карточки, закрепляйте важное.
-          </p>
-        </div>
-      }
+        @for (note of notes(); track note.id) {
+          <div
+            class="note-anchor animate-note-in"
+            [class.note-anchor--focused]="focusedNoteId() === note.id"
+            [attr.data-note-id]="note.id"
+            [style.left.px]="note.x"
+            [style.top.px]="note.y"
+            [style.zIndex]="note.zIndex"
+            [appBoardDrag]="note"
+            [boardWidth]="board().width"
+            [boardHeight]="board().height"
+            [zoom]="scale()"
+            (moved)="noteMoved.emit({ note: note, x: $event.x, y: $event.y })"
+            (activated)="noteActivated.emit($event)"
+          >
+            <app-board-note-card
+              [note]="note"
+              [canPin]="canPin()"
+              [canEdit]="canEdit()"
+              [canDelete]="canDelete()"
+              (edit)="noteEdit.emit($event)"
+              (remove)="noteDelete.emit($event)"
+              (pin)="notePin.emit($event)"
+              (tagClick)="tagClick.emit($event)"
+              (todoToggle)="todoToggle.emit($event)"
+            />
+          </div>
+        }
+
+        @if (!notes().length) {
+          <div class="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center gap-3 text-center">
+            <span class="flex h-14 w-14 items-center justify-center rounded-3xl bg-white/60 text-2xl shadow-glass backdrop-blur">📝</span>
+            <p class="font-display text-[18px] font-bold" [style.color]="'var(--board-ink)'">Доска пока пустая</p>
+            <p class="max-w-sm text-[13px]" [style.color]="'var(--board-ink-muted)'">
+              Кликните в любом месте холста или выберите медиа-макрос справа.
+            </p>
+          </div>
+        }
+      </div>
     </div>
   </div>
 </div>

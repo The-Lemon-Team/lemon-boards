@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  OnInit,
   afterNextRender,
   computed,
   inject,
@@ -42,7 +43,7 @@ export interface ComposerPoint {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quick-note-composer.component.html',
 })
-export class QuickNoteComposerComponent {
+export class QuickNoteComposerComponent implements OnInit {
   private readonly api = inject(BoardsApiService);
   private readonly toast = inject(ToastService);
   private readonly textarea = viewChild<ElementRef<HTMLTextAreaElement>>('contentInput');
@@ -52,6 +53,9 @@ export class QuickNoteComposerComponent {
   readonly actors = input<BoardActor[]>([]);
   readonly busy = input(false);
   readonly actorId = model<string | null>(null);
+  readonly initialStyle = input<NoteStyle>('MESSAGE');
+  readonly initialContent = input('');
+  readonly initialTags = input('');
 
   readonly create = output<CreateNoteInput>();
   readonly cancel = output<void>();
@@ -87,7 +91,18 @@ export class QuickNoteComposerComponent {
   );
 
   constructor() {
-    afterNextRender(() => this.textarea()?.nativeElement.focus());
+    afterNextRender(() => {
+      const textarea = this.textarea()?.nativeElement;
+      if (!textarea) return;
+      textarea.focus();
+      if (this.content()) textarea.select();
+    });
+  }
+
+  ngOnInit(): void {
+    this.style.set(this.initialStyle());
+    if (this.initialContent()) this.content.set(this.initialContent());
+    if (this.initialTags()) this.tagsText.set(this.initialTags());
   }
 
   setContent(event: Event): void {

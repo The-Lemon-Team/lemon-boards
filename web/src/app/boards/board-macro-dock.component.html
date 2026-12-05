@@ -1,0 +1,23 @@
+<div class="macro-dock" aria-label="Медиа-макросы">
+  <div class="macro-dock__head">
+    <span class="macro-dock__kicker">Медиа-макросы</span>
+    <span class="macro-dock__hint">нажми → откроется заполненная карточка</span>
+  </div>
+
+  @for (macro of macros; track macro.kind) {
+    <button
+      type="button"
+      class="macro-card"
+      [class]="macro.tone"
+      (click)="pick(macro.kind, $event)"
+      [attr.aria-label]="'Создать заметку: ' + macro.title"
+    >
+      <span class="macro-card__icon" aria-hidden="true">{{ macro.icon }}</span>
+      <span class="macro-card__body">
+        <strong>{{ macro.title }}</strong>
+        <small>{{ macro.hint }}</small>
+      </span>
+      <span class="macro-card__plus" aria-hidden="true">＋</span>
+    </button>
+  }
+</div>

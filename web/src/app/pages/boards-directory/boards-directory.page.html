@@ -1,3 +1,4 @@
+<div class="mx-auto w-full max-w-[1680px] px-4 pb-16 pt-6 sm:px-6">
 <section class="mb-6 flex flex-wrap items-end justify-between gap-4">
   <div>
     <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-violet-600">LemonStack · Boards</p>
@@ -136,3 +137,4 @@
 @if (createOpen()) {
   <app-board-create-modal [actors]="actors()" (created)="onCreated($event)" (closed)="createOpen.set(false)" />
 }
+</div>
