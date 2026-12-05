@@ -5,11 +5,12 @@ import { BoardsApiService } from '../../core/boards-api.service';
 import { boardPreviewGradient, initials, relativeTime } from '../../core/board-style.utils';
 import { ToastService } from '../../core/toast.service';
 import { BoardCreateModalComponent } from '../../boards/board-create-modal.component';
+import { TimelineBoardCreateModalComponent } from '../../boards/timeline-board-create-modal.component';
 
 @Component({
   selector: 'app-boards-directory-page',
   standalone: true,
-  imports: [BoardCreateModalComponent],
+  imports: [BoardCreateModalComponent, TimelineBoardCreateModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './boards-directory.page.html',
 })
@@ -23,6 +24,7 @@ export class BoardsDirectoryPage implements OnInit {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly createOpen = signal(false);
+  readonly timelineCreateOpen = signal(false);
 
   readonly totals = computed(() => ({
     boards: this.boards().length,

@@ -19,6 +19,10 @@ export class BoardNoteCardComponent {
   readonly canPin = input(true);
   readonly canEdit = input(true);
   readonly canDelete = input(true);
+  /** The diary renders its own time/source chrome, so the card hides its relative label. */
+  readonly showTime = input(true);
+  readonly removeTitle = input('Удалить');
+  readonly removeIcon = input('✕');
 
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();

@@ -4,11 +4,13 @@ import { Subscription } from 'rxjs';
 import { BoardMemberInput, BoardNoteView, NoteStyle, UpdateBoardInput, UpdateNoteInput } from '@lemon/boards-sdk';
 import { ChatSendEvent } from '@lemon/universe-ui';
 import { BoardChatDockComponent } from '../../boards/board-chat-dock.component';
+import { BoardChromeRestoreComponent } from '../../boards/board-chrome-restore.component';
 import { BoardFeedViewComponent } from '../../boards/board-feed-view.component';
 import { BoardMessageHistoryComponent } from '../../boards/board-message-history.component';
 import { BoardSearchIslandComponent } from '../../boards/board-search-island.component';
 import { BoardWorkspaceStore } from '../../core/board-workspace.store';
 import { BoardViewMode, persistBoardViewMode, readBoardViewMode } from '../../core/board-view-mode';
+import { persistBoardHeaderLayout, readBoardHeaderLayout } from '../../core/board-chrome';
 import { ToastService } from '../../core/toast.service';
 import { BoardCanvasComponent } from '../../boards/board-canvas.component';
 import { BoardMacroDockComponent } from '../../boards/board-macro-dock.component';
@@ -21,6 +23,7 @@ import { BoardToolbarComponent } from '../../boards/board-toolbar.component';
 import { NoteEditModalComponent } from '../../boards/note-edit-modal.component';
 import { PinnedTrayComponent } from '../../boards/pinned-tray.component';
 import { ComposerPoint, QuickNoteComposerComponent } from '../../boards/quick-note-composer.component';
+import { TimelineBoardViewComponent } from '../../boards/timeline-board-view.component';
 import { BoardSceneryComponent } from '../../shared/board-scenery.component';
 
 interface ComposerPrefill {
@@ -49,9 +52,11 @@ const MACRO_PREFILL: Record<BoardMacroKind, ComposerPrefill> = {
     BoardTopbarComponent,
     BoardCanvasComponent,
     BoardFeedViewComponent,
+    TimelineBoardViewComponent,
     BoardSceneryComponent,
     BoardMacroDockComponent,
     BoardSearchIslandComponent,
+    BoardChromeRestoreComponent,
     BoardChatDockComponent,
     BoardMessageHistoryComponent,
     BoardResourcesPanelComponent,
@@ -73,12 +78,16 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   private focusTimer?: ReturnType<typeof setTimeout>;
 
   readonly store = inject(BoardWorkspaceStore);
+  readonly isTimeline = computed(() => this.store.board()?.boardKind === 'TIMELINE');
   readonly composerPoint = signal<ComposerPoint | null>(null);
   readonly composerPrefill = signal<ComposerPrefill>(EMPTY_PREFILL);
   readonly editingNote = signal<BoardNoteView | null>(null);
   readonly settingsOpen = signal(false);
   readonly viewMode = signal<BoardViewMode>(readBoardViewMode());
   readonly headerPanel = signal<BoardHeaderPanel | null>(null);
+  readonly headerCompact = signal(readBoardHeaderLayout() === 'compact');
+  /** "Clean canvas": all islands, the header included, are hidden until the user restores them. */
+  readonly chromeHidden = signal(false);
   readonly leftOpen = signal(typeof window === 'undefined' ? true : window.innerWidth >= 1200);
   readonly rightOpen = signal(typeof window === 'undefined' ? true : window.innerWidth >= 900);
   readonly chatOpen = signal(true);
@@ -108,8 +117,22 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
       const slug = params.get('slug');
       if (!slug) return;
       this.resetOverlays();
-      void this.store.load(slug);
+      void this.loadWorkspace(slug);
     });
+  }
+
+  private async loadWorkspace(slug: string): Promise<void> {
+    await this.store.load(slug);
+    void this.autoSyncTimeline();
+  }
+
+  /** A diary refreshes itself on open; no realtime channel exists between the apps. */
+  private async autoSyncTimeline(): Promise<void> {
+    const board = this.store.board();
+    if (!board || board.boardKind !== 'TIMELINE' || !board.timelinesBoardSlug) return;
+    const last = board.timelinesSyncedAt ? new Date(board.timelinesSyncedAt).getTime() : 0;
+    if (Date.now() - last < 60_000) return;
+    await this.store.syncTimelines(true);
   }
 
   ngOnDestroy(): void {
@@ -195,6 +218,23 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.headerPanel.update((current) => (current === panel ? null : panel));
   }
 
+  /** Collapses the header to one row (or restores the full three-row island). */
+  toggleHeaderCompact(): void {
+    const compact = !this.headerCompact();
+    this.headerCompact.set(compact);
+    persistBoardHeaderLayout(compact ? 'compact' : 'full');
+    if (compact) this.headerPanel.set(null);
+  }
+
+  /** Hides the header, search, both rails and the chat dock, leaving a clean canvas. */
+  hideAllPanels(): void {
+    this.chromeHidden.set(true);
+  }
+
+  showAllPanels(): void {
+    this.chromeHidden.set(false);
+  }
+
   setViewMode(mode: BoardViewMode): void {
     if (this.viewMode() === mode) return;
     this.viewMode.set(mode);
@@ -227,6 +267,22 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     void this.store.togglePin(note);
   }
 
+  onTimelineRefresh(): void {
+    void this.store.syncTimelines();
+  }
+
+  onTimelineRefreshFull(): void {
+    void this.store.syncTimelines(false, true);
+  }
+
+  onTimelineHide(note: BoardNoteView): void {
+    void this.store.hideNote(note);
+  }
+
+  onTimelineRestore(note: BoardNoteView): void {
+    void this.store.restoreNote(note);
+  }
+
   onTodoToggle(event: { note: BoardNoteView; todoId: string }): void {
     void this.store.toggleTodo(event.note, event.todoId);
   }
@@ -257,6 +313,8 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.editingNote.set(null);
     this.settingsOpen.set(false);
     this.headerPanel.set(null);
+    this.headerCompact.set(readBoardHeaderLayout() === 'compact');
+    this.chromeHidden.set(false);
     this.leftOpen.set(typeof window === 'undefined' ? true : window.innerWidth >= 1200);
     this.rightOpen.set(typeof window === 'undefined' ? true : window.innerWidth >= 900);
     this.chatOpen.set(true);

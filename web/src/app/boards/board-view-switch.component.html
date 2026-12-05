@@ -1,10 +1,11 @@
-<div class="board-view-switch" role="group" aria-label="Режим просмотра доски">
+<div class="board-view-switch" [class.board-view-switch--compact]="compact()" role="group" aria-label="Режим просмотра доски">
   @for (item of modes; track item.id) {
     <button
       type="button"
       class="board-view-switch__option"
       [class.is-active]="mode() === item.id"
       [attr.aria-pressed]="mode() === item.id"
+      [attr.aria-label]="compact() ? item.label : null"
       [title]="item.hint"
       (click)="modeChange.emit(item.id)"
     >

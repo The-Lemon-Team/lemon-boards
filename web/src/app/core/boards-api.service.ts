@@ -9,10 +9,12 @@ import {
   BoardNoteMedia,
   BoardNoteView,
   BoardView,
+  CreateBoardFromTimelinesInput,
   CreateBoardInput,
   CreateNoteInput,
   MoveNoteInput,
   SeasonsSyncResult,
+  TimelinesSyncReport,
   UpdateBoardInput,
   UpdateNoteInput,
 } from '@lemon/boards-sdk';
@@ -86,6 +88,18 @@ export class BoardsApiService {
     return this.request<BoardView>('POST', '/boards', input);
   }
 
+  /** Creates a read-only `TIMELINE` board from a pasted TimeLine link and backfills it. */
+  createBoardFromTimelines(
+    input: CreateBoardFromTimelinesInput,
+  ): Promise<{ board: BoardView; report: TimelinesSyncReport }> {
+    return this.request('POST', '/boards/from-timelines', input);
+  }
+
+  syncTimelines(slug: string, full = false): Promise<{ board: BoardView; report: TimelinesSyncReport }> {
+    const query = full ? '?full=true' : '';
+    return this.request('POST', `/boards/${encodeURIComponent(slug)}/timelines/sync${query}`, {});
+  }
+
   updateBoard(slug: string, patch: UpdateBoardInput): Promise<BoardView> {
     return this.request<BoardView>('PATCH', `/boards/${encodeURIComponent(slug)}`, patch);
   }
@@ -113,6 +127,7 @@ export class BoardsApiService {
     if (filters.pinnedOnly) params = params.set('pinned', 'true');
     if (filters.search) params = params.set('search', filters.search);
     if (filters.workstationUser) params = params.set('workstationUser', filters.workstationUser);
+    if (filters.includeHidden) params = params.set('includeHidden', 'true');
     return this.request<BoardNoteView[]>('GET', `/boards/${encodeURIComponent(slug)}/notes`, undefined, params);
   }
 
@@ -142,11 +157,16 @@ export class BoardsApiService {
 
   deleteNote(
     noteId: string,
-  ): Promise<{ deleted: boolean; seasonsDeleted: boolean; timelinesDeleted: boolean }> {
+  ): Promise<{ deleted: boolean; hidden?: boolean; seasonsDeleted: boolean; timelinesDeleted: boolean }> {
     return this.request(
       'DELETE',
       `/notes/${encodeURIComponent(noteId)}`,
     );
+  }
+
+  /** Hide or restore a mirrored TimeLine entry (it is never deleted locally). */
+  setNoteHidden(noteId: string, hidden: boolean): Promise<BoardNoteView> {
+    return this.request<BoardNoteView>('PATCH', `/notes/${encodeURIComponent(noteId)}/hidden`, { hidden });
   }
 
   getSummary(slug: string): Promise<BoardSummary> {

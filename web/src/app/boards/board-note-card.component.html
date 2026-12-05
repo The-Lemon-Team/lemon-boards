@@ -31,8 +31,9 @@
         @if (note().workstationUser) {
           <span class="workstation-chip">{{ note().workstationUser }}</span>
         }
-        <span>{{ when() }}</span>
-        @if (note().seasonsNoteId) {
+        @if (showTime()) {
+          <span>{{ when() }}</span>
+        }        @if (note().seasonsNoteId) {
           <span class="text-[9px] opacity-70" title="Синхронизировано с Lemon Seasons">🍋</span>
         }
       </div>
@@ -62,10 +63,10 @@
         <button
           type="button"
           class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-rose-500/10"
-          title="Удалить"
+          [title]="removeTitle()"
           (click)="remove.emit(note())"
         >
-          ✕
+          {{ removeIcon() }}
         </button>
       }
     </div>

@@ -1,0 +1,130 @@
+<div class="timeline-board">
+  <header class="timeline-board__header">
+    <a routerLink="/boards" class="timeline-board__back" title="Все доски" aria-label="Все доски">←</a>
+
+    <div class="timeline-board__intro">
+      <h1 class="font-display timeline-board__title">{{ board().title }}</h1>
+      <p class="timeline-board__description">{{ board().description }}</p>
+      <div class="timeline-board__meta">
+        <span>{{ board().notesCount }} записей</span>
+        <span>{{ board().privacy === 'PUBLIC' ? '🌍 Публичная' : '🔒 Приватная' }}</span>
+        <span>{{ board().allowAgents ? '🤖 Агенты' : '🚫 Без агентов' }}</span>
+        @if (board().timelinesBoardUrl) {
+          <a [href]="board().timelinesBoardUrl" target="_blank" rel="noopener noreferrer">
+            TimeLines · {{ board().timelinesBoardSlug }} ↗
+          </a>
+        }
+      </div>
+    </div>
+
+    <div class="timeline-board__actions">
+      <span class="timeline-board__sync" [class.timeline-board__sync--error]="board().timelinesSyncError">
+        @if (board().timelinesSyncError) {
+          ⚠ {{ board().timelinesSyncError }}
+        } @else {
+          ✓ {{ syncedLabel() }}
+        }
+      </span>
+      <button type="button" class="timeline-board__refresh" [disabled]="busy()" (click)="refresh.emit()">
+        {{ busy() ? 'Синхронизация…' : '⟳ Обновить' }}
+      </button>
+      <button
+        type="button"
+        class="timeline-board__rescan"
+        [disabled]="busy()"
+        title="Перечитать всю историю TimeLine: подтянет правки записей старше 30 дней"
+        (click)="refreshFull.emit()"
+      >
+        ↺ Вся история
+      </button>
+    </div>
+  </header>
+
+  <div class="timeline-board__toolbar">
+    <input
+      class="timeline-board__search"
+      type="search"
+      placeholder="Поиск по дневнику"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+    @if (activeTag(); as tag) {
+      <button type="button" class="timeline-board__chip timeline-board__chip--active" (click)="activeTag.set(null)">
+        #{{ tag }} ✕
+      </button>
+    }
+    <span class="timeline-board__counter">{{ total() }} / {{ notes().length }}</span>
+    @if (hiddenCount() > 0) {
+      <button
+        type="button"
+        class="timeline-board__chip"
+        [class.timeline-board__chip--active]="showHidden()"
+        (click)="showHidden.set(!showHidden())"
+      >
+        {{ showHidden() ? 'Скрыть скрытые' : 'Скрытые · ' + hiddenCount() }}
+      </button>
+    }
+  </div>
+
+  <div #scroller class="timeline-board__scroll board-scroll">
+    @for (day of days(); track day.key) {
+      <section class="timeline-diary__day">
+        <h2 class="timeline-diary__day-title">
+          {{ day.label }}
+          <span>{{ day.notes.length }}</span>
+        </h2>
+
+        @for (note of day.notes; track note.id) {
+          <article class="timeline-diary__entry" [class.timeline-diary__entry--hidden]="note.hiddenAt">
+            <div class="timeline-diary__entry-meta">
+              <span class="timeline-diary__time">{{ timeLabel(note) }}</span>
+              @if (note.source) {
+                <a
+                  class="timeline-diary__source"
+                  [href]="note.source.url || board().timelinesBoardUrl || '#'"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Открыть TimeLine"
+                >
+                  TimeLines
+                </a>
+              }
+              @if (note.hiddenAt) {
+                <span class="timeline-diary__state">скрыто</span>
+              }
+            </div>
+
+            @if (note.source?.title) {
+              <h3 class="timeline-diary__entry-title">{{ note.source?.title }}</h3>
+            }
+
+            <app-board-note-card
+              [note]="note"
+              [fluid]="true"
+              [canPin]="true"
+              [canEdit]="false"
+              [canDelete]="true"
+              [showTime]="false"
+              [removeTitle]="note.hiddenAt ? 'Вернуть в дневник' : 'Убрать из дневника'"
+              [removeIcon]="note.hiddenAt ? '↩' : '🗑'"
+              (pin)="pin.emit($event)"
+              (remove)="onRemove($event)"
+              (tagClick)="toggleTag($event)"
+            />
+          </article>
+        }
+      </section>
+    } @empty {
+      <div class="timeline-diary__empty">
+        @if (notes().length === 0) {
+          <strong>Дневник пуст</strong>
+          <span>В TimeLine пока нет записей. Нажмите «Обновить» после первой сессии.</span>
+        } @else {
+          <strong>Ничего не найдено</strong>
+          <span>Под текущий поиск и тег не попало ни одной записи.</span>
+          <button type="button" (click)="clearFilters()">Сбросить фильтры</button>
+        }
+      </div>
+    }
+  </div>
+</div>

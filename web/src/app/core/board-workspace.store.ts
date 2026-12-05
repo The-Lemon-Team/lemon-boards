@@ -91,6 +91,7 @@ export class BoardWorkspaceStore {
     const filters = this.filters();
     return this.notes()
       .filter((note) => {
+        if (note.hiddenAt) return false;
         if (filters.tag && !note.tags.some((tag) => isSameTag(tag, filters.tag!))) return false;
         if (filters.actorId && note.actorId !== filters.actorId) return false;
         if (filters.style && note.style !== filters.style) return false;
@@ -145,7 +146,7 @@ export class BoardWorkspaceStore {
     try {
       const [board, notes, actors] = await Promise.all([
         this.api.getBoard(slug),
-        this.api.listNotes(slug),
+        this.api.listNotes(slug, { includeHidden: true }),
         this.api.listActors().catch(() => [] as BoardActor[]),
       ]);
       this.board.set(board);
@@ -383,11 +384,54 @@ export class BoardWorkspaceStore {
 
   async reloadNotes(silent = false): Promise<void> {
     try {
-      const notes = await this.api.listNotes(this.slug());
+      const notes = await this.api.listNotes(this.slug(), { includeHidden: true });
       this.notes.set(notes);
       this.refreshCounters();
     } catch (err) {
       if (!silent) this.toast.error(toErrorMessage(err));
+    }
+  }
+
+  /** Pull the linked TimeLine into a `TIMELINE` board and refresh the local snapshot. */
+  async syncTimelines(silent = false, full = false): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      const result = await this.api.syncTimelines(this.slug(), full);
+      this.board.set(result.board);
+      await this.reloadNotes(true);
+      if (silent) return;
+      if (result.report.synced) {
+        this.toast.success(
+          `TimeLines: перенесено ${result.report.imported}, обновлено ${result.report.updated}`,
+        );
+      } else {
+        this.toast.error(`TimeLines: ${result.report.error ?? 'ошибка синхронизации'}`);
+      }
+    } catch (err) {
+      if (!silent) this.toast.error(toErrorMessage(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async hideNote(note: BoardNoteView): Promise<void> {
+    try {
+      const updated = await this.api.setNoteHidden(note.id, true);
+      this.replaceNote(updated);
+      this.toast.success('Убрали из дневника');
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+    }
+  }
+
+  async restoreNote(note: BoardNoteView): Promise<void> {
+    try {
+      const updated = await this.api.setNoteHidden(note.id, false);
+      this.replaceNote(updated);
+      this.toast.success('Запись вернулась в дневник');
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
     }
   }
 

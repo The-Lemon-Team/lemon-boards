@@ -16,13 +16,22 @@
       <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-700">🍋 Seasons neurons</span>
     </div>
   </div>
-  <button
-    type="button"
-    class="flex items-center gap-2 rounded-full bg-violet-700 px-5 py-2.5 text-[13px] font-semibold text-white shadow-float transition hover:bg-violet-800"
-    (click)="createOpen.set(true)"
-  >
-    ＋ Новая доска
-  </button>
+  <div class="flex flex-wrap items-center gap-2">
+    <button
+      type="button"
+      class="flex items-center gap-2 rounded-full border border-violet-200 bg-white/80 px-4 py-2.5 text-[13px] font-semibold text-violet-800 shadow-tile transition hover:bg-violet-50"
+      (click)="timelineCreateOpen.set(true)"
+    >
+      🕘 Timeline Board
+    </button>
+    <button
+      type="button"
+      class="flex items-center gap-2 rounded-full bg-violet-700 px-5 py-2.5 text-[13px] font-semibold text-white shadow-float transition hover:bg-violet-800"
+      (click)="createOpen.set(true)"
+    >
+      ＋ Новая доска
+    </button>
+  </div>
 </section>
 
 @if (loading()) {
@@ -99,7 +108,12 @@
         <div class="p-4">
           <div class="flex items-start gap-2">
             <div class="min-w-0 flex-1">
-              <h2 class="font-display truncate text-[16px] font-bold text-text-main">{{ board.title }}</h2>
+              <div class="flex items-center gap-1.5">
+                <h2 class="font-display truncate text-[16px] font-bold text-text-main">{{ board.title }}</h2>
+                @if (board.boardKind === 'TIMELINE') {
+                  <span class="shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[9px] font-bold text-sky-700">🕘 Timeline</span>
+                }
+              </div>
               <p class="mt-0.5 line-clamp-2 text-[12px] leading-snug text-text-muted">
                 {{ board.description || 'Без описания' }}
               </p>
@@ -136,5 +150,9 @@
 
 @if (createOpen()) {
   <app-board-create-modal [actors]="actors()" (created)="onCreated($event)" (closed)="createOpen.set(false)" />
+}
+
+@if (timelineCreateOpen()) {
+  <app-timeline-board-create-modal (created)="onCreated($event)" (closed)="timelineCreateOpen.set(false)" />
 }
 </div>

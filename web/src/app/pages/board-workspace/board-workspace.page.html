@@ -22,8 +22,26 @@
       [class.board-fullscreen--right-closed]="!rightOpen()"
       [class.board-fullscreen--panel]="headerPanel() !== null"
       [class.board-fullscreen--feed]="viewMode() === 'feed'"
+      [class.board-fullscreen--header-compact]="headerCompact()"
+      [class.board-fullscreen--chrome-hidden]="chromeHidden()"
       [class.board-fullscreen--dark]="board.style.isDark"
     >
+      @if (isTimeline()) {
+        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+          <app-board-scenery [preset]="board.style.preset" />
+        </div>
+
+        <app-timeline-board-view
+          [board]="board"
+          [notes]="store.notes()"
+          [busy]="store.busy()"
+          (refresh)="onTimelineRefresh()"
+          (refreshFull)="onTimelineRefreshFull()"
+          (hide)="onTimelineHide($event)"
+          (restore)="onTimelineRestore($event)"
+          (pin)="onPin($event)"
+        />
+      } @else {
       @if (viewMode() === 'feed') {
         <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
           <app-board-scenery [preset]="board.style.preset" />
@@ -63,7 +81,7 @@
       }
 
       <div class="board-top-island">
-        <div class="board-island pointer-events-auto w-full max-w-[1560px] rounded-3xl px-4 py-2.5">
+        <div class="board-island board-topbar-shell pointer-events-auto" [class.board-topbar-shell--compact]="headerCompact()">
           <app-board-topbar
             [board]="board"
             [seasons]="store.seasons()"
@@ -74,6 +92,7 @@
             [activeFilterCount]="store.activeFilterCount()"
             [macrosOpen]="rightOpen()"
             [viewMode]="viewMode()"
+            [compact]="headerCompact()"
             (settings)="openSettings()"
             (syncSeasons)="store.syncSeasons()"
             (togglePinned)="leftOpen.set(!leftOpen())"
@@ -81,6 +100,8 @@
             (addNote)="openComposerAtCenter()"
             (panelToggle)="toggleHeaderPanel($event)"
             (viewModeChange)="setViewMode($event)"
+            (toggleCompact)="toggleHeaderCompact()"
+            (hidePanels)="hideAllPanels()"
           />
         </div>
 
@@ -117,12 +138,17 @@
         }
 
         <app-board-search-island
+          [class.board-search-island-host--compact]="headerCompact()"
           [search]="store.filters().search"
           [resultCount]="store.visibleNotes().length"
           (searchChange)="onSearch($event)"
           (clear)="onSearch('')"
         />
       </div>
+
+      @if (chromeHidden()) {
+        <app-board-chrome-restore (restore)="showAllPanels()" />
+      }
 
       @if (viewMode() === 'board') {
       <button
@@ -244,6 +270,7 @@
           (syncSeasons)="store.syncSeasons()"
           (closed)="settingsOpen.set(false)"
         />
+      }
       }
     </div>
   } @else {

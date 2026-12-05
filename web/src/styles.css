@@ -944,14 +944,107 @@
     pointer-events: none;
   }
 
+  /* Header plaque: full width by default, a narrower pill when the header is compact. */
+  .board-topbar-shell {
+    width: 100%;
+    max-width: 1560px;
+    border-radius: 20px;
+    padding: 8px 12px;
+  }
+
+  .board-topbar-shell--compact {
+    width: min(760px, 100%);
+    max-width: 760px;
+    border-radius: 20px;
+    padding: 6px 10px;
+  }
+
+  .board-fullscreen--header-compact .board-top-island {
+    gap: 6px;
+    padding: 8px 10px 0;
+  }
+
   /* Header content lives on the same plaque language as tool panels and the chat dock. */
+  .board-topbar--open {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .board-topbar__row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .board-topbar__row--primary {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
+
+  .board-topbar__row--meta {
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .board-topbar__identity {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .board-topbar__heading {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 7px;
+  }
+
+  .board-topbar__meta {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 12px;
+  }
+
   .board-topbar__title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 20px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--board-ink, #1d1a24);
   }
 
   .board-topbar__summary,
   .board-topbar__stats {
     color: var(--board-ink-muted, #7c7487);
+  }
+
+  .board-topbar__summary {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .board-topbar__stats {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    font-size: 10px;
+    line-height: 1.4;
+    white-space: nowrap;
   }
 
   .board-topbar__badge {
@@ -961,10 +1054,10 @@
     gap: 3px;
     border-radius: 9999px;
     border: 1px solid transparent;
-    padding: 2px 8px;
-    font-size: 10px;
+    padding: 1px 7px;
+    font-size: 9px;
     font-weight: 700;
-    line-height: 1.5;
+    line-height: 1.4;
     white-space: nowrap;
   }
 
@@ -1018,16 +1111,16 @@
 
   .board-topbar__back {
     display: flex;
-    height: 36px;
-    width: 36px;
+    height: 30px;
+    width: 30px;
     flex: none;
     align-items: center;
     justify-content: center;
-    border-radius: 12px;
+    border-radius: 9px;
     border: 1px solid color-mix(in srgb, var(--board-accent, #6d28d9) 30%, transparent);
     background: color-mix(in srgb, var(--board-accent, #6d28d9) 13%, transparent);
     color: var(--board-accent, #6d28d9);
-    font-size: 14px;
+    font-size: 13px;
     text-decoration: none;
     transition:
       background 140ms ease-out,
@@ -1045,13 +1138,13 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     border-radius: 9999px;
     border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
     background: color-mix(in srgb, var(--board-card, #ffffff) 38%, transparent);
     color: var(--board-ink, #1d1a24);
-    padding: 7px 12px;
-    font-size: 12px;
+    padding: 5px 9px;
+    font-size: 11px;
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
@@ -1079,26 +1172,33 @@
   }
 
   .board-topbar__panels {
+    display: flex;
     min-width: 0;
-    flex: 1 1 100%;
+    flex: none;
     flex-wrap: nowrap;
-    justify-content: flex-start;
-    gap: 6px;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
   }
 
   .board-topbar__chip--panel {
-    gap: 5px;
-    padding: 6px 9px;
-    font-size: 11px;
+    gap: 4px;
+    padding: 3px 7px;
+    font-size: 9.5px;
   }
 
   .board-topbar__chip--panel .board-topbar__count {
     padding: 0 4px;
-    font-size: 9px;
+    font-size: 8px;
   }
 
   .board-topbar__actions {
-    gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-left: auto;
   }
 
   .board-topbar__chip:disabled {
@@ -1110,8 +1210,8 @@
     border-radius: 9999px;
     background: color-mix(in srgb, var(--board-accent, #6d28d9) 16%, transparent);
     color: var(--board-accent, #6d28d9);
-    padding: 0 6px;
-    font-size: 10px;
+    padding: 0 5px;
+    font-size: 9px;
     font-weight: 700;
     line-height: 1.6;
   }
@@ -1120,13 +1220,13 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     border: 0;
     border-radius: 9999px;
     background: var(--board-accent, #630ed4);
     color: #fff;
-    padding: 8px 16px;
-    font-size: 12px;
+    padding: 6px 12px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1.2;
     white-space: nowrap;
@@ -1141,8 +1241,8 @@
 
   .board-topbar__track {
     display: block;
-    height: 6px;
-    width: 64px;
+    height: 5px;
+    width: 52px;
     overflow: hidden;
     border-radius: 9999px;
     background: color-mix(in srgb, var(--board-ink, #1d1a24) 16%, transparent);
@@ -1157,8 +1257,8 @@
 
   .board-topbar__more {
     display: flex;
-    height: 20px;
-    width: 20px;
+    height: 18px;
+    width: 18px;
     flex: none;
     align-items: center;
     justify-content: center;
@@ -1166,8 +1266,76 @@
     border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
     background: color-mix(in srgb, var(--board-card, #ffffff) 38%, transparent);
     color: var(--board-ink-muted, #7c7487);
-    font-size: 8px;
+    font-size: 7px;
     font-weight: 700;
+  }
+
+  /* The open header packs the mode switch into the same 24px rhythm as the chips. */
+  .board-topbar--open .board-view-switch__option {
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+
+  /* Compact single-row header: identity plus the primary actions, no secondary rows. */
+  .board-topbar--compact {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .board-topbar__back--compact {
+    height: 32px;
+    width: 32px;
+    border-radius: 10px;
+    font-size: 13px;
+  }
+
+  .board-topbar__compact-meta {
+    color: var(--board-ink-muted, #7c7487);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .board-topbar__icon {
+    display: inline-flex;
+    height: 32px;
+    width: 32px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
+    background: color-mix(in srgb, var(--board-card, #ffffff) 38%, transparent);
+    color: var(--board-ink, #1d1a24);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      background 140ms ease-out,
+      border-color 140ms ease-out;
+  }
+
+  .board-topbar__icon:hover {
+    border-color: color-mix(in srgb, var(--board-accent, #6d28d9) 46%, transparent);
+    background: color-mix(in srgb, var(--board-accent, #6d28d9) 12%, transparent);
+  }
+
+  .board-topbar__icon:disabled {
+    opacity: 0.5;
+    cursor: progress;
+  }
+
+  @media (max-width: 640px) {
+    .board-topbar__compact-meta {
+      display: none;
+    }
+  }
+
+  /* On a phone the compact strip keeps the title readable; the mode switch returns with expand. */
+  @media (max-width: 480px) {
+    .board-topbar--compact .board-view-switch {
+      display: none;
+    }
   }
 
   app-board-search-island {
@@ -1236,6 +1404,35 @@
     background: rgba(15, 23, 42, 0.12);
   }
 
+  /* Compact header keeps the search, but as a smaller island under the strip. */
+  app-board-search-island.board-search-island-host--compact {
+    width: min(520px, 100%);
+  }
+
+  app-board-search-island.board-search-island-host--compact .board-search-island {
+    gap: 6px;
+    padding: 5px 11px;
+  }
+
+  app-board-search-island.board-search-island-host--compact .board-search-island__icon {
+    font-size: 10px;
+  }
+
+  app-board-search-island.board-search-island-host--compact .board-search-island__input {
+    font-size: 11px;
+  }
+
+  app-board-search-island.board-search-island-host--compact .board-search-island__count {
+    padding: 0 5px;
+    font-size: 9px;
+  }
+
+  app-board-search-island.board-search-island-host--compact .board-search-island__clear {
+    height: 18px;
+    width: 18px;
+    font-size: 9px;
+  }
+
   .board-hud-left,
   .board-hud-right {
     position: absolute;
@@ -1256,9 +1453,14 @@
   }
 
   .board-hud-left > app-pinned-tray {
-    display: block;
+    display: flex;
     width: 100%;
     flex: none;
+  }
+
+  .board-hud-left > app-pinned-tray > .board-tool-panel--pinned {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
   .board-hud-left > app-board-message-history {
@@ -1701,7 +1903,14 @@
   .board-tool-panel__body--pinned {
     gap: 6px;
     padding: 10px 10px 8px;
-    overflow: visible;
+    /* The tray keeps its own size, so a taller card scrolls instead of
+       stretching the panel and squeezing the message history below it. */
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .board-tool-panel__body--pinned .board-tool-panel__empty {
+    margin-block: auto;
   }
 
   .pinned-stack {
@@ -1833,7 +2042,9 @@
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    /* A fixed two-line preview keeps the pinned tray the same height for any
+       message; the full note opens from the card itself. */
+    -webkit-line-clamp: 2;
     margin: 0;
     font-size: 11px;
     line-height: 1.42;
@@ -2158,6 +2369,53 @@
     color: var(--board-accent, #6d28d9);
   }
 
+  /* "Clean canvas": header, search, rails and chat all step aside together. */
+  .board-fullscreen--chrome-hidden .board-top-island,
+  .board-fullscreen--chrome-hidden .board-hud-left,
+  .board-fullscreen--chrome-hidden .board-hud-right,
+  .board-fullscreen--chrome-hidden .board-rail-toggle,
+  .board-fullscreen--chrome-hidden app-board-chat-dock {
+    display: none;
+  }
+
+  /* The compact header leaves the rails room right below it. */
+  .board-fullscreen--header-compact .board-hud-left,
+  .board-fullscreen--header-compact .board-hud-right {
+    top: 92px;
+  }
+
+  /* The only island left in "clean canvas" mode. */
+  .board-chrome-restore {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 52;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: 9999px;
+    padding: 8px 14px;
+    color: var(--board-ink, #1d1a24);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    animation: float-in 160ms ease-out both;
+  }
+
+  .board-chrome-restore:hover {
+    border-color: color-mix(in srgb, var(--board-accent, #6d28d9) 46%, transparent);
+    color: var(--board-accent, #6d28d9);
+  }
+
+  .board-chrome-restore:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--board-accent, #6d28d9) 70%, transparent);
+    outline-offset: 2px;
+  }
+
+  .board-chrome-restore__icon {
+    font-size: 13px;
+  }
+
   /* Static, viewport-sized scenery behind the scalable note map. */
   .board-backdrop {
     position: absolute;
@@ -2204,9 +2462,24 @@
     }
   }
 
-  @media (min-width: 1500px) {
-    .board-topbar__panels {
-      justify-content: flex-end;
+  /* Left rail: the two islands are independent. The pinned tray keeps its own
+     height (only shrinking when the rail is shorter than both islands), so a
+     longer or shorter pinned message can no longer resize the message history
+     below. The centred chat dock cannot overlap the rail from 1280px, so the
+     rail uses the full column height instead of reserving the chat strip. */
+  @media (min-width: 1280px) {
+    .board-hud-left {
+      bottom: 12px;
+    }
+
+    .board-hud-left > app-pinned-tray {
+      flex: 0 1 236px;
+      min-height: 120px;
+    }
+
+    .board-hud-left > app-board-message-history {
+      flex: 1 1 0;
+      min-height: 150px;
     }
   }
 
@@ -2250,10 +2523,6 @@
       min-height: 120px;
     }
 
-    .board-hud-left .pinned-stack__text {
-      -webkit-line-clamp: 2;
-    }
-
     .board-hud-left .pinned-stack__hint {
       display: none;
     }
@@ -2261,6 +2530,27 @@
     .board-tool-panel--filters.board-tool-panel--section,
     .board-tool-panel--resources.board-tool-panel--section {
       width: 100%;
+    }
+  }
+
+  /* Narrow windows: the rail can be shorter than the two islands, so the pinned
+     tray gives way (its card scrolls) instead of squeezing the history below a
+     readable height. If even that does not fit, the rail itself scrolls. */
+  @media (min-width: 761px) and (max-width: 1279px) {
+    .board-hud-left {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .board-hud-left > app-pinned-tray {
+      flex: 0 1 auto;
+      max-height: 236px;
+      min-height: 0;
+    }
+
+    .board-hud-left > app-board-message-history {
+      flex: 1 1 0;
+      min-height: 150px;
     }
   }
 
@@ -2285,13 +2575,18 @@
     }
 
     .board-topbar__actions button {
-      padding: 5px 8px !important;
+      padding: 4px 8px !important;
       font-size: 10px !important;
     }
 
     .board-topbar__panels button {
-      padding: 5px 9px !important;
-      font-size: 10px !important;
+      padding: 3px 7px !important;
+      font-size: 9px !important;
+    }
+
+    /* On a phone the two chrome switches keep their glyphs only, so the header stays two rows. */
+    .board-topbar__chip-label {
+      display: none;
     }
 
     .board-panel-slot {
@@ -3019,6 +3314,15 @@
   filter: saturate(1.15);
 }
 
+/* In the compact header only the two mode glyphs remain (buttons keep aria-labels). */
+.board-view-switch--compact .board-view-switch__option {
+  padding: 5px 7px;
+}
+
+.board-view-switch--compact .board-view-switch__option span:last-child {
+  display: none;
+}
+
 /* ═══════════════ Vertical feed view ═══════════════ */
 
 app-board-feed-view {
@@ -3351,4 +3655,357 @@ app-board-feed-view {
     width: 100%;
     margin-left: 0;
   }
+}
+
+/* ═══════════════ Timeline Board: read-only diary over a TimeLine ═══════════════ */
+
+.timeline-board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 0;
+  color: var(--board-ink, #1d1a24);
+}
+
+.timeline-board__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 12%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 82%, transparent);
+  box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--board-ink, #1d1a24) 55%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.timeline-board__back {
+  display: flex;
+  height: 34px;
+  width: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid var(--board-line, rgba(15, 23, 42, 0.1));
+  color: var(--board-ink-muted);
+  font-size: 15px;
+  transition: background 140ms ease-out;
+}
+
+.timeline-board__back:hover {
+  background: color-mix(in srgb, var(--board-ink, #1d1a24) 6%, transparent);
+}
+
+.timeline-board__intro {
+  min-width: 0;
+  flex: 1;
+}
+
+.timeline-board__title {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.timeline-board__description {
+  margin-top: 2px;
+  max-width: 70ch;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--board-ink-muted);
+}
+
+.timeline-board__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--board-ink-muted);
+}
+
+.timeline-board__meta a {
+  color: var(--board-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.timeline-board__meta a:hover {
+  text-decoration: underline;
+}
+
+.timeline-board__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.timeline-board__sync {
+  font-size: 11px;
+  color: var(--board-ink-muted);
+  white-space: nowrap;
+}
+
+.timeline-board__sync--error {
+  color: #be123c;
+  font-weight: 600;
+}
+
+.timeline-board__refresh {
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--board-accent);
+}
+
+.timeline-board__refresh:disabled {
+  opacity: 0.55;
+}
+
+.timeline-board__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.timeline-board__search {
+  width: min(320px, 100%);
+  border-radius: 9999px;
+  border: 1px solid var(--board-line);
+  background: color-mix(in srgb, var(--board-card) 74%, transparent);
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--board-ink);
+  outline: none;
+}
+
+.timeline-board__search:focus {
+  border-color: color-mix(in srgb, var(--board-accent) 55%, transparent);
+}
+
+.timeline-board__chip {
+  border-radius: 9999px;
+  border: 1px solid var(--board-line);
+  background: color-mix(in srgb, var(--board-card) 70%, transparent);
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--board-ink-muted);
+}
+
+.timeline-board__chip--active {
+  border-color: color-mix(in srgb, var(--board-accent) 45%, transparent);
+  color: var(--board-accent);
+}
+
+.timeline-board__counter {
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--board-ink-muted);
+}
+
+.timeline-board__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 4px 80px;
+}
+
+.timeline-diary__day {
+  width: min(760px, 100%);
+  margin: 0 auto 20px;
+}
+
+.timeline-diary__day-title {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 8px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--board-card) 55%, transparent), transparent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--board-ink-muted);
+}
+
+.timeline-diary__day-title span {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--board-ink) 8%, transparent);
+  padding: 1px 7px;
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
+.timeline-diary__entry {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.timeline-diary__entry-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 4px;
+  font-size: 11px;
+  color: var(--board-ink-muted);
+}
+
+.timeline-diary__time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--board-ink);
+}
+
+.timeline-diary__source {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--board-accent);
+  text-decoration: none;
+}
+
+.timeline-diary__state {
+  border-radius: 9999px;
+  background: color-mix(in srgb, #be123c 12%, transparent);
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #be123c;
+}
+
+.timeline-diary__entry-title {
+  margin: 0 2px 5px;
+  font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--board-ink);
+}
+
+.timeline-diary__entry app-board-note-card {
+  display: block;
+}
+
+.timeline-diary__entry .note-card {
+  width: 100%;
+  max-width: none;
+  border-radius: 18px;
+  transform: none;
+}
+
+.timeline-diary__entry .note-card:hover {
+  transform: none;
+}
+
+.timeline-diary__entry--hidden {
+  opacity: 0.55;
+}
+
+.timeline-diary__entry--hidden .note-card {
+  border-style: dashed;
+}
+
+.timeline-diary__empty {
+  margin: 24px auto;
+  max-width: 380px;
+  border-radius: 18px;
+  border: 1px dashed color-mix(in srgb, var(--board-ink) 24%, transparent);
+  background: color-mix(in srgb, var(--board-card) 38%, transparent);
+  padding: 18px 16px;
+  text-align: center;
+  color: var(--board-ink-muted);
+}
+
+.timeline-diary__empty strong {
+  display: block;
+  font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--board-ink);
+}
+
+.timeline-diary__empty span {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.timeline-diary__empty button {
+  margin-top: 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--board-line);
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--board-accent);
+}
+
+@media (max-width: 900px) {
+  .timeline-board__header {
+    flex-wrap: wrap;
+  }
+
+  .timeline-board__actions {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 640px) {
+  .timeline-board {
+    padding: 10px 8px 0;
+  }
+
+  .timeline-board__header {
+    padding: 12px;
+    border-radius: 18px;
+  }
+
+  .timeline-board__toolbar {
+    flex-wrap: wrap;
+  }
+
+  .timeline-board__search {
+    width: 100%;
+  }
+
+  .timeline-board__counter {
+    margin-left: 0;
+  }
+}
+
+.timeline-board__rescan {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--board-ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.timeline-board__rescan:disabled {
+  opacity: 0.5;
 }

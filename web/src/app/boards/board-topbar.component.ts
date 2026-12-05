@@ -33,6 +33,8 @@ export class BoardTopbarComponent {
   readonly resourceCount = input(0);
   readonly activeFilterCount = input(0);
   readonly viewMode = input<BoardViewMode>('board');
+  /** Collapsed single-row header used when the user wants the canvas to breathe. */
+  readonly compact = input(false);
 
   readonly settings = output<void>();
   readonly syncSeasons = output<void>();
@@ -41,11 +43,21 @@ export class BoardTopbarComponent {
   readonly addNote = output<void>();
   readonly panelToggle = output<BoardHeaderPanel>();
   readonly viewModeChange = output<BoardViewMode>();
+  readonly toggleCompact = output<void>();
+  readonly hidePanels = output<void>();
 
   readonly privacyLabel = computed(() => (this.board().privacy === 'PUBLIC' ? 'Публичная' : 'Приватная'));
   readonly members = computed(() => this.board().members.slice(0, 5));
   readonly extraMembers = computed(() => Math.max(0, this.board().members.length - 5));
   readonly seasonsOnline = computed(() => this.seasons()?.connected === true);
+  readonly seasonsLabel = computed(() => {
+    if (this.seasons() === null) return 'Seasons…';
+    return this.seasonsOnline() ? 'Seasons online' : 'Seasons offline';
+  });
+  readonly compactTitle = computed(
+    () =>
+      `${this.board().title} · ${this.privacyLabel()}${this.board().allowAgents ? '' : ' · AI-агенты запрещены'}`,
+  );
 
   initials = initials;
 }
