@@ -20,6 +20,8 @@ import {
   mediaKindFromMime,
   seasonsFeedSlugForBoard,
   normalizeTowerElement,
+  NOTE_STYLES,
+  normalizeNoteStyle,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -148,4 +150,13 @@ test('media kinds, seasons feed slugs and tower normalization', () => {
   assert.equal(normalizeTowerElement('sky'), null);
   assert.equal(normalizePrivacy('public'), 'PUBLIC');
   assert.equal(normalizePrivacy('secret'), 'PRIVATE');
+});
+
+test('idea and calendar note styles are recognized and normalized', () => {
+  assert.equal(normalizeNoteStyle('idea'), 'IDEA');
+  assert.equal(normalizeNoteStyle('CALENDAR'), 'CALENDAR');
+  assert.equal(normalizeNoteStyle('unknown'), 'MESSAGE');
+  assert.equal(NOTE_STYLES.length, 9);
+  assert.ok(NOTE_STYLES.includes('IDEA'));
+  assert.ok(NOTE_STYLES.includes('CALENDAR'));
 });

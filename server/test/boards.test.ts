@@ -233,6 +233,46 @@ test('boards: create, style, members and bounded note geometry', async () => {
   assert.equal(updatedBoard.allowAgents, true);
 });
 
+test('idea and calendar notes keep their type, emoji and event date', async () => {
+  const idea = await notes.createNote(
+    PUBLIC_SLUG,
+    { x: 500, y: 600, style: 'IDEA', content: 'Новая идея', tags: ['идея'] },
+    OWNER,
+    { skipSeasonsSync: true },
+  );
+  assert.equal(idea.style, 'IDEA');
+  assert.equal(idea.statusEmoji, '💡');
+  assert.equal(idea.eventAt, null);
+
+  const eventAt = '2027-01-15T15:30:00.000Z';
+  const calendar = await notes.createNote(
+    PUBLIC_SLUG,
+    {
+      x: 700,
+      y: 650,
+      style: 'CALENDAR',
+      content: 'Новое событие',
+      tags: ['календарь'],
+      eventAt,
+    },
+    OWNER,
+    { skipSeasonsSync: true },
+  );
+  assert.equal(calendar.style, 'CALENDAR');
+  assert.equal(calendar.statusEmoji, '📅');
+  assert.equal(calendar.eventAt, eventAt);
+
+  const movedEvent = await notes.updateNote(
+    calendar.id,
+    { eventAt: '2027-02-01T09:00:00.000Z' },
+    OWNER,
+  );
+  assert.equal(movedEvent.eventAt, '2027-02-01T09:00:00.000Z');
+
+  await notes.deleteNote(idea.id, OWNER);
+  await notes.deleteNote(calendar.id, OWNER);
+});
+
 test('privacy: private boards and allowAgents=false are enforced for humans and agents', async () => {
   const privateBoard = await boards.createBoard(
     {
