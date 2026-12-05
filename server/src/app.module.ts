@@ -1,0 +1,43 @@
+import { Module } from '@nestjs/common';
+import { ActorsController } from './actors/actors.controller';
+import { ActorsService } from './actors/actors.service';
+import { BoardAccessService } from './boards/board-access.service';
+import { BoardsController } from './boards/boards.controller';
+import { BoardsMcpExecutor } from './mcp/boards-mcp.executor';
+import { BoardsMcpController } from './mcp/boards-mcp.controller';
+import { BoardsRepository } from './boards/boards.repository';
+import { BoardsSeedService } from './boards/boards.seed.service';
+import { BoardsService } from './boards/boards.service';
+import { NotesController } from './boards/notes.controller';
+import { NotesService } from './boards/notes.service';
+import { DatabaseModule } from './database/database.module';
+import { HealthController } from './health.controller';
+import { MediaIntegrationService } from './integrations/media-integration.service';
+import { MediaController } from './integrations/media.controller';
+import { SeasonsIntegrationService } from './integrations/seasons-integration.service';
+import { SeedMediaService } from './seed-media/seed-media.service';
+
+@Module({
+  imports: [DatabaseModule],
+  controllers: [
+    HealthController,
+    BoardsController,
+    NotesController,
+    ActorsController,
+    MediaController,
+    BoardsMcpController,
+  ],
+  providers: [
+    BoardsRepository,
+    BoardAccessService,
+    ActorsService,
+    SeasonsIntegrationService,
+    MediaIntegrationService,
+    SeedMediaService,
+    BoardsService,
+    NotesService,
+    BoardsSeedService,
+    BoardsMcpExecutor,
+  ],
+})
+export class AppModule {}

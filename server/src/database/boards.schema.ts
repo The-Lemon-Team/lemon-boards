@@ -1,0 +1,82 @@
+/**
+ * Lemon Boards — canonical PostgreSQL schema.
+ * Executed idempotently on boot (the stack uses raw `pg` instead of a migration
+ * runner; `prisma/schema.prisma` mirrors this file for documentation).
+ */
+export const BOARDS_TABLE_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS boards (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    description TEXT,
+    width INTEGER NOT NULL DEFAULT 1920,
+    height INTEGER NOT NULL DEFAULT 1080,
+    style JSONB NOT NULL DEFAULT '{}'::jsonb,
+    privacy TEXT NOT NULL DEFAULT 'PRIVATE',
+    allow_agents BOOLEAN NOT NULL DEFAULT TRUE,
+    owner_profile_id TEXT NOT NULL,
+    owner_profile_name TEXT,
+    default_actor_id TEXT,
+    tower_element TEXT,
+    seasons_stream_slug TEXT NOT NULL DEFAULT 'lemon-boards',
+    seasons_feed_slug TEXT NOT NULL,
+    is_archived BOOLEAN NOT NULL DEFAULT FALSE,
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT boards_privacy_chk CHECK (privacy IN ('PUBLIC', 'PRIVATE'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS board_members (
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL,
+    profile_name TEXT,
+    profile_type TEXT NOT NULL DEFAULT 'HUMAN',
+    role TEXT NOT NULL DEFAULT 'MEMBER',
+    can_post BOOLEAN NOT NULL DEFAULT TRUE,
+    can_pin BOOLEAN NOT NULL DEFAULT TRUE,
+    added_by_profile_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (board_id, profile_id),
+    CONSTRAINT board_members_role_chk CHECK (role IN ('OWNER', 'EDITOR', 'MEMBER', 'AGENT', 'VIEWER'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS board_notes (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    x DOUBLE PRECISION NOT NULL,
+    y DOUBLE PRECISION NOT NULL,
+    z_index INTEGER NOT NULL DEFAULT 1,
+    width INTEGER NOT NULL DEFAULT 280,
+    style TEXT NOT NULL DEFAULT 'MESSAGE',
+    actor_id TEXT,
+    actor_name TEXT NOT NULL,
+    actor_avatar TEXT,
+    actor_accent TEXT,
+    actor_title TEXT,
+    workstation_user TEXT,
+    author_profile_id TEXT,
+    author_profile_name TEXT,
+    content TEXT NOT NULL DEFAULT '',
+    status_emoji TEXT,
+    accent_color TEXT NOT NULL DEFAULT 'lavender',
+    has_pin BOOLEAN NOT NULL DEFAULT TRUE,
+    is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    pinned_at TIMESTAMPTZ,
+    tags TEXT[] NOT NULL DEFAULT '{}',
+    link_title TEXT,
+    link_url TEXT,
+    media JSONB NOT NULL DEFAULT '[]'::jsonb,
+    todo_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    seasons_note_id TEXT,
+    seasons_synced_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT board_notes_workstation_chk CHECK (
+      workstation_user IS NULL OR workstation_user IN ('ПК-1', 'ПК-2', 'ПК-3')
+    )
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_board ON board_notes(board_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_board_z ON board_notes(board_id, z_index)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_pinned ON board_notes(board_id, is_pinned, pinned_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_members_profile ON board_members(profile_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_boards_owner ON boards(owner_profile_id)`,
+];
