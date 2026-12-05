@@ -1,0 +1,33 @@
+<aside class="board-island board-tool-panel board-tool-panel--history board-chat-vars" aria-label="История сообщений">
+  <header class="board-tool-panel__head">
+    <span class="board-tool-panel__icon" aria-hidden="true">🕘</span>
+    <div class="min-w-0 flex-1">
+      <h2 class="board-tool-panel__title">История сообщений</h2>
+      <p class="board-tool-panel__subtitle">
+        {{ visibleMessages().length }} из {{ total() }} · новые сверху
+      </p>
+    </div>
+  </header>
+
+  <div class="board-history__scroll scroll-thin" (scroll)="onScroll($event)">
+    <lemon-chat-feed
+      [messages]="visibleMessages()"
+      density="compact"
+      [showReply]="false"
+      emptyIcon="🕘"
+      emptyTitle="История пока пуста"
+      emptyHint="Отправьте первое сообщение — оно появится здесь."
+      (select)="onSelect($event)"
+      (pin)="onPin($event)"
+      (tagClick)="tagClick.emit($event)"
+    />
+
+    @if (hasMore()) {
+      <button type="button" class="board-history__more" (click)="loadMore()">
+        Показать ещё {{ pageSize }}
+      </button>
+    } @else if (total() > pageSize) {
+      <p class="board-history__end">Это вся история доски</p>
+    }
+  </div>
+</aside>

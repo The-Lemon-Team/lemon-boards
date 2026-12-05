@@ -1,0 +1,41 @@
+<section
+  class="board-island board-chat-dock board-chat-vars"
+  [class.board-chat-dock--collapsed]="collapsed()"
+  aria-label="Отправка сообщений на доску"
+>
+  <header class="board-chat-dock__head">
+    <span class="board-chat-dock__icon" aria-hidden="true">✍️</span>
+    <div class="min-w-0 flex-1">
+      <h2 class="board-chat-dock__title">Отправить сообщение</h2>
+      <p class="board-chat-dock__subtitle">{{ board().notesCount }} сообщений · {{ modeLabel() }}</p>
+    </div>
+    <button
+      type="button"
+      class="board-chat-dock__toggle"
+      [attr.aria-expanded]="!collapsed()"
+      [attr.aria-label]="collapsed() ? 'Развернуть отправку' : 'Свернуть отправку'"
+      (click)="toggle.emit()"
+    >
+      {{ collapsed() ? '▲' : '▼' }}
+    </button>
+  </header>
+
+  @if (!collapsed()) {
+    @if (canPost()) {
+      <lemon-chat-composer
+        class="board-chat-dock__composer"
+        [actors]="chatActors()"
+        [actorId]="selectedActorId()"
+        [busy]="busy()"
+        placeholder="Написать в чат доски…"
+        tagsPlaceholder="#теги через запятую"
+        hint="Ctrl+Enter — отправить"
+        sendLabel="В чат"
+        (send)="onComposerSend($event)"
+        (actorChange)="actorChange.emit($event)"
+      />
+    } @else {
+      <p class="board-chat-dock__readonly">Только чтение: у вашего профиля нет прав писать на этой доске.</p>
+    }
+  }
+</section>
