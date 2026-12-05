@@ -46,7 +46,10 @@
             (addNote)="openComposerAtCenter()"
           />
         </div>
-        <div class="pointer-events-auto w-full max-w-[1240px]">
+      </div>
+
+      <div class="pointer-events-none absolute right-3 top-[132px] z-30 max-h-[calc(100vh-152px)] overflow-y-auto">
+        <div class="pointer-events-auto">
           <app-board-macro-dock (picked)="onMacroPick($event)" />
         </div>
       </div>
