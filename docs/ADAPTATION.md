@@ -8,8 +8,11 @@
 | Было в документе | Стало в LemonStack | Причина |
 | :--- | :--- | :--- |
 | Nest.js + **Prisma** + миграции | NestJS + `pg` + идемпотентный DDL при старте; `prisma/schema.prisma` — документационное зеркало | В `lemon-universal`, `lemon-tasks`, `lemon-economy` runtime работает на `pg`; Prisma-схемы лежат как reference. Единый способ поднимать схему — `CREATE TABLE IF NOT EXISTS` |
-| Angular CDK `cdkDrag` + `cdkDragBoundary` | Своя pointer-директива `appBoardDrag` | CDK drag некорректно считает дельты внутри `transform: scale(zoom)`, а boundary не учитывает масштаб. Своя директива делит дельту на zoom и клампит в единицах доски |
-| «Контейнер прокручивается внутри обёртки» | Полноэкранный холст: `fitScale` через `ResizeObserver`, без скроллов, панели — плавающие «острова» | Запрос «сделать без скроллов в полноэкранном формате»; 100% зума = весь холст на экране |
+| Angular CDK `cdkDrag` + `cdkDragBoundary` | Своя pointer-директива `appBoardDrag` | CDK drag некорректно считает дельты внутри transform-контекста, а boundary не учитывает границы. Своя директива работает в board-единицах и клампит позицию |
+| «Контейнер прокручивается внутри обёртки» | Фиксированный холст 1:1, pan внутри `.board-stage`, без скроллов страницы; острова поверх холста | Запрос «сделать без скроллов» + «убрать ресайзинг/зум, один размер холста» |
+| Фон масштабировался вместе с картой | Сцена/градиент/паттерн вынесены в статичный `.board-backdrop`; pan двигает только слой сообщений | Запрос «задний фон оставался статичным, масштаб — только на элементы доски» |
+| Нижний тулбар с фильтрами | «Закреплённые» и история сообщений — левая дальняя колонка, «Макросы» — справа; снизу компактный чат-док, выровненный с поиском. `Panel1`/`Panel2` — кнопки в шапке, раскрывают секцию под ней | Запрос на tool-колонки, затем — вынести Panel1/2 в шапку и перенести закреплённые влево |
+| Нет чата | Общий `ChatFeed`/`ChatComposer` в `@lemon/universe-ui`; Boards-чат-док и режим `CHAT_FEED` в TimeLines | Запрос «вынести чат в общую библиотеку и использовать в двух версиях» |
 | Пустое место на холсте | Вертикальное меню из 6 макросов справа: «Музыка / Фото / Видео / Календарь / Todolist / Idea»; прижато к верху и растёт вниз, клик открывает окно с предзаполненным стилем, заголовком, тегом, а для календаря — датой | Запрос «замостить пространство визуальными элементами», добавить календарь, todolist и идеи |
 | Абстрактный градиент/город | Карикатурные сцены внизу для каждой темы: город, сад с теплицей, горы с обсерваторией, пляж, космическая станция | Запрос «не простые холсты, а с карикатурами» |
 | Tailwind CSS v4 | Tailwind 3.4 + `@lemon/themes` preset | В экосистеме Tailwind 3 и общий дизайн-пресет (`bg-platform`, `text-text-main`, тёмная тема) |
@@ -20,7 +23,8 @@
 | Медиа не описаны | `media JSONB` + Media Hub + плеер | Нужны музыка/фото/видео и быстрый плеер; в экосистеме бинарники не хранят в БД |
 | Нет todo | `todo_items JSONB` + прогресс-бар + MCP | Требование todolist + прогресс по количеству сделанных задач |
 | Локальный Postgres + `docker-compose` | Stand `:3060/:4260/:4340/:5446`, Projectarium manifest | Port Shield: свободные порты, регистрация stand, совместимость с `192.168.1.100` |
-| Нет привязки к Seasons | Stream `lemon-boards`, feed `boards-<slug>`, best-effort `ingestNote` | Требование «привязка lemon-seasons-neurons»; проекция идемпотентна по `externalId` |
+| Нет привязки к Seasons | Stream `lemon-boards`, feed `boards-<slug>`, best-effort `ingestNote`; интеграция включается/выключается per-board | Требование «привязка lemon-seasons-neurons»; проекция идемпотентна по `externalId`, автономная доска остаётся пустой |
+| Нет привязки к TimeLines | `TimelinesIntegrationService`: зеркало `boards-<slug>` в TimeLine board, `timelinesNoteId`, удаление; режим `TIMELINES_SEASONS` без дублей | Запрос на интеграции lemon-seasons + lemon-universe timelines и сквозной режим |
 | Нет MCP | 14 MCP-инструментов с guardrails | Внутренний стек управляется агентами; флаг `allowAgents` должен реально закрывать MCP |
 | Дизайн-система Pastel Board | Сохранена, но на токенах `@lemon/themes`; добавлены 5 пресетов и тёмная тема | Нужна «доска в произвольном стиле» и совместимость с темой приложения |
 | `authorAvatar` — URL/emoji | SVG-аватары `@lemon/heroes-sdk` | Единый визуальный язык персонажей |
@@ -55,6 +59,8 @@ HTTP-заголовки — latin1. Значение `ПК-1` или `Мой Д�
 - Privacy/agents — `server/src/boards/board-access.service.ts`.
 - Персонажи — `server/src/actors/actors.service.ts`.
 - Seasons — `server/src/integrations/seasons-integration.service.ts`.
+- TimeLines — `server/src/integrations/timelines-integration.service.ts`.
 - Media — `server/src/integrations/media-integration.service.ts`.
+- Общий чат — `lemon-universal/packages/universe-ui/src/chat-*.ts`.
 - MCP — `server/src/mcp/boards-mcp.executor.ts`.
 - UI — `web/src/app/boards/*`, `web/src/app/pages/*`.

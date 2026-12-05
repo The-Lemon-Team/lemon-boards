@@ -28,9 +28,9 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
 ## Board Invariants (must not regress)
 1. **Bounded geometry** — a board is a fixed `width × height` container, never an infinite canvas.
    Every note `(x, y)` is clamped server-side to the board bounds (`clampNotePosition` from `@lemon/boards-sdk`).
-2. **Coordinate space** — DB stores anchor coordinates in board units; the UI renders with
-   `transform: translate(-50%, -100%)` and divides pointer deltas by the actual
-   `scale = fitScale × zoom`.
+2. **Coordinate space** — DB stores anchor coordinates in board units; the UI renders at a
+   fixed 1:1 scale (`1 board unit = 1 CSS px`) with `transform: translate(-50%, -100%)`.
+   Pointer deltas are board units directly; there is no fit/zoom multiplier.
 3. **Privacy contour** — `PRIVATE` boards are visible only to the owner/added members.
    Global admin/API tokens do **not** bypass private membership (Timelines invariant).
 4. **AI-agent flag** — `allowAgents = false` blocks MCP, agent profiles, API tokens and admin
@@ -43,14 +43,22 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
    sync status is reported, not thrown.
 8. **Pinned notes** — pinning is a first-class flag (`is_pinned`, `pinned_at`), independent of
    the decorative pin stem (`has_pin`).
-9. **Fullscreen fit** — the workspace canvas fills the viewport under the app header, never
-   scrolls, and auto-fits the board (`scale = fitScale × zoom`). Floating topbar/toolbar are
-   islands over the canvas, not layout blocks.
-10. **Macros** — the six-card vertical menu on the right (music, photo, video, calendar,
-   todolist, idea) is pinned to the top and grows downwards. It is a shortcut, not a separate
-   entity: it opens the normal composer prefilled with the matching
+9. **Fixed-size map** — the board is always rendered at 1:1 (one board unit = one CSS pixel),
+   so note cards keep a predictable size on every screen. There is no fit scaling or zoom
+   control; the viewport only pans over the bounded map. Scenery/gradient/pattern live in a
+   static `.board-backdrop` and adapt to mobile/medium screens. Floating topbar, search,
+   tool panels and chat are islands over the canvas, not layout blocks.
+10. **Macros & tool panels** — the six-card vertical menu on the right (music, photo, video,
+   calendar, todolist, idea) is pinned to the top and grows downwards. It is a shortcut, not
+   a separate entity: it opens the normal composer prefilled with the matching
    `AUDIO/PHOTO/VIDEO/CALENDAR/TODO/IDEA` style, title, tag and (for calendar) `eventAt`.
-   Resulting notes obey the same privacy, validation and clamping rules.
+   Resulting notes obey the same privacy, validation and clamping rules. Pinned messages
+   live in the far-left rail; `Panel1 · Ресурсы` and `Panel2 · Фильтры` are header toggles
+   that expand a section under the header (integrations or filters) in `layout="section"`.
+11. **Chat + integrations** — the chat dock uses the shared `@lemon/universe-ui` feed and
+   composer (also used in TimeLines). A board may stay standalone, project to Lemon Seasons,
+   mirror to Lemon Universe TimeLines, or run `TIMELINES_SEASONS` pass-through; the last mode
+   must not create duplicate Seasons notes.
 
 ## Verification Gate
 Never declare a feature done while `sdk:test`, `api:test`, `api:build`, `web:build` fail.

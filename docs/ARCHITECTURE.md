@@ -22,7 +22,14 @@ Lemon Boards — ограниченная интерактивная доска 
   todolist, идея. Верхний край прижат к верху холста, карточки растут вниз.
 - **Todo progress** — чек-лист с процентом выполнения прямо на карточке.
 - **Idea & Calendar types** — заметки `IDEA` (💡) и `CALENDAR` (📅 с `eventAt`).
-- **Fullscreen canvas** — холст вписывается в экран без скроллов, панели — «острова».
+- **Fixed-size canvas** — карта рендерится 1:1 (один board-юнит = один CSS-пиксель) без
+  скроллов страницы и без zoom; размер сообщений предсказуем. Вьюпорт только панорамирует
+  карту, фон/сцена остаются статичными, панели — «острова».
+- **Chat composer + message column** — общий композер `@lemon/universe-ui` снизу; «Закреплённые»
+  визуальным стеком и история сообщений (10 + подгрузка) в левой дальней колонке; «Макросы» справа.
+  `Panel1`/`Panel2` открываются секцией под шапкой. Панели не масштабируются и тематизируются под Board.
+- **Optional integrations** — доска может быть автономной, проецироваться в Lemon
+  Seasons, в TimeLines или в сквозной режим TimeLines → Seasons.
 - **Privacy + agent flag** — как в TimeLines: `PRIVATE`/`PUBLIC`, участники и
   `allowAgents` (запрет AI-агентам, MCP и токенам).
 - **Lemon Seasons neurons** — каждая доска привязана к stream/feed и проецирует заметки.
@@ -32,7 +39,7 @@ Lemon Boards — ограниченная интерактивная доска 
 | Компонент | Роль |
 | :--- | :--- |
 | **lemon-boards** (этот репозиторий) | Web `:4260`, API `:3060`, MCP `:4340`, PostgreSQL `:5446` |
-| `lemon-universal` `:3010` | Канонические персонажи `/api/actors`, профили, TimeLines |
+| `lemon-universal` `:3010` | Канонические персонажи `/api/actors`, профили, TimeLines (в т.ч. зеркало Board → TimeLine board) |
 | `lemon-heroes` | `@lemon/heroes-sdk`: 24 персонажа, SVG-аватары, скиллы |
 | `lemon-actions` | `@lemon/seasons-neurons` (streams/feeds/notes), `@lemon/media-hub-neurons` |
 | `lemon-seasons` `:3001` | Хранилище заметок/фидов; source of truth для Seasons-проекции |
@@ -71,15 +78,39 @@ Lemon Boards — ограниченная интерактивная доска 
 - Хранится точка-якорь (кончик пина); карточка рисуется `translate(-50%, -100%)`.
 - Сервер при создании/перемещении вызывает `clampNotePosition()` из `@lemon/boards-sdk`:
   `x ∈ [max(28, width/2), W - max(28, width/2)]`, `y ∈ [108, H - 50]`.
-- Клиент считает координаты клика с учётом фактического масштаба:
-  `(clientX - boardRect.left) / scale`, где `scale = fitScale × zoom`.
-- Полноэкранный холст: `fitScale` вписывает доску в экран, страница не скроллится.
-  Клики по «полям» вокруг доски тоже создают заметку — координаты клампятся к доске.
-- Перетаскивание — собственная pointer-директива `appBoardDrag` (zoom-aware, порог 4 px,
+- Холст рендерится **1:1**: `1 board-юнит = 1 CSS-пиксель`. Нет `fitScale` и нет
+  пользовательского zoom, поэтому карточка заметки всегда одного размера на любом экране.
+  Клиент считает координаты клика напрямую: `x = clientX - boardRect.left`,
+  `y = clientY - boardRect.top`.
+- Вьюпорт не скроллит страницу: карта фиксированного размера может быть больше экрана и
+  панорамируется внутри `.board-stage`. На маленьком экране внешние заметки достаются
+  панорамированием; панели/чат остаются островами поверх.
+- **Статичный фон:** `.board-backdrop` со сценой лежит вне перемещаемого
+  `.board-surface`. Pan двигает только слой сообщений; градиент, паттерн и сцена остаются
+  неподвижными. На мобильных/средних экранах сцена получает собственную высоту (`46–62vh`).
+- **Рабочая область прозрачна:** `.board-surface.board-surface--full` не рисует
+  собственный градиент/`::after`; заметки лежат поверх общего фона, а не поверх
+  непрозрачной центральной карточки.
+- Навигация: перетаскивание фона панорамирует карту (порог 4 px, клик без сдвига создаёт
+  заметку), колесо панорамирует. Кнопок zoom/`100%` больше нет.
+- Карточки заметок компактнее оригинала в 1.25× (`transform: scale(0.8)`,
+  `transform-origin: bottom center`) — якорь остаётся на кончике пина.
+- Перетаскивание — собственная pointer-директива `appBoardDrag` (порог 4 px,
   `bringToFront` через `zIndex = max + 1`). CDK не используется: он конфликтует с
-  `transform: scale()` и границами контейнера.
-- Quick composer открывается в точке клика, у краёв флипается по X/Y. Медиа-макрос
-  открывает то же окно по центру с предзаполненным стилем и тегами.
+  границами контейнера и transform-контекстом.
+- **Поиск — отдельный остров** под шапкой, вне контейнера header. Шапка, поиск, tool-панели
+  и чат-док — независимые «острова»; на узких экранах панели скрыты и открываются
+  боковыми переключателями, чат остаётся снизу.
+- **Tool panels:** «Закреплённые» — левая дальняя колонка (место Panel1): визуальный стек
+  карточек с пейджером `‹ n/N ›`, под ним история сообщений (первые 10, дальше — по скроллу).
+  «Макросы» — справа. `Panel1 · Ресурсы` и `Panel2 · Фильтры` открываются секцией под шапкой.
+  Все панели используют CSS-переменные темы Board и не входят в перемещаемый слой карты.
+- **Чат-док** — только отправка (`min(680px, 100vw - 24px)`), выровнен с поисковым островом;
+  история живёт в левой колонке, поэтому лента и композер разделены. Отправка создаёт обычную
+  заметку в центре доски; клик по сообщению истории центрирует карту, 📌 синхронизирует закрепление.
+- Quick composer открывается в точке клика, у краёв флипается по X/Y. Окно компактное
+  (330 px, textarea на 2 строки, иконки стилей без подписей); медиа-макрос открывает то же
+  окно по центру с предзаполненным стилем и тегами.
 
 ## 5. Модель данных
 
@@ -90,7 +121,10 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 
 `id`, `slug`, `title`, `description`, `width`, `height`, `style JSONB`, `privacy`,
 `allow_agents`, `owner_profile_id/name`, `default_actor_id`, `tower_element`,
-`seasons_stream_slug`, `seasons_feed_slug`, `is_archived`, `is_default`, timestamps.
+`seasons_stream_slug`, `seasons_feed_slug`, `seasons_enabled`,
+`timelines_enabled`, `timelines_board_id`, `timelines_board_slug`, `timelines_board_url`,
+`is_archived`, `is_default`, timestamps. Режим интеграции вычисляется как
+`NONE | SEASONS | TIMELINES | TIMELINES_SEASONS`.
 
 `style` — `BoardStyleConfig`: `preset`, `gradient[3]`, `pattern`, `accent`, `cardTint`,
 `cardOpacity`, `isDark`, `decorations`.
@@ -108,7 +142,7 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 автор (`author_profile_id/name`), контент, `status_emoji`, `accent_color`, `has_pin`,
 `is_pinned` + `pinned_at`, `tags[]`, ссылка (`link_title/url`), `media JSONB`,
 `todo_items JSONB`, `event_at` (дата события для `CALENDAR`), `seasons_note_id`,
-`seasons_synced_at`.
+`seasons_synced_at`, `timelines_note_id`, `timelines_synced_at`.
 
 Снимок персонажа хранится в заметке, чтобы доска рендерилась без живого Lemon Universe.
 
@@ -130,6 +164,7 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 | `GET` | `/boards/:slug/summary` | pinned/media/todo-сводка |
 | `GET` | `/boards/:slug/seasons` | статус привязки |
 | `POST` | `/boards/:slug/seasons/sync` | выгрузить все заметки в фид |
+| `GET` | `/boards/:slug/integrations` | режим, ссылки и статусы Seasons/TimeLines для Panel1 |
 | `GET` | `/notes/:id` | заметка |
 | `PATCH` | `/notes/:id` | контент/стиль/теги/медиа/todo/пин/персонаж |
 | `PATCH` | `/notes/:id/position` | drag & drop (clamp, `bringToFront`) |
@@ -161,6 +196,8 @@ Swagger: `http://localhost:3060/api/docs`.
 ### Lemon Seasons (`@lemon/seasons-neurons`)
 
 - Stream: `lemon-boards`; feed: `boards-<slug>` (настраивается).
+- API — `LEMON_SEASONS_URL` (`:3001`), браузерная лента — `LEMON_SEASONS_WEB_URL`
+  (`:5180`); Panel1 строит ссылку `/all/<feedSlug>` на web-URL.
 - `SeasonsCombinatorBridge.ensureTopology()` создаёт stream/feed.
 - `ingestNote()` проецирует заметку: контент, теги, todoList, images, mediaAssetIds,
   metadata (доска, координаты, персонаж, ПК, pinned, allowAgents).
@@ -168,6 +205,24 @@ Swagger: `http://localhost:3060/api/docs`.
 - Best-effort: таймаут 3.5 с, ошибка не ломает создание заметки. При успехе
   `board_notes.seasons_note_id` сохраняется.
 - Удаление заметки удаляет Seasons-note (best-effort).
+
+### Lemon Universe TimeLines
+
+- API — `LEMON_TIMELINES_URL` (`:3010`, `/api/timelines`); браузерное приложение —
+  `LEMON_TIMELINES_WEB_URL` (`:4210`); Panel1 строит `/timelines/<boardSlug>` на web-URL.
+- Новая доска (UI/API/MCP) создаётся **автономной** (`seasonsEnabled=false`,
+  `timelinesEnabled=false`); интеграции включаются в настройках. Демо/seed-доски
+  создаются с `seasonsEnabled=true`, чтобы показывать привязанную ленту.
+- При включении `timelinesEnabled` сервис идемпотентно находит или создаёт TimeLine board
+  `boards-<slug>` (title, privacy, allowAgents, hashtags, Seasons slugs) и сохраняет
+  `timelines_board_id/slug/url` в доске.
+- Сообщение проецируется через `POST /api/timelines/notes` (текст, теги, снимок персонажа,
+  mediaAssetIds, author profile); id сохраняется в `timelines_note_id`.
+- Удаление заметки удаляет и TimeLines-note (best-effort).
+- **Сквозной режим `TIMELINES_SEASONS`:** если включены обе интеграции, Boards пишет в
+  TimeLines, а TimeLines сам проецирует сообщение в Seasons; прямой Seasons-ingest не
+  дублируется. При недоступности TimeLines остаётся best-effort fallback в Seasons.
+- Все вызовы ограничены таймаутом и не блокируют создание заметки.
 
 ### Lemon Media Hub (`@lemon/media-hub-neurons`)
 
@@ -191,25 +246,52 @@ Swagger: `http://localhost:3060/api/docs`.
 
 - Angular 18 standalone, OnPush, signals, `@if/@for`, Tailwind 3 + `@lemon/themes`.
 - Роуты: `/boards` (каталог), `/boards/:slug` (полноэкранный холст).
-- **Полноэкранный режим:** `.board-fullscreen` фиксируется под шапкой (`top: 64px`),
-  страница доски не скроллится. `BoardCanvas` через `ResizeObserver` считает `fitScale =
-  min(stageW / boardW, stageH / boardH)`; пользовательский зум — множитель над fit
-  (`100%` = весь холст на экране). Шапка доски и панель фильтров/зума — плавающие
-  стеклянные «острова» (`pointer-events-none` у обёрток, `auto` у панелей).
+- **Фиксированный режим:** `.board-fullscreen` фиксируется под шапкой (`top: 64px`),
+  страница доски не скроллится. `BoardCanvas` рендерит карту в масштабе **1:1** без
+  `fitScale`/zoom; `.board-scale` только панорамируется. Сцена вынесена в
+  `.board-backdrop` и не участвует в transform слоя сообщений.
+- **Два режима просмотра:** `BoardViewMode = 'board' | 'feed'` хранится в
+  `localStorage` (`lemon-boards:view-mode`) и переключается в шапке
+  (`BoardViewSwitch`). `board` — статичная карта по умолчанию, без скролла страницы.
+  `feed` — отдельная вертикальная лента: заметки идут хронологически по пунктирной оси,
+  на широком экране чередуются слева/справа, а при скролле вниз лента ступенчато
+  расширяется (`620 → 776 px`, шаг 26 px, до 6 ступеней). Хелпер `BoardFeedGuide`
+  объясняет скролл, показывает шкалу роста и кнопки «Добавить»/«На карту».
+  Лента использует те же `BoardNoteView` и серверный clamp координат — новых
+  координат/полей в БД нет.
+- **Board settings modal:** использует CSS-переменные борды (`--board-card`,
+  `--board-ink`, `--board-accent`), поэтому автоматически подхватывает светлую и
+  тёмную тему. Диалог ограничен областью доски под шапкой (backdrop `absolute`, не
+  `fixed`), панель не выше `680px`, а середина скроллится отдельно с явным
+  тематизированным скроллбаром (`.modal-panel__scroll.board-scroll`); шапка и футер
+  остаются на месте.
+- **Layout:** отдельные «острова» — шапка (`BoardTopbar`), поиск
+  (`BoardSearchIsland`), левые `BoardResourcesPanel` + `BoardToolbar`, правые
+  `PinnedTray` + `BoardMacroDock`, нижний `BoardChatDock`. Все острова делят общий
+  класс `.board-island`: стеклянная поверхность на CSS-переменных Board (`--board-card`,
+  `--board-ink`, `--board-accent`) с единым border/blur/тенью, поэтому шапка выглядит
+  так же, как панели, поиск и чат.
+  На <=1200px левые панели по умолчанию скрыты, на <=900px — обе колонки; их открывают
+  боковые переключатели. Чат на мобильных занимает `44vh` снизу.
+- **Общий чат:** `ChatFeedComponent` и `ChatComposerComponent` живут в
+  `lemon-universal/packages/universe-ui` (`@lemon/universe-ui`) и используются и в
+  Boards, и в TimeLines (`CHAT_FEED` режим). Boards адаптирует `BoardNoteView` →
+  `ChatMessage`; TimeLines — `CloudDayNote` → `ChatMessage`.
 - **Медиа-макросы:** `BoardMacroDock` — вертикальное меню из шести карточек
   (музыка/фото/видео/календарь/todolist/idea) справа, верхний край прижат к верху холста
   с отступом ~30 px от шапки. Список растёт сверху вниз.
   Клик отдаёт `kind`; `BoardWorkspacePage` открывает `QuickNoteComposer` по центру с
   предзаполненными `style`, `content`, `tags`, а для календаря — `eventAt`.
-- Компоненты: `BoardTopbar`, `BoardToolbar`, `BoardCanvas`, `BoardMacroDock`,
-  `BoardNoteCard`, `BoardScenery`, `QuickNoteComposer`, `NoteEditModal`,
-  `BoardCreateModal`, `BoardSettingsModal`, `PinnedTray`, `MediaPlayer`,
-  `TodoProgress`, `ActorAvatar`, `ToastHost`.
+- Компоненты: `BoardTopbar`, `BoardViewSwitch`, `BoardSearchIsland`, `BoardToolbar` (Panel2),
+  `BoardResourcesPanel` (Panel1), `BoardCanvas`, `BoardFeedView`, `BoardFeedGuide`,
+  `BoardMacroDock`, `BoardChatDock`, `BoardNoteCard`, `BoardScenery`, `QuickNoteComposer`,
+  `NoteEditModal`, `BoardCreateModal`, `BoardSettingsModal`, `PinnedTray`, `MediaPlayer`,
+  `TodoProgress`, `ActorAvatar`, `ToastHost`, `@lemon/universe-ui` chat.
 - **Карикатурные сцены:** `BoardScenery` рисует нижнюю сцену по пресету — город
   (pastel-day), сад с теплицей (mint-garden), горы с обсерваторией (lavender-dusk),
   пляж с океаном (sunset-peach), космическую станцию с планетой (midnight-ink).
 - Store: `BoardWorkspaceStore` — загрузка, фильтры, оптимистичные pin/todo/delete,
-  drag-save, зум, участники, Seasons-синхронизация.
+  drag-save, участники, интеграции/Seasons-синхронизация.
 - API-сервис: `BoardsApiService`; идентичность — `IdentityService` + interceptor.
 - Дизайн: пастельный градиент, стеклянные карточки, пины, сетка/точки/волны/звёзды,
   5 пресетов стиля, тёмный `midnight-ink`.
@@ -217,21 +299,25 @@ Swagger: `http://localhost:3060/api/docs`.
 ## 10. Тесты и проверка
 
 ```powershell
-npm run sdk:test        # геометрия, темы, приватность, todo
-npm run api:test        # 4 интеграционных сценария на реальном PostgreSQL
+npm run sdk:test        # геометрия, темы, приватность, todo, режимы интеграций
+npm run api:test        # 5 интеграционных сценариев на реальном PostgreSQL
 npm run api:build
 npm run web:build
 ```
 
-- SDK-тесты: `packages/boards-sdk/test/boards-sdk.test.ts` (11 тестов).
+- SDK-тесты: `packages/boards-sdk/test/boards-sdk.test.ts` (12 тестов), включая режимы
+  интеграций и сборку ссылок Seasons/TimeLines.
 - API-тесты: `server/test/boards.test.ts` — CRUD, clamp, todo, pin, фильтры,
-  приватность, участники, allowAgents, MCP guardrails.
+  приватность, участники, allowAgents, MCP guardrails, offline-интеграции.
 - API-тесты используют `DATABASE_URL` (по умолчанию локальная БД `:5446`) и
   создают/удаляют собственные доски.
 
 ## 11. Ограничения текущего этапа
 
-- Нет realtime WebSocket/SSE между вкладками (перезагрузка подхватывает изменения).
+- Нет realtime WebSocket/SSE между вкладками и между Boards/TimeLines/Seasons
+  (перезагрузка и ручная синхронизация подхватывают изменения).
+- Зеркало TimeLines создаётся best-effort; при недоступности сервиса ссылка появится
+  после повторного сохранения настроек, авто-repair-цикла нет.
 - Кросс-ссылки между досками и TimeLines-нотами не реализованы (есть капсула-ссылка).
 - Undo-удаление не реализовано: удаление мгновенное, без confirm.
 - MCP реализован в JSON-RPC-стиле LemonStack; OAuth/Streamable HTTP SDK не подключён.
