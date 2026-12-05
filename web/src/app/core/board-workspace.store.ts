@@ -11,11 +11,16 @@ import {
   canManageBoardMembers,
   canPinNotes,
   canPostToBoard,
-  clamp,
   computeTodoProgress,
   isSameTag,
 } from '@lemon/boards-sdk';
-import { BoardSeasonsStatus, BoardsApiService, UploadedMedia, toErrorMessage } from './boards-api.service';
+import {
+  BoardIntegrations,
+  BoardSeasonsStatus,
+  BoardsApiService,
+  UploadedMedia,
+  toErrorMessage,
+} from './boards-api.service';
 import { IdentityService } from './identity.service';
 import { ToastService } from './toast.service';
 
@@ -46,8 +51,8 @@ export class BoardWorkspaceStore {
   readonly notes = signal<BoardNoteView[]>([]);
   readonly actors = signal<BoardActor[]>([]);
   readonly seasons = signal<BoardSeasonsStatus | null>(null);
+  readonly integrations = signal<BoardIntegrations | null>(null);
   readonly filters = signal<WorkspaceFilters>({ ...DEFAULT_FILTERS });
-  readonly zoom = signal(1);
   readonly selectedActorId = signal<string | null>(null);
   readonly loading = signal(false);
   readonly busy = signal(false);
@@ -120,6 +125,17 @@ export class BoardWorkspaceStore {
     const filters = this.filters();
     return Boolean(filters.tag || filters.actorId || filters.style || filters.pinnedOnly || filters.search.trim());
   });
+  readonly activeFilterCount = computed(() => {
+    const filters = this.filters();
+    return [filters.tag, filters.actorId, filters.style, filters.pinnedOnly ? 'pinned' : null].filter(
+      Boolean,
+    ).length;
+  });
+  readonly resourceCount = computed(() => {
+    const board = this.board();
+    if (!board) return 0;
+    return Number(board.seasonsEnabled) + Number(board.timelinesEnabled);
+  });
 
   async load(slug: string): Promise<void> {
     this.slug.set(slug);
@@ -136,7 +152,7 @@ export class BoardWorkspaceStore {
       this.notes.set(notes);
       this.actors.set(actors);
       this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
-      void this.loadSeasons();
+      void this.loadIntegrations();
     } catch (err) {
       const message = toErrorMessage(err);
       this.error.set(message);
@@ -154,6 +170,17 @@ export class BoardWorkspaceStore {
     }
   }
 
+  async loadIntegrations(): Promise<void> {
+    try {
+      const integrations = await this.api.getIntegrations(this.slug());
+      this.integrations.set(integrations);
+      this.seasons.set(integrations.seasons);
+    } catch {
+      this.integrations.set(null);
+      await this.loadSeasons();
+    }
+  }
+
   setFilter(patch: Partial<WorkspaceFilters>): void {
     this.filters.update((current) => ({ ...current, ...patch }));
   }
@@ -165,22 +192,6 @@ export class BoardWorkspaceStore {
 
   resetFilters(): void {
     this.filters.set({ ...DEFAULT_FILTERS });
-  }
-
-  setZoom(value: number): void {
-    this.zoom.set(clamp(Number(value.toFixed(2)), 0.5, 1.6));
-  }
-
-  zoomIn(): void {
-    this.setZoom(this.zoom() + 0.1);
-  }
-
-  zoomOut(): void {
-    this.setZoom(this.zoom() - 0.1);
-  }
-
-  resetZoom(): void {
-    this.setZoom(1);
   }
 
   selectActor(actorId: string | null): void {
@@ -315,6 +326,7 @@ export class BoardWorkspaceStore {
       const board = await this.api.updateBoard(this.slug(), patch);
       this.board.set(board);
       this.refreshCounters();
+      void this.loadIntegrations();
       this.toast.success('Доска обновлена');
       return true;
     } catch (err) {
@@ -355,8 +367,9 @@ export class BoardWorkspaceStore {
     this.busy.set(true);
     try {
       const result = await this.api.syncSeasons(this.slug());
-      this.toast.success(`Lemon Seasons: синхронизировано ${result.synced}, ошибок ${result.failed}`);
-      await Promise.all([this.loadSeasons(), this.reloadNotes()]);
+      const target = result.mode?.startsWith('TIMELINES') ? 'TimeLines' : 'Lemon Seasons';
+      this.toast.success(`${target}: синхронизировано ${result.synced}, ошибок ${result.failed}`);
+      await Promise.all([this.loadIntegrations(), this.reloadNotes()]);
     } catch (err) {
       this.toast.error(toErrorMessage(err));
     } finally {

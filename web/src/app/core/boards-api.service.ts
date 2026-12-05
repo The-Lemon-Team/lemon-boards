@@ -23,12 +23,31 @@ export interface UploadedMedia extends BoardNoteMedia {
 
 export interface BoardSeasonsStatus {
   connected: boolean;
+  enabled?: boolean;
   baseUrl: string;
+  webUrl?: string;
   streamSlug: string;
   feedSlug?: string;
   lastSyncedAt?: string | null;
   boardSlug?: string;
   error?: string;
+}
+
+export interface BoardTimelinesStatus {
+  connected: boolean;
+  enabled?: boolean;
+  baseUrl: string;
+  webUrl?: string;
+  boardId: string | null;
+  boardSlug: string | null;
+  url: string | null;
+  error?: string;
+}
+
+export interface BoardIntegrations {
+  mode: 'NONE' | 'SEASONS' | 'TIMELINES' | 'TIMELINES_SEASONS';
+  seasons: BoardSeasonsStatus;
+  timelines: BoardTimelinesStatus;
 }
 
 export interface BoardSummary {
@@ -121,8 +140,13 @@ export class BoardsApiService {
     );
   }
 
-  deleteNote(noteId: string): Promise<{ deleted: boolean; seasonsDeleted: boolean }> {
-    return this.request('DELETE', `/notes/${encodeURIComponent(noteId)}`);
+  deleteNote(
+    noteId: string,
+  ): Promise<{ deleted: boolean; seasonsDeleted: boolean; timelinesDeleted: boolean }> {
+    return this.request(
+      'DELETE',
+      `/notes/${encodeURIComponent(noteId)}`,
+    );
   }
 
   getSummary(slug: string): Promise<BoardSummary> {
@@ -133,7 +157,13 @@ export class BoardsApiService {
     return this.request<BoardSeasonsStatus>('GET', `/boards/${encodeURIComponent(slug)}/seasons`);
   }
 
-  syncSeasons(slug: string): Promise<{ synced: number; failed: number; feedSlug: string }> {
+  getIntegrations(slug: string): Promise<BoardIntegrations> {
+    return this.request<BoardIntegrations>('GET', `/boards/${encodeURIComponent(slug)}/integrations`);
+  }
+
+  syncSeasons(
+    slug: string,
+  ): Promise<{ synced: number; failed: number; feedSlug: string; mode?: string; disabled?: boolean }> {
     return this.request('POST', `/boards/${encodeURIComponent(slug)}/seasons/sync`, {});
   }
 
