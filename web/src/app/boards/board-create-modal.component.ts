@@ -72,6 +72,9 @@ export class BoardCreateModalComponent {
       width: dimensions.width,
       height: dimensions.height,
       defaultActorId: this.defaultActorId() || undefined,
+      // A fresh board starts standalone; Seasons/TimeLines are enabled in settings.
+      seasonsEnabled: false,
+      timelinesEnabled: false,
     };
     try {
       const board = await this.api.createBoard(input);

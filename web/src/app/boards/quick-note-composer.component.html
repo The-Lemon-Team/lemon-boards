@@ -6,26 +6,26 @@
   [class.composer-popover--flip-y]="flipY()"
   (keydown)="onKeydown($event)"
 >
-  <div class="flex items-start gap-2 border-b border-slate-200/70 px-3 py-2.5">
+  <div class="flex items-center gap-2 border-b border-slate-200/70 px-2.5 py-2">
     <app-actor-avatar
       [avatar]="selectedActor()?.avatarIcon || 'alexey'"
       [imageUrl]="selectedActor()?.avatarImageUrl || null"
       [title]="selectedActor()?.name || 'Персонаж'"
       [accent]="selectedActor()?.accentColor || 'violet'"
-      [size]="34"
+      [size]="26"
     />
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5">
-        <span class="font-display truncate text-[13px] font-bold text-text-main">
+        <span class="font-display truncate text-[12px] font-bold text-text-main">
           {{ selectedActor()?.name || 'Новая заметка' }}
         </span>
-        <span class="rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold text-violet-700">заметка</span>
+        <span class="rounded-full bg-violet-100 px-1.5 py-0.5 text-[8px] font-semibold text-violet-700">заметка</span>
       </div>
-      <p class="truncate text-[10px] text-text-muted">{{ selectedActor()?.title || board().title }}</p>
+      <p class="truncate text-[9px] text-text-muted">{{ selectedActor()?.title || board().title }}</p>
     </div>
     <button
       type="button"
-      class="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-text-muted transition hover:bg-slate-100 hover:text-text-main"
+      class="flex h-6 w-6 flex-none items-center justify-center rounded-lg text-text-muted transition hover:bg-slate-100 hover:text-text-main"
       (click)="cancel.emit()"
       aria-label="Закрыть"
     >
@@ -33,10 +33,10 @@
     </button>
   </div>
 
-  <div class="px-3 pt-2.5">
-    <div class="mb-2 flex items-center gap-2">
+  <div class="px-2.5 pt-2">
+    <div class="mb-1.5 flex items-center gap-2">
       <select
-        class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white/80 px-2 py-1 text-[11px] font-medium text-text-secondary outline-none focus:border-violet-300"
+        class="min-w-0 flex-1 rounded-md border border-slate-200 bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-text-secondary outline-none focus:border-violet-300"
         [value]="actorId() || ''"
         (change)="onActor($event)"
         aria-label="Персонаж"
@@ -45,63 +45,62 @@
           <option [value]="actor.id">{{ actor.name }}</option>
         }
       </select>
-      <span class="font-mono text-[10px] text-text-dim">{{ board().slug }}</span>
+      <span class="font-mono text-[9px] text-text-dim">{{ board().slug }}</span>
     </div>
 
     <textarea
       #contentInput
-      rows="3"
-      class="w-full resize-none rounded-xl border border-slate-200/80 bg-white/70 px-2.5 py-2 text-[13px] leading-snug text-text-main outline-none placeholder:text-text-dim focus:border-violet-300"
+      rows="2"
+      class="w-full resize-none rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1.5 text-[12px] leading-snug text-text-main outline-none placeholder:text-text-dim focus:border-violet-300"
       placeholder="Что закрепим на доске? **важное**, `код`, ссылки…"
       [value]="content()"
       (input)="setContent($event)"
     ></textarea>
 
-    <div class="mt-2 flex flex-wrap items-center gap-1">
+    <div class="mt-1.5 flex flex-wrap items-center gap-1">
       @for (item of styles; track item) {
         <button
           type="button"
-          class="flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition hover:bg-slate-100"
+          class="flex h-6 w-6 items-center justify-center rounded-md border text-[11px] transition hover:bg-slate-100"
           [class.border-violet-300]="style() === item"
           [class.bg-violet-50]="style() === item"
           [class.text-violet-700]="style() === item"
           [class.border-transparent]="style() !== item"
           [class.text-text-muted]="style() !== item"
-
-          [title]="styleMeta[item].hint"
+          [title]="styleMeta[item].label + ' · ' + styleMeta[item].hint"
+          [attr.aria-label]="styleMeta[item].label"
           (click)="style.set(item)"
         >
           <span aria-hidden="true">{{ styleMeta[item].icon }}</span>
-          {{ styleMeta[item].label }}
         </button>
       }
     </div>
 
-    <div class="mt-2 flex items-center gap-1.5">
+    <div class="mt-1.5 flex items-center gap-1">
       @for (color of accents; track color) {
         <button
           type="button"
-          class="h-5 w-5 rounded-full border-2 transition"
+          class="h-4 w-4 rounded-full border-2 transition"
           [style.background]="accentTokens[color].bg"
           [style.borderColor]="accent() === color ? accentTokens[color].dot : 'transparent'"
-          [style.boxShadow]="accent() === color ? '0 0 0 2px white inset' : 'none'"
+          [style.boxShadow]="accent() === color ? '0 0 0 1.5px white inset' : 'none'"
           [attr.aria-label]="'Акцент ' + color"
           (click)="accent.set(color)"
         ></button>
       }
       <input
         type="text"
-        class="ml-1 min-w-0 flex-1 rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1 text-[11px] outline-none placeholder:text-text-dim focus:border-violet-300"
+        class="ml-1 min-w-0 flex-1 rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[10px] outline-none placeholder:text-text-dim focus:border-violet-300"
         placeholder="#теги через запятую"
         [value]="tagsText()"
         (input)="setTags($event)"
       />
     </div>
 
-    <div class="mt-2 flex flex-wrap items-center gap-1.5">
+    <div class="mt-1.5 flex flex-wrap items-center gap-1">
       <button
         type="button"
-        class="flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition hover:bg-slate-100"
+        class="flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold transition hover:bg-slate-100"
         [class.border-violet-300]="showTodos()"
         [class.bg-violet-50]="showTodos()"
         [class.text-violet-700]="showTodos()"
@@ -113,7 +112,7 @@
       </button>
       <button
         type="button"
-        class="flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition hover:bg-slate-100"
+        class="flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold transition hover:bg-slate-100"
         [class.border-violet-300]="showLink()"
         [class.bg-violet-50]="showLink()"
         [class.text-violet-700]="showLink()"
@@ -125,7 +124,7 @@
       </button>
       <button
         type="button"
-        class="flex items-center gap-1 rounded-full border border-slate-200 px-2 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-slate-100 disabled:opacity-50"
+        class="flex items-center gap-1 rounded-full border border-slate-200 px-1.5 py-0.5 text-[9px] font-semibold text-text-muted transition hover:bg-slate-100 disabled:opacity-50"
         [disabled]="uploading()"
         (click)="fileInput.click()"
       >
@@ -134,25 +133,28 @@
       <input #fileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
       <button
         type="button"
-        class="ml-auto flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition"
+        class="ml-auto flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-semibold transition"
         [class.border-violet-300]="pinned()"
         [class.bg-violet-50]="pinned()"
         [class.text-violet-700]="pinned()"
         [class.border-slate-200]="!pinned()"
         [class.text-text-muted]="!pinned()"
+        [attr.aria-pressed]="pinned()"
+        [title]="pinned() ? 'Открепить' : 'Закрепить'"
+        [attr.aria-label]="pinned() ? 'Открепить' : 'Закрепить'"
         (click)="pinned.set(!pinned())"
       >
-        {{ pinned() ? '📌 Закреплено' : '📍 Закрепить' }}
+        {{ pinned() ? '📌' : '📍' }}
       </button>
     </div>
 
     @if (style() === 'CALENDAR') {
-      <label class="mt-2 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-2.5 py-1.5">
-        <span class="text-[12px]" aria-hidden="true">📅</span>
-        <span class="text-[11px] font-semibold text-amber-900">Когда</span>
+      <label class="mt-1.5 flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1">
+        <span class="text-[10px]" aria-hidden="true">📅</span>
+        <span class="text-[9px] font-semibold text-amber-900">Когда</span>
         <input
           type="datetime-local"
-          class="ml-auto rounded-lg border border-amber-200 bg-white/80 px-2 py-1 text-[11px] text-amber-900 outline-none focus:border-amber-400"
+          class="ml-auto rounded-md border border-amber-200 bg-white/80 px-1.5 py-0.5 text-[9px] text-amber-900 outline-none focus:border-amber-400"
           [value]="toDatetimeLocalValue(eventAt())"
           (input)="setEventAt($event)"
           aria-label="Дата и время события"
@@ -162,8 +164,8 @@
 
     @if (showTodos()) {
       <textarea
-        rows="3"
-        class="mt-2 w-full resize-none rounded-xl border border-slate-200/80 bg-white/70 px-2.5 py-2 text-[12px] leading-snug outline-none placeholder:text-text-dim focus:border-violet-300"
+        rows="2"
+        class="mt-1.5 w-full resize-none rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1.5 text-[10px] leading-snug outline-none placeholder:text-text-dim focus:border-violet-300"
         placeholder="Каждая строка — задача. Прогресс посчитается сам."
         [value]="todoText()"
         (input)="setTodoText($event)"
@@ -171,17 +173,17 @@
     }
 
     @if (showLink()) {
-      <div class="mt-2 grid grid-cols-2 gap-1.5">
+      <div class="mt-1.5 grid grid-cols-2 gap-1">
         <input
           type="text"
-          class="rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
           placeholder="Название ссылки"
           [value]="linkTitle()"
           (input)="setLinkTitle($event)"
         />
         <input
           type="url"
-          class="rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1 text-[11px] outline-none focus:border-violet-300"
+          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
           placeholder="https://…"
           [value]="linkUrl()"
           (input)="setLinkUrl($event)"
@@ -190,9 +192,9 @@
     }
 
     @if (media().length) {
-      <div class="mt-2 flex flex-wrap gap-1">
+      <div class="mt-1.5 flex flex-wrap gap-1">
         @for (item of media(); track $index; let index = $index) {
-          <span class="flex max-w-full items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[10px] text-text-secondary">
+          <span class="flex max-w-full items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] text-text-secondary">
             <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : '🖼️' }}</span>
             <span class="truncate">{{ item.filename || item.caption || 'медиа' }}</span>
             <button type="button" class="text-text-muted hover:text-rose-600" (click)="removeMedia(index)" aria-label="Убрать">✕</button>
@@ -202,19 +204,19 @@
     }
   </div>
 
-  <div class="mt-2 flex items-center justify-between border-t border-slate-200/70 px-3 py-2">
-    <span class="text-[10px] text-text-dim">Ctrl+Enter — добавить</span>
-    <div class="flex items-center gap-1.5">
+  <div class="mt-1.5 flex items-center justify-between border-t border-slate-200/70 px-2.5 py-1.5">
+    <span class="text-[9px] text-text-dim">Ctrl+Enter</span>
+    <div class="flex items-center gap-1">
       <button
         type="button"
-        class="rounded-full px-3 py-1.5 text-[12px] font-semibold text-text-muted transition hover:bg-slate-100"
+        class="rounded-full px-2.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-slate-100"
         (click)="cancel.emit()"
       >
         Отмена
       </button>
       <button
         type="button"
-        class="rounded-full bg-violet-700 px-4 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-45"
+        class="rounded-full bg-violet-700 px-3 py-1 text-[10px] font-semibold text-white shadow-sm transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-45"
         [disabled]="!canSubmit()"
         (click)="submit()"
       >

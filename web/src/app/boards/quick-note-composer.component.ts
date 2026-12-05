@@ -42,6 +42,9 @@ export interface ComposerPoint {
   imports: [ActorAvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quick-note-composer.component.html',
+  host: {
+    '(document:keydown.escape)': 'onEscape($event)',
+  },
 })
 export class QuickNoteComposerComponent implements OnInit {
   private readonly api = inject(BoardsApiService);
@@ -85,8 +88,8 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly selectedActor = computed<BoardActor | null>(
     () => this.actors().find((actor) => actor.id === this.actorId()) ?? this.actors()[0] ?? null,
   );
-  readonly flipX = computed(() => this.point().clientX + 440 > window.innerWidth);
-  readonly flipY = computed(() => this.point().clientY + 460 > window.innerHeight);
+  readonly flipX = computed(() => this.point().clientX + 380 > window.innerWidth);
+  readonly flipY = computed(() => this.point().clientY + 400 > window.innerHeight);
   readonly canSubmit = computed(
     () =>
       !this.busy() &&
@@ -196,15 +199,19 @@ export class QuickNoteComposerComponent implements OnInit {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      this.cancel.emit();
-      return;
-    }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       this.submit();
     }
+  }
+
+  /** Escape closes the popover from anywhere on the page, not only while it is focused. */
+  onEscape(event: KeyboardEvent): void {
+    if (this.busy()) return;
+    // An open modal sits above the popover and owns Escape while it is visible.
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    event.stopPropagation();
+    this.cancel.emit();
   }
 }
 
