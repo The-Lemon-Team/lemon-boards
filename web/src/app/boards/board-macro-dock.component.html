@@ -1,9 +1,13 @@
-<div class="macro-rail macro-rail--vertical glass-float" aria-label="Быстрые макросы">
-  <div class="macro-rail__label">
-    <span>Макросы</span>
-    <small>быстрый старт</small>
-  </div>
-  <div class="macro-rail__items">
+<aside class="board-island board-tool-panel board-tool-panel--macros" aria-label="Быстрые макросы">
+  <header class="board-tool-panel__head">
+    <span class="board-tool-panel__icon" aria-hidden="true">⚡</span>
+    <div class="min-w-0 flex-1">
+      <h2 class="board-tool-panel__title">Макросы</h2>
+      <p class="board-tool-panel__subtitle">быстрый старт</p>
+    </div>
+  </header>
+
+  <div class="board-tool-panel__body board-tool-panel__body--macros">
     @for (macro of macros; track macro.kind) {
       <button
         type="button"
@@ -22,4 +26,4 @@
       </button>
     }
   </div>
-</div>
+</aside>
