@@ -25,6 +25,9 @@ import {
   boardIntegrationMode,
   buildSeasonsFeedUrl,
   buildTimelinesBoardUrl,
+  parseTimelinesBoardRef,
+  isTimelineBoard,
+  normalizeBoardKind,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -181,4 +184,36 @@ test('board integrations: standalone, Seasons, TimeLines and pass-through modes'
     'http://127.0.0.1:3010/timelines/boards-ideas',
   );
   assert.equal(buildTimelinesBoardUrl('http://127.0.0.1:3010', ''), null);
+});
+
+test('timeline board kind: mode, normalization and link parsing', () => {
+  assert.equal(boardIntegrationMode({ boardKind: 'TIMELINE' }), 'TIMELINES');
+  assert.equal(
+    boardIntegrationMode({ boardKind: 'TIMELINE', seasonsEnabled: true, timelinesEnabled: false }),
+    'TIMELINES',
+  );
+  assert.equal(boardIntegrationMode({ boardKind: 'CANVAS', seasonsEnabled: false }), 'NONE');
+
+  assert.equal(normalizeBoardKind('TIMELINE'), 'TIMELINE');
+  assert.equal(normalizeBoardKind('canvas'), 'CANVAS');
+  assert.equal(normalizeBoardKind(null), 'CANVAS');
+  assert.equal(isTimelineBoard({ boardKind: 'TIMELINE' }), true);
+  assert.equal(isTimelineBoard({ boardKind: 'CANVAS' }), false);
+
+  assert.equal(
+    parseTimelinesBoardRef('http://127.0.0.1:4210/timelines/coding-sessions'),
+    'coding-sessions',
+  );
+  assert.equal(
+    parseTimelinesBoardRef('http://127.0.0.1:3010/api/timelines/boards/board-coding-sessions'),
+    'board-coding-sessions',
+  );
+  assert.equal(parseTimelinesBoardRef('http://127.0.0.1:4210/timelines/coding-sessions?x=1#y'), 'coding-sessions');
+  assert.equal(parseTimelinesBoardRef('timelines/coding-sessions'), 'coding-sessions');
+  assert.equal(parseTimelinesBoardRef('  coding-sessions  '), 'coding-sessions');
+  assert.equal(parseTimelinesBoardRef('board-coding-sessions'), 'board-coding-sessions');
+  assert.equal(parseTimelinesBoardRef('https://example.com/other/path'), null);
+  assert.equal(parseTimelinesBoardRef('http://127.0.0.1:4210/timelines'), null);
+  assert.equal(parseTimelinesBoardRef('not a ref!'), null);
+  assert.equal(parseTimelinesBoardRef(''), null);
 });

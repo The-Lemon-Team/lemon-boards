@@ -2,6 +2,7 @@ import {
   AccentColor,
   BoardAccessContext,
   BoardIntegrationMode,
+  BoardKind,
   BoardMemberPermission,
   BoardMemberRole,
   BoardNoteMedia,
@@ -456,10 +457,13 @@ export function buildNoteExternalId(boardId: string, noteId: string): string {
 export interface BoardIntegrationFlags {
   seasonsEnabled?: boolean | null;
   timelinesEnabled?: boolean | null;
+  /** A `TIMELINE` board always reads from the linked TimeLine, regardless of the flags. */
+  boardKind?: BoardKind | null;
 }
 
 /** UI/API-facing mode: standalone, Seasons, TimeLines, or TimeLines → Seasons pass-through. */
 export function boardIntegrationMode(board: BoardIntegrationFlags): BoardIntegrationMode {
+  if (board.boardKind === 'TIMELINE') return 'TIMELINES';
   const timelines = Boolean(board.timelinesEnabled);
   const seasons = board.seasonsEnabled !== false;
   if (timelines) return seasons ? 'TIMELINES_SEASONS' : 'TIMELINES';
@@ -483,6 +487,58 @@ export function buildTimelinesBoardUrl(baseUrl: string, boardSlugOrId: string | 
   if (!slug) return null;
   const root = (baseUrl || '').replace(/\/+$/, '');
   return `${root}/timelines/${encodeURIComponent(slug)}`;
+}
+
+/* ───────────────────── Timeline boards (read-only diary) ───────────────────── */
+
+const TIMELINES_REF_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
+
+export function normalizeBoardKind(value: unknown): BoardKind {
+  return value === 'TIMELINE' ? 'TIMELINE' : 'CANVAS';
+}
+
+export function isTimelineBoard(board: { boardKind?: BoardKind | null } | null | undefined): boolean {
+  return board?.boardKind === 'TIMELINE';
+}
+
+/**
+ * Extracts the TimeLine board ref from whatever the user pasted:
+ * `http://127.0.0.1:4210/timelines/coding-sessions`,
+ * `http://127.0.0.1:3010/api/timelines/boards/coding-sessions`,
+ * `timelines/coding-sessions`, `coding-sessions`, `board-coding-sessions`.
+ * Returns `null` for anything that cannot be a board ref.
+ */
+export function parseTimelinesBoardRef(input: string | null | undefined): string | null {
+  const raw = (input || '').trim();
+  if (!raw) return null;
+
+  const clean = (candidate: string): string | null => {
+    let value = candidate.trim();
+    try {
+      value = decodeURIComponent(value);
+    } catch {
+      return null;
+    }
+    return TIMELINES_REF_RE.test(value) ? value : null;
+  };
+
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+    try {
+      const path = new URL(raw).pathname;
+      const parts = path.split('/').filter(Boolean);
+      const at = parts.lastIndexOf('timelines');
+      if (at < 0) return null;
+      const tail = parts.slice(at + 1).filter((part) => part !== 'boards');
+      return tail.length === 1 ? clean(tail[0]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const withoutQuery = raw.split(/[?#]/)[0].replace(/^\/+/, '');
+  const segments = withoutQuery.split('/').filter(Boolean);
+  const last = segments[segments.length - 1];
+  return last ? clean(last) : null;
 }
 
 /* ─────────────────────────── Misc helpers ─────────────────────────── */

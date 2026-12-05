@@ -6,6 +6,13 @@
  */
 
 export type BoardPrivacy = 'PUBLIC' | 'PRIVATE';
+/**
+ * `CANVAS` is the bounded map. `TIMELINE` is a read-only diary backed by a linked
+ * Lemon Universe TimeLine: the feed is the whole board, there is no map.
+ */
+export type BoardKind = 'CANVAS' | 'TIMELINE';
+/** Where a note's content was authored: locally or in the linked TimeLine. */
+export type NoteOrigin = 'NATIVE' | 'TIMELINES';
 export type BoardMemberRole = 'OWNER' | 'EDITOR' | 'MEMBER' | 'AGENT' | 'VIEWER';
 export type ProfileType = 'HUMAN' | 'AGENT' | 'GM';
 export type WorkstationUser = 'ПК-1' | 'ПК-2' | 'ПК-3';
@@ -69,11 +76,24 @@ export interface BoardMemberView {
   createdAt: string;
 }
 
+/** Link from a note back to the TimeLine entry it mirrors. */
+export interface BoardNoteSource {
+  system: 'timelines';
+  noteId: string;
+  /** TimeLine note headline (the `title` column, not the text). */
+  title: string | null;
+  /** `thought` | `action` — kept for the feed badge. */
+  type: string | null;
+  /** Browser URL of the linked TimeLine board. */
+  url: string | null;
+}
+
 export interface BoardView {
   id: string;
   slug: string;
   title: string;
   description: string | null;
+  boardKind: BoardKind;
   width: number;
   height: number;
   style: BoardStyleConfig;
@@ -92,6 +112,14 @@ export interface BoardView {
   timelinesBoardId: string | null;
   timelinesBoardSlug: string | null;
   timelinesBoardUrl: string | null;
+  /** Link the user pasted when creating a `TIMELINE` board. */
+  timelinesLink: string | null;
+  /** Last successful pull from the linked TimeLine. */
+  timelinesSyncedAt: string | null;
+  /** Set once the full history has been pulled; later syncs only refresh the recent window. */
+  timelinesBackfilledAt: string | null;
+  /** Last pull error, shown as a badge; the feed keeps working on the snapshot. */
+  timelinesSyncError: string | null;
   /** Derived mode used by the UI and integration panel. */
   integrationMode: BoardIntegrationMode;
   isArchived: boolean;
@@ -183,6 +211,15 @@ export interface BoardNoteView {
   /** Mirrored TimeLines note id when the board has a TimeLines integration. */
   timelinesNoteId: string | null;
   timelinesSyncedAt: string | null;
+  origin: NoteOrigin;
+  /** Present only for mirrored TimeLine entries. */
+  source: BoardNoteSource | null;
+  /** When the entry happened (mirrored `dateKey + time`, Moscow time). */
+  occurredAt: string | null;
+  /** Locally hidden from the diary; the row is kept for restore. */
+  hiddenAt: string | null;
+  /** Content is authored locally; a mirrored note is read-only. */
+  isEditable: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -214,6 +251,25 @@ export interface CreateBoardInput {
 export type UpdateBoardInput = Partial<CreateBoardInput> & {
   isArchived?: boolean;
 };
+
+/** Create a `TIMELINE` board from a pasted TimeLine link/ref and backfill its history. */
+export interface CreateBoardFromTimelinesInput {
+  link: string;
+  title?: string;
+}
+
+/** Result of a pull from the linked TimeLine (backfill or incremental sync). */
+export interface TimelinesSyncReport {
+  boardSlug: string;
+  sourceBoardSlug: string | null;
+  imported: number;
+  updated: number;
+  skipped: number;
+  /** False when the TimeLine was unreachable; the local snapshot stays intact. */
+  synced: boolean;
+  backfill: boolean;
+  error?: string;
+}
 
 export interface BoardMemberInput {
   profileId: string;
@@ -302,6 +358,8 @@ export interface BoardNoteFilters {
   pinnedOnly?: boolean;
   search?: string;
   workstationUser?: WorkstationUser;
+  /** Include locally hidden diary entries (they are kept for restore). */
+  includeHidden?: boolean;
 }
 
 export interface DeckSeasonsSyncStatus {
