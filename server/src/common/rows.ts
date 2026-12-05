@@ -2,6 +2,7 @@ import {
   AccentColor,
   BoardMemberView,
   BoardNoteMedia,
+  BoardNoteSource,
   BoardNoteView,
   BoardStyleConfig,
   BoardTodoItem,
@@ -15,6 +16,7 @@ import {
   computeTodoProgress,
   mediaKindFromMime,
   normalizeAccentColor,
+  normalizeBoardKind,
   normalizeBoardStyle,
   normalizeNoteStyle,
   normalizePrivacy,
@@ -42,10 +44,15 @@ export interface BoardRow {
   seasons_stream_slug: string;
   seasons_feed_slug: string;
   seasons_enabled: boolean;
+  board_kind: string;
   timelines_enabled: boolean;
   timelines_board_id: string | null;
   timelines_board_slug: string | null;
   timelines_board_url: string | null;
+  timelines_link: string | null;
+  timelines_synced_at: Date | string | null;
+  timelines_backfilled_at: Date | string | null;
+  timelines_sync_error: string | null;
   is_archived: boolean;
   is_default: boolean;
   notes_count?: string | number;
@@ -98,6 +105,11 @@ export interface NoteRow {
   seasons_synced_at: Date | string | null;
   timelines_note_id: string | null;
   timelines_synced_at: Date | string | null;
+  source_note_id: string | null;
+  occurred_at: Date | string | null;
+  source_synced_at: Date | string | null;
+  source_payload: unknown;
+  hidden_at: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -124,11 +136,13 @@ export function mapMemberRow(row: BoardMemberRow): BoardMemberView {
 
 export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView {
   const size = clampBoardSize(Number(row.width), Number(row.height));
+  const boardKind = normalizeBoardKind(row.board_kind);
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
     description: row.description,
+    boardKind,
     width: size.width,
     height: size.height,
     style: normalizeBoardStyle(row.style as Partial<BoardStyleConfig> | null),
@@ -145,9 +159,14 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     timelinesBoardId: row.timelines_board_id,
     timelinesBoardSlug: row.timelines_board_slug,
     timelinesBoardUrl: row.timelines_board_url,
+    timelinesLink: row.timelines_link,
+    timelinesSyncedAt: toIso(row.timelines_synced_at),
+    timelinesBackfilledAt: toIso(row.timelines_backfilled_at),
+    timelinesSyncError: row.timelines_sync_error,
     integrationMode: boardIntegrationMode({
       seasonsEnabled: row.seasons_enabled !== false,
       timelinesEnabled: Boolean(row.timelines_enabled),
+      boardKind,
     }),
     isArchived: Boolean(row.is_archived),
     isDefault: Boolean(row.is_default),
@@ -206,9 +225,34 @@ export function normalizeMediaRows(raw: unknown): BoardNoteMedia[] {
   return result;
 }
 
+export function parseSourcePayload(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
 export function mapNoteRow(row: NoteRow): BoardNoteView {
   const createdAt = toIso(row.created_at) ?? new Date().toISOString();
   const todoItems = normalizeTodoRows(row.todo_items, createdAt);
+  const payload = parseSourcePayload(row.source_payload);
+  const source: BoardNoteSource | null = row.source_note_id
+    ? {
+        system: 'timelines',
+        noteId: row.source_note_id,
+        title: typeof payload.title === 'string' ? payload.title : null,
+        type: typeof payload.type === 'string' ? payload.type : null,
+        url: typeof payload.url === 'string' ? payload.url : null,
+      }
+    : null;
   return {
     id: row.id,
     boardId: row.board_id,
@@ -242,6 +286,11 @@ export function mapNoteRow(row: NoteRow): BoardNoteView {
     seasonsSyncedAt: toIso(row.seasons_synced_at),
     timelinesNoteId: row.timelines_note_id,
     timelinesSyncedAt: toIso(row.timelines_synced_at),
+    origin: source ? 'TIMELINES' : 'NATIVE',
+    source,
+    occurredAt: toIso(row.occurred_at),
+    hiddenAt: toIso(row.hidden_at),
+    isEditable: source === null,
     createdAt,
     updatedAt: toIso(row.updated_at) ?? createdAt,
   };

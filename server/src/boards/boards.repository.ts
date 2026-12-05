@@ -6,8 +6,9 @@ import { BoardMemberRow, BoardRow, NoteRow } from '../common/rows';
 const BOARD_COLUMNS = new Set([
   'id', 'slug', 'title', 'description', 'width', 'height', 'style', 'privacy', 'allow_agents',
   'owner_profile_id', 'owner_profile_name', 'default_actor_id', 'tower_element',
-  'seasons_stream_slug', 'seasons_feed_slug', 'seasons_enabled',
+  'seasons_stream_slug', 'seasons_feed_slug', 'seasons_enabled', 'board_kind',
   'timelines_enabled', 'timelines_board_id', 'timelines_board_slug', 'timelines_board_url',
+  'timelines_link', 'timelines_synced_at', 'timelines_backfilled_at', 'timelines_sync_error',
   'is_archived', 'is_default',
 ]);
 
@@ -16,13 +17,14 @@ const NOTE_COLUMNS = new Set([
   'actor_accent', 'actor_title', 'workstation_user', 'author_profile_id', 'author_profile_name',
   'content', 'status_emoji', 'accent_color', 'has_pin', 'is_pinned', 'pinned_at', 'tags',
   'link_title', 'link_url', 'media', 'todo_items', 'event_at', 'seasons_note_id', 'seasons_synced_at',
-  'timelines_note_id', 'timelines_synced_at',
+  'timelines_note_id', 'timelines_synced_at', 'source_note_id', 'occurred_at', 'source_synced_at',
+  'source_payload', 'hidden_at',
 ]);
 
 function serialize(key: string, value: unknown): unknown {
   if (value === undefined) return undefined;
   if (value === null) return null;
-  if (key === 'media' || key === 'todo_items' || key === 'style') {
+  if (key === 'media' || key === 'todo_items' || key === 'style' || key === 'source_payload') {
     return typeof value === 'string' ? value : JSON.stringify(value);
   }
   return value;
@@ -140,6 +142,7 @@ export class BoardsRepository {
          AND ($6::text IS NULL OR content ILIKE '%' || $6 || '%'
               OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE t ILIKE '%' || $6 || '%'))
          AND ($7::text IS NULL OR workstation_user = $7)
+         AND ($8::boolean IS TRUE OR hidden_at IS NULL)
        ORDER BY is_pinned DESC, pinned_at DESC NULLS LAST, z_index ASC, created_at ASC`,
       [
         boardId,
@@ -149,9 +152,115 @@ export class BoardsRepository {
         Boolean(filters.pinnedOnly),
         filters.search?.trim() || null,
         filters.workstationUser?.trim() || null,
+        Boolean(filters.includeHidden),
       ],
     );
     return res.rows;
+  }
+
+  /**
+   * Idempotent mirror of a TimeLine entry. Insert-or-update by `(board_id, source_note_id)`;
+   * the update only touches content fields and only when they actually changed, so repeated
+   * syncs do not churn `updated_at` or overwrite local pin / style / placement.
+   * Returns `null` when the entry already exists with identical content.
+   */
+  async upsertSourceNote(fields: {
+    id: string;
+    boardId: string;
+    x: number;
+    y: number;
+    zIndex: number;
+    width: number;
+    style: string;
+    actorId: string | null;
+    actorName: string;
+    actorAvatar: string | null;
+    actorAccent: string | null;
+    actorTitle: string | null;
+    authorProfileId: string | null;
+    authorProfileName: string | null;
+    content: string;
+    statusEmoji: string | null;
+    tags: string[];
+    media: unknown;
+    occurredAt: string;
+    sourceNoteId: string;
+    sourceSyncedAt: string;
+    sourcePayload: Record<string, unknown>;
+    createdAt: string;
+  }): Promise<{ row: NoteRow; inserted: boolean } | null> {
+    const res = await this.db.query<NoteRow & { inserted: boolean }>(
+      `INSERT INTO board_notes (
+         id, board_id, x, y, z_index, width, style, actor_id, actor_name, actor_avatar, actor_accent,
+         actor_title, author_profile_id, author_profile_name, content, status_emoji, accent_color,
+         has_pin, is_pinned, tags, media, todo_items, occurred_at, source_note_id, source_synced_at,
+         source_payload, created_at, updated_at
+       ) VALUES (
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+         $12, $13, $14, $15, $16, 'lavender',
+         TRUE, FALSE, $17, $18::jsonb, '[]'::jsonb, $19, $20, $21,
+         $22::jsonb, $23, $23
+       )
+       ON CONFLICT (board_id, source_note_id) WHERE source_note_id IS NOT NULL
+       DO UPDATE SET
+         actor_id = EXCLUDED.actor_id,
+         actor_name = EXCLUDED.actor_name,
+         actor_avatar = EXCLUDED.actor_avatar,
+         actor_accent = EXCLUDED.actor_accent,
+         actor_title = EXCLUDED.actor_title,
+         author_profile_id = EXCLUDED.author_profile_id,
+         author_profile_name = EXCLUDED.author_profile_name,
+         content = EXCLUDED.content,
+         status_emoji = EXCLUDED.status_emoji,
+         tags = EXCLUDED.tags,
+         media = EXCLUDED.media,
+         occurred_at = EXCLUDED.occurred_at,
+         source_synced_at = EXCLUDED.source_synced_at,
+         source_payload = EXCLUDED.source_payload,
+         updated_at = NOW()
+       WHERE board_notes.content IS DISTINCT FROM EXCLUDED.content
+          OR board_notes.actor_id IS DISTINCT FROM EXCLUDED.actor_id
+          OR board_notes.actor_name IS DISTINCT FROM EXCLUDED.actor_name
+          OR board_notes.actor_avatar IS DISTINCT FROM EXCLUDED.actor_avatar
+          OR board_notes.actor_accent IS DISTINCT FROM EXCLUDED.actor_accent
+          OR board_notes.actor_title IS DISTINCT FROM EXCLUDED.actor_title
+          OR board_notes.author_profile_id IS DISTINCT FROM EXCLUDED.author_profile_id
+          OR board_notes.author_profile_name IS DISTINCT FROM EXCLUDED.author_profile_name
+          OR board_notes.status_emoji IS DISTINCT FROM EXCLUDED.status_emoji
+          OR board_notes.tags IS DISTINCT FROM EXCLUDED.tags
+          OR board_notes.media IS DISTINCT FROM EXCLUDED.media
+          OR board_notes.occurred_at IS DISTINCT FROM EXCLUDED.occurred_at
+          OR board_notes.source_payload IS DISTINCT FROM EXCLUDED.source_payload
+       RETURNING *, (xmax::text::bigint = 0) AS inserted`,
+      [
+        fields.id,
+        fields.boardId,
+        fields.x,
+        fields.y,
+        fields.zIndex,
+        fields.width,
+        fields.style,
+        fields.actorId,
+        fields.actorName,
+        fields.actorAvatar,
+        fields.actorAccent,
+        fields.actorTitle,
+        fields.authorProfileId,
+        fields.authorProfileName,
+        fields.content,
+        fields.statusEmoji,
+        fields.tags,
+        JSON.stringify(fields.media ?? []),
+        fields.occurredAt,
+        fields.sourceNoteId,
+        fields.sourceSyncedAt,
+        JSON.stringify(fields.sourcePayload ?? {}),
+        fields.createdAt,
+      ],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return { row, inserted: Boolean(row.inserted) };
   }
 
   async findNoteById(id: string): Promise<NoteRow | null> {
