@@ -46,8 +46,9 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
 9. **Fullscreen fit** — the workspace canvas fills the viewport under the app header, never
    scrolls, and auto-fits the board (`scale = fitScale × zoom`). Floating topbar/toolbar are
    islands over the canvas, not layout blocks.
-10. **Macros** — the six-card top rail (music, photo, video, calendar, todolist, idea) is a
-   shortcut, not a separate entity: it opens the normal composer prefilled with the matching
+10. **Macros** — the six-card vertical menu on the right (music, photo, video, calendar,
+   todolist, idea) is pinned to the top and grows downwards. It is a shortcut, not a separate
+   entity: it opens the normal composer prefilled with the matching
    `AUDIO/PHOTO/VIDEO/CALENDAR/TODO/IDEA` style, title, tag and (for calendar) `eventAt`.
    Resulting notes obey the same privacy, validation and clamping rules.
 
