@@ -51,7 +51,7 @@ export class BoardsSeedService implements OnModuleInit {
       const ideas: SeedNote[] = [
         {
           x: 280,
-          y: 300,
+          y: 450,
           style: 'MESSAGE',
           accentColor: 'lavender',
           actorId: 'actor-alexey',
@@ -66,7 +66,7 @@ export class BoardsSeedService implements OnModuleInit {
         },
         {
           x: 760,
-          y: 280,
+          y: 430,
           style: 'CLUSTER',
           accentColor: 'mint',
           actorId: 'actor-alisa',
@@ -76,7 +76,7 @@ export class BoardsSeedService implements OnModuleInit {
         },
         {
           x: 1240,
-          y: 300,
+          y: 450,
           style: 'STICKY',
           accentColor: 'lemon',
           actorId: 'actor-easy',
@@ -87,7 +87,7 @@ export class BoardsSeedService implements OnModuleInit {
         },
         {
           x: 280,
-          y: 740,
+          y: 900,
           style: 'TODO',
           accentColor: 'peach',
           actorId: 'actor-professor',
@@ -104,7 +104,7 @@ export class BoardsSeedService implements OnModuleInit {
         },
         {
           x: 760,
-          y: 740,
+          y: 900,
           style: 'PHOTO',
           accentColor: 'sky',
           actorId: 'actor-ansy',
@@ -123,7 +123,7 @@ export class BoardsSeedService implements OnModuleInit {
         },
         {
           x: 1240,
-          y: 740,
+          y: 900,
           style: 'AUDIO',
           accentColor: 'rose',
           actorId: 'actor-yunosha',
