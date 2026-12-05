@@ -14,72 +14,185 @@
   </div>
 } @else {
   @if (store.board(); as board) {
-    <div class="board-fullscreen">
-      <app-board-canvas
-        [board]="board"
-        [notes]="store.visibleNotes()"
-        [zoom]="store.zoom()"
-        [focusedNoteId]="focusedNoteId()"
-        [canPin]="store.canPin()"
-        [canEdit]="store.canPost()"
-        [canDelete]="store.canPost()"
-        (canvasClick)="onCanvasClick($event)"
-        (noteMoved)="store.moveNote($event.note, $event.x, $event.y)"
-        (noteActivated)="store.bringToFront($event)"
-        (noteEdit)="onEdit($event)"
-        (noteDelete)="onDeleteNote($event.id)"
-        (notePin)="onPin($event)"
-        (tagClick)="store.toggleTag($event)"
-        (todoToggle)="onTodoToggle($event)"
-      />
+    <div
+      class="board-fullscreen"
+      [style]="styleVars()"
+      [class.board-fullscreen--chat-closed]="!chatOpen()"
+      [class.board-fullscreen--left-closed]="!leftOpen()"
+      [class.board-fullscreen--right-closed]="!rightOpen()"
+      [class.board-fullscreen--panel]="headerPanel() !== null"
+      [class.board-fullscreen--feed]="viewMode() === 'feed'"
+      [class.board-fullscreen--dark]="board.style.isDark"
+    >
+      @if (viewMode() === 'feed') {
+        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+          <app-board-scenery [preset]="board.style.preset" />
+        </div>
 
-      <div class="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col items-center gap-3 px-3 pt-3">
-        <div class="glass-float pointer-events-auto w-full max-w-[1560px] rounded-3xl px-4 py-2.5">
+        <app-board-feed-view
+          [notes]="feedNotes()"
+          [canPost]="store.canPost()"
+          [canPin]="store.canPin()"
+          [canEdit]="store.canPost()"
+          [canDelete]="store.canPost()"
+          (addNote)="openComposerAtCenter()"
+          (switchToBoard)="setViewMode('board')"
+          (edit)="onEdit($event)"
+          (remove)="onDeleteNote($event.id)"
+          (pin)="onPin($event)"
+          (tagClick)="store.toggleTag($event)"
+          (todoToggle)="onTodoToggle($event)"
+        />
+      } @else {
+        <app-board-canvas
+          [board]="board"
+          [notes]="store.visibleNotes()"
+          [focusedNoteId]="focusedNoteId()"
+          [canPin]="store.canPin()"
+          [canEdit]="store.canPost()"
+          [canDelete]="store.canPost()"
+          (canvasClick)="onCanvasClick($event)"
+          (noteMoved)="store.moveNote($event.note, $event.x, $event.y)"
+          (noteActivated)="store.bringToFront($event)"
+          (noteEdit)="onEdit($event)"
+          (noteDelete)="onDeleteNote($event.id)"
+          (notePin)="onPin($event)"
+          (tagClick)="store.toggleTag($event)"
+          (todoToggle)="onTodoToggle($event)"
+        />
+      }
+
+      <div class="board-top-island">
+        <div class="board-island pointer-events-auto w-full max-w-[1560px] rounded-3xl px-4 py-2.5">
           <app-board-topbar
             [board]="board"
             [seasons]="store.seasons()"
             [stats]="stats()"
             [busy]="store.busy()"
+            [activePanel]="headerPanel()"
+            [resourceCount]="store.resourceCount()"
+            [activeFilterCount]="store.activeFilterCount()"
+            [macrosOpen]="rightOpen()"
+            [viewMode]="viewMode()"
             (settings)="openSettings()"
             (syncSeasons)="store.syncSeasons()"
-            (togglePinned)="pinnedOpen.set(!pinnedOpen())"
+            (togglePinned)="leftOpen.set(!leftOpen())"
+            (toggleMacros)="rightOpen.set(!rightOpen())"
             (addNote)="openComposerAtCenter()"
+            (panelToggle)="toggleHeaderPanel($event)"
+            (viewModeChange)="setViewMode($event)"
           />
         </div>
+
+        @if (headerPanel(); as panel) {
+          <div id="board-panel-section" class="board-panel-slot" role="region" aria-label="Панель доски">
+            @if (panel === 'resources') {
+              <app-board-resources-panel
+                [board]="board"
+                [integrations]="store.integrations()"
+                [canManage]="store.canManage()"
+                layout="section"
+                [closable]="true"
+                (configure)="openSettings()"
+                (syncSeasons)="store.syncSeasons()"
+                (close)="headerPanel.set(null)"
+              />
+            } @else {
+              <app-board-toolbar
+                [filters]="store.filters()"
+                [tags]="store.tags()"
+                [actors]="store.actors()"
+                [hasActiveFilters]="store.hasActiveFilters()"
+                layout="section"
+                [closable]="true"
+                (actorChange)="store.setFilter({ actorId: $event })"
+                (styleChange)="store.setFilter({ style: $event })"
+                (pinnedToggle)="store.setFilter({ pinnedOnly: !store.filters().pinnedOnly })"
+                (tagToggle)="store.toggleTag($event)"
+                (clear)="store.resetFilters()"
+                (close)="headerPanel.set(null)"
+              />
+            }
+          </div>
+        }
+
+        <app-board-search-island
+          [search]="store.filters().search"
+          [resultCount]="store.visibleNotes().length"
+          (searchChange)="onSearch($event)"
+          (clear)="onSearch('')"
+        />
       </div>
 
-      <div class="pointer-events-none absolute right-3 top-[132px] z-30 max-h-[calc(100vh-152px)] overflow-y-auto">
-        <div class="pointer-events-auto">
+      @if (viewMode() === 'board') {
+      <button
+        type="button"
+        class="board-rail-toggle board-rail-toggle--left"
+        [class.board-rail-toggle--active]="leftOpen()"
+        [attr.aria-expanded]="leftOpen()"
+        [attr.aria-label]="leftOpen() ? 'Скрыть сообщения' : 'Показать сообщения'"
+        (click)="leftOpen.set(!leftOpen())"
+        title="Сообщения"
+      >
+        {{ leftOpen() ? '‹' : '📌' }}
+      </button>
+
+      @if (leftOpen()) {
+        <div class="board-hud-left">
+          <app-pinned-tray
+            [notes]="store.pinnedNotes()"
+            [canPin]="store.canPin()"
+            (focus)="focusNote($event)"
+            (unpin)="onPin($event)"
+            (close)="leftOpen.set(false)"
+          />
+
+          <app-board-message-history
+            [notes]="store.notes()"
+            [boardId]="board.id"
+            (focus)="focusNote($event)"
+            (pin)="onPin($event)"
+            (tagClick)="store.toggleTag($event)"
+          />
+        </div>
+      }
+
+      <button
+        type="button"
+        class="board-rail-toggle board-rail-toggle--right"
+        [class.board-rail-toggle--active]="rightOpen()"
+        [attr.aria-expanded]="rightOpen()"
+        [attr.aria-label]="rightOpen() ? 'Скрыть макросы' : 'Показать макросы'"
+        (click)="rightOpen.set(!rightOpen())"
+        title="Макросы"
+      >
+        {{ rightOpen() ? '›' : '⚡' }}
+      </button>
+
+      @if (rightOpen()) {
+        <div id="board-macros-panel" class="board-hud-right">
           <app-board-macro-dock (picked)="onMacroPick($event)" />
         </div>
-      </div>
+      }
 
-      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-3">
-        <div class="pointer-events-auto w-full max-w-[1240px]">
-          <app-board-toolbar
-            [filters]="store.filters()"
-            [tags]="store.tags()"
-            [actors]="store.actors()"
-            [zoom]="store.zoom()"
-            [hasActiveFilters]="store.hasActiveFilters()"
-            (searchChange)="onSearch($event)"
-            (actorChange)="store.setFilter({ actorId: $event })"
-            (styleChange)="store.setFilter({ style: $event })"
-            (pinnedToggle)="store.setFilter({ pinnedOnly: !store.filters().pinnedOnly })"
-            (tagToggle)="store.toggleTag($event)"
-            (clear)="store.resetFilters()"
-            (zoomIn)="store.zoomIn()"
-            (zoomOut)="store.zoomOut()"
-            (zoomReset)="store.resetZoom()"
-          />
-        </div>
-      </div>
+      <app-board-chat-dock
+        [board]="board"
+        [actors]="store.actors()"
+        [selectedActorId]="store.selectedActorId()"
+        [canPost]="store.canPost()"
+        [busy]="store.busy()"
+        [collapsed]="!chatOpen()"
+        (send)="onChatSend($event)"
+        (actorChange)="onActorChange($event)"
+        (toggle)="chatOpen.set(!chatOpen())"
+      />
+      }
 
       @if (store.notes().length > 0 && store.visibleNotes().length === 0) {
         <div
           class="pointer-events-auto absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-amber-200 bg-amber-50/95 px-4 py-2 text-[12px] text-amber-900 shadow-float backdrop-blur"
         >
-          <span>Под фильтры не попала ни одна заметка.</span>
+          <span>Под фильтры не попало ни одно сообщение.</span>
           <button
             type="button"
             class="rounded-full border border-amber-300 px-3 py-1 text-[11px] font-semibold transition hover:bg-amber-100"
@@ -88,16 +201,6 @@
             Сбросить
           </button>
         </div>
-      }
-
-      @if (pinnedOpen()) {
-        <app-pinned-tray
-          [notes]="store.pinnedNotes()"
-          [canPin]="store.canPin()"
-          (focus)="focusNote($event)"
-          (unpin)="onPin($event)"
-          (close)="pinnedOpen.set(false)"
-        />
       }
 
       @if (composerPoint(); as point) {
@@ -133,6 +236,7 @@
         <app-board-settings-modal
           [board]="board"
           [seasons]="store.seasons()"
+          [integrations]="store.integrations()"
           [busy]="store.busy()"
           (save)="saveSettings($event)"
           (addMember)="addMember($event)"

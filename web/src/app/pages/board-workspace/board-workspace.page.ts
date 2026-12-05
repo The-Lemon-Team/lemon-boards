@@ -1,19 +1,27 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { BoardMemberInput, BoardNoteView, NoteStyle, UpdateBoardInput, UpdateNoteInput } from '@lemon/boards-sdk';
+import { ChatSendEvent } from '@lemon/universe-ui';
+import { BoardChatDockComponent } from '../../boards/board-chat-dock.component';
+import { BoardFeedViewComponent } from '../../boards/board-feed-view.component';
+import { BoardMessageHistoryComponent } from '../../boards/board-message-history.component';
+import { BoardSearchIslandComponent } from '../../boards/board-search-island.component';
 import { BoardWorkspaceStore } from '../../core/board-workspace.store';
+import { BoardViewMode, persistBoardViewMode, readBoardViewMode } from '../../core/board-view-mode';
 import { ToastService } from '../../core/toast.service';
 import { BoardCanvasComponent } from '../../boards/board-canvas.component';
 import { BoardMacroDockComponent } from '../../boards/board-macro-dock.component';
 import { BoardMacroKind } from '../../boards/board-macro-dock.component';
-import { defaultEventAt } from '../../core/board-style.utils';
+import { boardStyleVars, defaultEventAt } from '../../core/board-style.utils';
 import { BoardSettingsModalComponent } from '../../boards/board-settings-modal.component';
-import { BoardStatsView, BoardTopbarComponent } from '../../boards/board-topbar.component';
+import { BoardResourcesPanelComponent } from '../../boards/board-resources-panel.component';
+import { BoardHeaderPanel, BoardStatsView, BoardTopbarComponent } from '../../boards/board-topbar.component';
 import { BoardToolbarComponent } from '../../boards/board-toolbar.component';
 import { NoteEditModalComponent } from '../../boards/note-edit-modal.component';
 import { PinnedTrayComponent } from '../../boards/pinned-tray.component';
 import { ComposerPoint, QuickNoteComposerComponent } from '../../boards/quick-note-composer.component';
+import { BoardSceneryComponent } from '../../shared/board-scenery.component';
 
 interface ComposerPrefill {
   style: NoteStyle;
@@ -39,9 +47,15 @@ const MACRO_PREFILL: Record<BoardMacroKind, ComposerPrefill> = {
   standalone: true,
   imports: [
     BoardTopbarComponent,
-    BoardToolbarComponent,
     BoardCanvasComponent,
+    BoardFeedViewComponent,
+    BoardSceneryComponent,
     BoardMacroDockComponent,
+    BoardSearchIslandComponent,
+    BoardChatDockComponent,
+    BoardMessageHistoryComponent,
+    BoardResourcesPanelComponent,
+    BoardToolbarComponent,
     PinnedTrayComponent,
     QuickNoteComposerComponent,
     NoteEditModalComponent,
@@ -54,6 +68,7 @@ const MACRO_PREFILL: Record<BoardMacroKind, ComposerPrefill> = {
 export class BoardWorkspacePage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
+  private readonly canvas = viewChild(BoardCanvasComponent);
   private subscription?: Subscription;
   private focusTimer?: ReturnType<typeof setTimeout>;
 
@@ -62,8 +77,17 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   readonly composerPrefill = signal<ComposerPrefill>(EMPTY_PREFILL);
   readonly editingNote = signal<BoardNoteView | null>(null);
   readonly settingsOpen = signal(false);
-  readonly pinnedOpen = signal(false);
+  readonly viewMode = signal<BoardViewMode>(readBoardViewMode());
+  readonly headerPanel = signal<BoardHeaderPanel | null>(null);
+  readonly leftOpen = signal(typeof window === 'undefined' ? true : window.innerWidth >= 1200);
+  readonly rightOpen = signal(typeof window === 'undefined' ? true : window.innerWidth >= 900);
+  readonly chatOpen = signal(true);
   readonly focusedNoteId = signal<string | null>(null);
+
+  readonly styleVars = computed<Record<string, string>>(() => {
+    const board = this.store.board();
+    return board ? boardStyleVars(board.style) : {};
+  });
 
   readonly stats = computed<BoardStatsView>(() => ({
     notes: this.store.notes().length,
@@ -71,6 +95,13 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     media: this.store.mediaCount(),
     todo: this.store.todoProgress(),
   }));
+
+  /** The feed is chronological (oldest first); coordinates are irrelevant there. */
+  readonly feedNotes = computed(() =>
+    [...this.store.visibleNotes()].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    ),
+  );
 
   ngOnInit(): void {
     this.subscription = this.route.paramMap.subscribe((params) => {
@@ -132,6 +163,22 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     if (note) this.composerPoint.set(null);
   }
 
+  /** Chat composer writes a normal board note at the canvas centre. */
+  onChatSend(event: ChatSendEvent): void {
+    const board = this.store.board();
+    if (!board) return;
+    // Spread consecutive chat messages around the centre instead of stacking them exactly.
+    const slot = this.store.notes().length % 5;
+    const offset = slot - 2;
+    void this.store.createNote({
+      x: Math.round(board.width / 2 + offset * 64),
+      y: Math.round(board.height / 2 + offset * 38),
+      content: event.text,
+      style: 'MESSAGE',
+      tags: event.tags,
+    });
+  }
+
   onActorChange(actorId: string | null): void {
     this.store.selectActor(actorId);
   }
@@ -142,6 +189,18 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
       return;
     }
     this.settingsOpen.set(true);
+  }
+
+  toggleHeaderPanel(panel: BoardHeaderPanel): void {
+    this.headerPanel.update((current) => (current === panel ? null : panel));
+  }
+
+  setViewMode(mode: BoardViewMode): void {
+    if (this.viewMode() === mode) return;
+    this.viewMode.set(mode);
+    persistBoardViewMode(mode);
+    this.composerPoint.set(null);
+    if (mode === 'board') this.canvas()?.resetView();
   }
 
   onSearch(search: string): void {
@@ -173,13 +232,9 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   }
 
   focusNote(note: BoardNoteView): void {
-    this.pinnedOpen.set(false);
     this.focusedNoteId.set(note.id);
+    this.canvas()?.centerOnNote(note);
     if (this.focusTimer) clearTimeout(this.focusTimer);
-    this.focusTimer = setTimeout(() => {
-      const element = document.querySelector(`[data-note-id="${CSS.escape(note.id)}"]`);
-      element?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-    }, 30);
     this.focusTimer = setTimeout(() => this.focusedNoteId.set(null), 2400);
   }
 
@@ -197,10 +252,14 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   }
 
   private resetOverlays(): void {
+    this.canvas()?.resetView();
     this.composerPoint.set(null);
     this.editingNote.set(null);
     this.settingsOpen.set(false);
-    this.pinnedOpen.set(false);
+    this.headerPanel.set(null);
+    this.leftOpen.set(typeof window === 'undefined' ? true : window.innerWidth >= 1200);
+    this.rightOpen.set(typeof window === 'undefined' ? true : window.innerWidth >= 900);
+    this.chatOpen.set(true);
     this.focusedNoteId.set(null);
   }
 }
