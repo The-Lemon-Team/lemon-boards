@@ -15,6 +15,7 @@ import { TodoProgressComponent } from '../shared/todo-progress.component';
 })
 export class BoardNoteCardComponent {
   readonly note = input.required<BoardNoteView>();
+  readonly fluid = input(false);
   readonly canPin = input(true);
   readonly canEdit = input(true);
   readonly canDelete = input(true);

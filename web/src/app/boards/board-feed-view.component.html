@@ -1,0 +1,50 @@
+<div #feedScroll class="board-feed-view board-scroll" (scroll)="onScroll($event)">
+  <div class="board-feed-view__column" [style.max-width.px]="feedWidth()">
+    <app-board-feed-guide
+      [growthLevel]="growthLevel()"
+      [maxGrowth]="maxGrowth"
+      [width]="feedWidth()"
+      [noteCount]="notes().length"
+      [canPost]="canPost()"
+      (add)="addNote.emit()"
+      (toBoard)="switchToBoard.emit()"
+      (reset)="resetGrowth()"
+    />
+
+    <div class="board-feed">
+      <span class="board-feed__spine" aria-hidden="true"></span>
+
+      @for (note of notes(); track note.id; let index = $index) {
+        <div class="board-feed__row" [class.board-feed__row--left]="index % 2 === 0">
+          <span class="board-feed__node" aria-hidden="true"></span>
+          <div class="board-feed__card">
+            <app-board-note-card
+              [note]="note"
+              [fluid]="true"
+              [canPin]="canPin()"
+              [canEdit]="canEdit()"
+              [canDelete]="canDelete()"
+              (edit)="edit.emit($event)"
+              (remove)="remove.emit($event)"
+              (pin)="pin.emit($event)"
+              (tagClick)="tagClick.emit($event)"
+              (todoToggle)="todoToggle.emit($event)"
+            />
+          </div>
+        </div>
+      } @empty {
+        <div class="board-feed__empty">
+          <strong>Лента пока пустая</strong>
+          <span>Добавьте первую заметку — она встанет на пунктирную ось времени.</span>
+        </div>
+      }
+
+      @if (canPost()) {
+        <button type="button" class="board-feed__add" (click)="addNote.emit()">
+          <span aria-hidden="true">＋</span>
+          <span>Добавить заметку в ленту</span>
+        </button>
+      }
+    </div>
+  </div>
+</div>

@@ -6,7 +6,8 @@
   [class.note-card--idea]="isIdea()"
   [class.note-card--calendar]="isCalendar()"
   [class.note-card--glass]="!isSticky() && !isCluster() && !isIdea() && !isCalendar()"
-  [style.width.px]="note().width"
+  [class.note-card--fluid]="fluid()"
+  [style.width.px]="fluid() ? null : note().width"
   (dblclick)="onDoubleClick($event)"
 >
   <header class="flex items-start gap-2 px-3 pb-1 pt-3">
