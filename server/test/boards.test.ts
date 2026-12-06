@@ -276,6 +276,21 @@ test('idea and calendar notes keep their type, emoji and event date', async () =
 
   await notes.deleteNote(idea.id, OWNER);
   await notes.deleteNote(calendar.id, OWNER);
+
+  // Soft-deleted notes disappear from reads/updates, then reappear cleanly on restore (undo).
+  await assert.rejects(() => notes.getNote(idea.id, OWNER), /не найдена/i);
+  await assert.rejects(() => notes.updateNote(idea.id, { content: 'ghost' }, OWNER), /не найдена/i);
+  const restoredIdea = await notes.restoreNote(idea.id, OWNER);
+  assert.equal(restoredIdea.id, idea.id);
+  assert.equal(restoredIdea.content, 'Новая идея');
+  assert.equal(restoredIdea.style, 'IDEA');
+  // Idempotent restore
+  const restoredAgain = await notes.restoreNote(idea.id, OWNER);
+  assert.equal(restoredAgain.id, idea.id);
+
+  // Permanent delete removes the row so restore rejects.
+  await notes.deleteNote(idea.id, OWNER, { permanent: true });
+  await assert.rejects(() => notes.restoreNote(idea.id, OWNER), /не найдена/i);
 });
 
 test('privacy: private boards and allowAgents=false are enforced for humans and agents', async () => {
@@ -347,6 +362,12 @@ test('privacy: private boards and allowAgents=false are enforced for humans and 
   );
   const ownerView = await boards.getBoard(AGENT_BLOCKED_SLUG, OWNER);
   assert.equal(ownerView.allowAgents, false);
+
+  await notes.deleteNote(note.id, OWNER);
+  await assert.rejects(() => notes.restoreNote(note.id, STRANGER), /прав/i);
+  const restoredPrivate = await notes.restoreNote(note.id, OWNER);
+  assert.equal(restoredPrivate.id, note.id);
+  assert.equal(restoredPrivate.isPinned, true);
 });
 
 test('mcp: tools/list and tool guardrails through the JSON-RPC executor', async () => {
@@ -422,6 +443,18 @@ test('mcp: tools/list and tool guardrails through the JSON-RPC executor', async 
     MCP_AGENT,
   );
   assert.equal(deleted.result.structuredContent.deleted, true);
+
+  const restoredMcp = await mcp.handleJsonRpc(
+    {
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'boards_restore_note', arguments: { noteId: created.id } },
+    },
+    MCP_AGENT,
+  );
+  assert.equal(restoredMcp.error, undefined);
+  assert.equal(restoredMcp.result.structuredContent.id, created.id);
+  assert.equal(restoredMcp.result.structuredContent.content, 'MCP agent note');
 });
 
 test('board integrations: standalone, Seasons and offline TimeLines are best-effort', async () => {
