@@ -334,7 +334,8 @@ npm run web:build
 - Зеркало TimeLines создаётся best-effort; при недоступности сервиса ссылка появится
   после повторного сохранения настроек, авто-repair-цикла нет.
 - Кросс-ссылки между досками и TimeLines-нотами не реализованы (есть капсула-ссылка).
-- Undo-удаление не реализовано: удаление мгновенное, без confirm.
+- Undo-удаление: `DELETE /api/notes/:id` делает soft-delete (`deleted_at`), а `POST /api/notes/:id/restore`
+  восстанавливает сообщение (в UI — Undo-тост с кнопкой «Отменить» и `Ctrl+Z` / `Cmd+Z`).
 - MCP реализован в JSON-RPC-стиле LemonStack; OAuth/Streamable HTTP SDK не подключён.
 - **Timeline Board v1 — только чтение и только pull:** писать в дневник из Boards нельзя,
   удаление в TimeLines не отслеживается (запись остаётся, пока её не уберут вручную),
