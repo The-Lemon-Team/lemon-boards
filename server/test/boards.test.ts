@@ -502,3 +502,78 @@ test('board integrations: standalone, Seasons and offline TimeLines are best-eff
   const passThrough = await boards.updateBoard(slug, { seasonsEnabled: true }, OWNER);
   assert.equal(passThrough.integrationMode, 'TIMELINES_SEASONS');
 });
+
+test('board favorites: per-profile toggle, ordering, filtering and privacy/agent guardrails', async () => {
+  const initialOwner = await boards.getBoard(PUBLIC_SLUG, OWNER);
+  assert.equal(initialOwner.isFavorite, false);
+  assert.equal(initialOwner.favoritedAt, null);
+
+  // Mark public board as favorite for OWNER
+  const favOwner = await boards.setFavorite(PUBLIC_SLUG, true, OWNER);
+  assert.equal(favOwner.isFavorite, true);
+  assert.ok(favOwner.favoritedAt);
+
+  // Per-profile isolation: STRANGER does not see OWNER's favorite
+  const strangerView = await boards.getBoard(PUBLIC_SLUG, STRANGER);
+  assert.equal(strangerView.isFavorite, false);
+  assert.equal(strangerView.favoritedAt, null);
+
+  // favoriteOnly filter & ordering
+  const ownerFavs = await boards.listBoards(OWNER, { favoriteOnly: true });
+  assert.equal(ownerFavs.some((b) => b.slug === PUBLIC_SLUG), true);
+  assert.equal(ownerFavs.every((b) => b.isFavorite), true);
+
+  const strangerFavs = await boards.listBoards(STRANGER, { favoriteOnly: true });
+  assert.equal(strangerFavs.some((b) => b.slug === PUBLIC_SLUG), false);
+
+  const ownerAll = await boards.listBoards(OWNER);
+  assert.equal(ownerAll[0].slug, PUBLIC_SLUG, 'favorited board should sort first');
+
+  // Toggle without explicit boolean un-favorites
+  const unfavOwner = await boards.setFavorite(PUBLIC_SLUG, undefined, OWNER);
+  assert.equal(unfavOwner.isFavorite, false);
+  assert.equal(unfavOwner.favoritedAt, null);
+
+  // Privacy & allowAgents guardrails
+  await assert.rejects(() => boards.setFavorite(PRIVATE_SLUG, true, STRANGER), /прав/i);
+  await assert.rejects(() => boards.setFavorite(AGENT_BLOCKED_SLUG, true, MCP_AGENT), /AI-агент/i);
+
+  // Create with isFavorite: true & updateBoard with isFavorite
+  const createdFavSlug = 'test-created-favorite-board';
+  await db.query('DELETE FROM boards WHERE slug = $1', [createdFavSlug]);
+  const createdFav = await boards.createBoard(
+    { title: 'Created Favorite', slug: createdFavSlug, privacy: 'PUBLIC', isFavorite: true },
+    OWNER,
+  );
+  createdBoardIds.push(createdFav.id);
+  assert.equal(createdFav.isFavorite, true);
+  assert.ok(createdFav.favoritedAt);
+
+  const updatedUnfav = await boards.updateBoard(createdFavSlug, { isFavorite: false }, OWNER);
+  assert.equal(updatedUnfav.isFavorite, false);
+
+  // MCP boards_favorite_board + boards_list_boards(favoriteOnly: true)
+  const mcpFav = await mcp.handleJsonRpc(
+    {
+      id: 20,
+      method: 'tools/call',
+      params: { name: 'boards_favorite_board', arguments: { slug: PUBLIC_SLUG, favorite: true } },
+    },
+    MCP_AGENT,
+  );
+  assert.equal(mcpFav.error, undefined);
+  assert.equal((mcpFav.result.structuredContent as { isFavorite: boolean }).isFavorite, true);
+
+  const mcpFavList = await mcp.handleJsonRpc(
+    {
+      id: 21,
+      method: 'tools/call',
+      params: { name: 'boards_list_boards', arguments: { favoriteOnly: true } },
+    },
+    MCP_AGENT,
+  );
+  assert.equal(mcpFavList.error, undefined);
+  const mcpListed = mcpFavList.result.structuredContent as Array<{ slug: string; isFavorite: boolean }>;
+  assert.equal(mcpListed.some((b) => b.slug === PUBLIC_SLUG && b.isFavorite), true);
+  assert.equal(mcpListed.some((b) => b.slug === createdFavSlug), false);
+});
