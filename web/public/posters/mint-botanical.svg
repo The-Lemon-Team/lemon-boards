@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="52%" stop-color="#CFFAFE"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+    <linearGradient id="leaf1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#059669" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="leaf2" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6EE7B7" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="320" fill="url(#bg)"/>
+  <circle cx="120" cy="82" r="76" fill="#FFFFFF" opacity="0.45"/>
+  <circle cx="525" cy="96" r="58" fill="#A7F3D0" opacity="0.5"/>
+  <path d="M-20 320 C40 200 175 180 265 320 Z" fill="url(#leaf1)"/>
+  <path d="M120 320 C190 218 330 205 420 320 Z" fill="url(#leaf2)"/>
+  <path d="M360 320 C430 165 570 140 660 270 L660 320 Z" fill="url(#leaf1)"/>
+  <g stroke="#047857" stroke-opacity="0.22" stroke-width="2" fill="none">
+    <path d="M90 320 Q120 245 162 208"/>
+    <path d="M495 320 Q518 242 562 195"/>
+  </g>
+  <g fill="#FFFFFF" opacity="0.82">
+    <circle cx="242" cy="112" r="7"/>
+    <circle cx="272" cy="92" r="4"/>
+    <circle cx="404" cy="128" r="9"/>
+  </g>
+</svg>

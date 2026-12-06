@@ -54,5 +54,6 @@ export function boardActorToComposerActor(actor: BoardActor): ChatComposerActor 
     avatar: actor.avatarIcon,
     avatarUrl: actor.avatarImageUrl,
     accent: actor.accentColor,
+    subtitle: actor.title || null,
   };
 }

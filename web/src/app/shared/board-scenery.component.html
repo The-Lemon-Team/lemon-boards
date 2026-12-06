@@ -1,17 +1,23 @@
-@switch (preset()) {
-  @case ('pastel-day') {
-    <app-pastel-city-scenery />
+<div
+  class="board-scenery-wrap"
+  [class.board-scenery--hide-celestial]="hideCelestial()"
+  [style.--board-scenery-night]="nightFactor()"
+>
+  @switch (preset()) {
+    @case ('pastel-day') {
+      <app-pastel-city-scenery />
+    }
+    @case ('mint-garden') {
+      <app-mint-garden-scenery />
+    }
+    @case ('lavender-dusk') {
+      <app-lavender-dusk-scenery />
+    }
+    @case ('sunset-peach') {
+      <app-sunset-beach-scenery />
+    }
+    @case ('midnight-ink') {
+      <app-midnight-space-scenery />
+    }
   }
-  @case ('mint-garden') {
-    <app-mint-garden-scenery />
-  }
-  @case ('lavender-dusk') {
-    <app-lavender-dusk-scenery />
-  }
-  @case ('sunset-peach') {
-    <app-sunset-beach-scenery />
-  }
-  @case ('midnight-ink') {
-    <app-midnight-space-scenery />
-  }
-}
+</div>

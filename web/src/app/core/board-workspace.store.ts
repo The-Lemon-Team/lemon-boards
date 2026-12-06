@@ -29,7 +29,15 @@ export interface WorkspaceFilters {
   actorId: string | null;
   style: NoteStyle | null;
   pinnedOnly: boolean;
+  favoriteOnly: boolean;
   search: string;
+}
+
+interface DeletedNoteUndoEntry {
+  note: BoardNoteView;
+  index: number;
+  boardSlug: string;
+  toastId: number;
 }
 
 const DEFAULT_FILTERS: WorkspaceFilters = {
@@ -37,6 +45,7 @@ const DEFAULT_FILTERS: WorkspaceFilters = {
   actorId: null,
   style: null,
   pinnedOnly: false,
+  favoriteOnly: false,
   search: '',
 };
 
@@ -55,8 +64,19 @@ export class BoardWorkspaceStore {
   readonly filters = signal<WorkspaceFilters>({ ...DEFAULT_FILTERS });
   readonly selectedActorId = signal<string | null>(null);
   readonly loading = signal(false);
+  readonly loadingMore = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly totalNotes = signal(0);
+  readonly hasMoreNotes = signal(false);
+  readonly lastCreatedNoteId = signal<string | null>(null);
+  readonly canUndoDelete = signal(false);
+  private fullLoaded = false;
+  private loadMorePromise: Promise<void> | null = null;
+  private loadAllPromise: Promise<void> | null = null;
+  private undoStack: DeletedNoteUndoEntry[] = [];
+  private readonly restoringIds = new Set<string>();
+  private togglingBoardFavorite = false;
 
   readonly selectedActor = computed(() => {
     const id = this.selectedActorId();
@@ -83,76 +103,120 @@ export class BoardWorkspaceStore {
 
   readonly pinnedNotes = computed(() =>
     this.notes()
-      .filter((note) => note.isPinned)
+      .filter((note) => note.isPinned && !note.hiddenAt)
       .sort((a, b) => (b.pinnedAt || '').localeCompare(a.pinnedAt || '')),
   );
 
+  readonly favoriteNotes = computed(() =>
+    this.notes()
+      .filter((note) => note.isFavorite && !note.hiddenAt)
+      .sort((a, b) => (b.favoritedAt || '').localeCompare(a.favoritedAt || '')),
+  );
+
   readonly visibleNotes = computed(() => {
+    const notes = this.notes();
+    if (!this.hasActiveFilters()) {
+      return notes.filter((note) => !note.hiddenAt);
+    }
     const filters = this.filters();
-    return this.notes()
-      .filter((note) => {
-        if (note.hiddenAt) return false;
-        if (filters.tag && !note.tags.some((tag) => isSameTag(tag, filters.tag!))) return false;
-        if (filters.actorId && note.actorId !== filters.actorId) return false;
-        if (filters.style && note.style !== filters.style) return false;
-        if (filters.pinnedOnly && !note.isPinned) return false;
-        if (filters.search) {
-          const needle = filters.search.trim().toLowerCase();
-          const haystack = `${note.content} ${note.tags.join(' ')} ${note.actorName}`.toLowerCase();
-          if (needle && !haystack.includes(needle)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => a.zIndex - b.zIndex);
+    const needle = filters.search.trim().toLowerCase();
+    return notes.filter((note) => {
+      if (note.hiddenAt) return false;
+      if (filters.tag && !note.tags.some((tag) => isSameTag(tag, filters.tag!))) return false;
+      if (filters.actorId && note.actorId !== filters.actorId) return false;
+      if (filters.style && note.style !== filters.style) return false;
+      if (filters.pinnedOnly && !note.isPinned) return false;
+      if (filters.favoriteOnly && !note.isFavorite) return false;
+      if (needle) {
+        const haystack = `${note.title ?? ''} ${note.content} ${note.tags.join(' ')} ${note.actorName}`.toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
+      return true;
+    });
   });
 
   readonly tags = computed(() => {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, { tag: string; count: number }>();
     for (const note of this.notes()) {
       for (const tag of note.tags) {
         const key = tag.toLowerCase();
-        const existing = Array.from(counts.keys()).find((item) => item.toLowerCase() === key);
-        counts.set(existing ?? tag, (counts.get(existing ?? tag) ?? 0) + 1);
+        const entry = counts.get(key);
+        if (entry) {
+          entry.count += 1;
+        } else {
+          counts.set(key, { tag, count: 1 });
+        }
       }
     }
-    return Array.from(counts.entries())
-      .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   });
 
   readonly todoProgress = computed(() => computeTodoProgress(this.notes().flatMap((note) => note.todoItems)));
   readonly mediaCount = computed(() => this.notes().reduce((sum, note) => sum + note.media.length, 0));
   readonly hasActiveFilters = computed(() => {
     const filters = this.filters();
-    return Boolean(filters.tag || filters.actorId || filters.style || filters.pinnedOnly || filters.search.trim());
+    return Boolean(
+      filters.tag || filters.actorId || filters.style || filters.pinnedOnly || filters.favoriteOnly || filters.search.trim(),
+    );
   });
   readonly activeFilterCount = computed(() => {
     const filters = this.filters();
-    return [filters.tag, filters.actorId, filters.style, filters.pinnedOnly ? 'pinned' : null].filter(
-      Boolean,
-    ).length;
+    return [
+      filters.tag,
+      filters.actorId,
+      filters.style,
+      filters.pinnedOnly ? 'pinned' : null,
+      filters.favoriteOnly ? 'favorite' : null,
+    ].filter(Boolean).length;
   });
   readonly resourceCount = computed(() => {
     const board = this.board();
     if (!board) return 0;
-    return Number(board.seasonsEnabled) + Number(board.timelinesEnabled);
+    return Number(board.seasonsEnabled);
   });
 
-  async load(slug: string): Promise<void> {
+  async load(slug: string, opts?: { loadAll?: boolean }): Promise<void> {
+    const loadAll = Boolean(opts?.loadAll);
     this.slug.set(slug);
     this.loading.set(true);
+    this.loadingMore.set(false);
     this.error.set(null);
+    this.lastCreatedNoteId.set(null);
     this.filters.set({ ...DEFAULT_FILTERS });
+    this.fullLoaded = loadAll;
+    this.hasMoreNotes.set(false);
+    this.totalNotes.set(0);
+    this.loadMorePromise = null;
+    this.loadAllPromise = null;
+    this.clearUndoStack();
     try {
-      const [board, notes, actors] = await Promise.all([
-        this.api.getBoard(slug),
-        this.api.listNotes(slug, { includeHidden: true }),
-        this.api.listActors().catch(() => [] as BoardActor[]),
-      ]);
-      this.board.set(board);
-      this.notes.set(notes);
-      this.actors.set(actors);
-      this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
+      if (loadAll) {
+        const [board, notes, actors] = await Promise.all([
+          this.api.getBoard(slug),
+          this.api.listNotes(slug, { includeHidden: true }),
+          this.api.listActors().catch(() => [] as BoardActor[]),
+        ]);
+        this.board.set(board);
+        this.notes.set(notes);
+        this.totalNotes.set(notes.length);
+        this.hasMoreNotes.set(false);
+        this.fullLoaded = true;
+        this.actors.set(actors);
+        this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
+      } else {
+        const [board, page, actors] = await Promise.all([
+          this.api.getBoard(slug),
+          this.api.listNotesPage(slug, { includeHidden: true, limit: 20, offset: 0, sort: 'recent' }),
+          this.api.listActors().catch(() => [] as BoardActor[]),
+        ]);
+        this.board.set(board);
+        this.notes.set(page.notes);
+        this.totalNotes.set(page.total);
+        this.hasMoreNotes.set(page.hasMore);
+        this.fullLoaded = !page.hasMore;
+        this.actors.set(actors);
+        this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
+      }
       void this.loadIntegrations();
     } catch (err) {
       const message = toErrorMessage(err);
@@ -161,6 +225,61 @@ export class BoardWorkspaceStore {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async loadMoreNotes(pageSize = 25): Promise<void> {
+    if (this.fullLoaded || !this.hasMoreNotes() || !this.slug()) return;
+    if (this.loadMorePromise) return this.loadMorePromise;
+    this.loadingMore.set(true);
+    const task = (async () => {
+      try {
+        const page = await this.api.listNotesPage(this.slug(), {
+          includeHidden: true,
+          limit: pageSize,
+          offset: this.notes().length,
+          sort: 'recent',
+        });
+        this.notes.update((current) => {
+          const seen = new Set(current.map((item) => item.id));
+          const merged = [...current];
+          for (const item of page.notes) {
+            if (!seen.has(item.id)) merged.push(item);
+          }
+          return merged;
+        });
+        this.totalNotes.set(Math.max(page.total, this.notes().length));
+        this.hasMoreNotes.set(page.hasMore);
+        if (!page.hasMore) this.fullLoaded = true;
+      } catch (err) {
+        this.toast.error(toErrorMessage(err));
+      } finally {
+        this.loadingMore.set(false);
+        this.loadMorePromise = null;
+      }
+    })();
+    this.loadMorePromise = task;
+    return task;
+  }
+
+  async ensureAllNotesLoaded(): Promise<void> {
+    if (this.fullLoaded || !this.hasMoreNotes() || !this.slug()) return;
+    if (this.loadAllPromise) return this.loadAllPromise;
+    const task = (async () => {
+      try {
+        const notes = await this.api.listNotes(this.slug(), { includeHidden: true });
+        this.notes.set(notes);
+        this.totalNotes.set(notes.length);
+        this.hasMoreNotes.set(false);
+        this.fullLoaded = true;
+        this.refreshCounters();
+      } catch (err) {
+        this.toast.error(toErrorMessage(err));
+      } finally {
+        this.loadAllPromise = null;
+      }
+    })();
+    this.loadAllPromise = task;
+    return task;
   }
 
   async loadSeasons(): Promise<void> {
@@ -183,7 +302,16 @@ export class BoardWorkspaceStore {
   }
 
   setFilter(patch: Partial<WorkspaceFilters>): void {
-    this.filters.update((current) => ({ ...current, ...patch }));
+    this.filters.update((current) => {
+      const next = { ...current, ...patch };
+      const filtering = Boolean(
+        next.tag || next.actorId || next.style || next.pinnedOnly || next.favoriteOnly || next.search.trim(),
+      );
+      if (filtering && this.hasMoreNotes()) {
+        void this.ensureAllNotesLoaded();
+      }
+      return next;
+    });
   }
 
   toggleTag(tag: string): void {
@@ -200,9 +328,23 @@ export class BoardWorkspaceStore {
   }
 
   bringToFront(noteId: string): void {
-    const top = this.notes().reduce((max, note) => Math.max(max, note.zIndex), 0) + 1;
-    this.notes.update((list) =>
-      list.map((note) => (note.id === noteId && note.zIndex !== top ? { ...note, zIndex: top } : note)),
+    const list = this.notes();
+    let maxZ = -Infinity;
+    let maxCount = 0;
+    let target: BoardNoteView | undefined;
+    for (const note of list) {
+      if (note.zIndex > maxZ) {
+        maxZ = note.zIndex;
+        maxCount = 1;
+      } else if (note.zIndex === maxZ) {
+        maxCount += 1;
+      }
+      if (note.id === noteId) target = note;
+    }
+    if (!target || (target.zIndex === maxZ && maxCount === 1)) return;
+    const top = maxZ + 1;
+    this.notes.update((curr) =>
+      curr.map((note) => (note.id === noteId ? { ...note, zIndex: top } : note)),
     );
   }
 
@@ -219,6 +361,11 @@ export class BoardWorkspaceStore {
         workstationUser: input.workstationUser ?? this.identity.workstation(),
       });
       this.notes.update((list) => [...list, note]);
+      this.lastCreatedNoteId.set(note.id);
+      this.totalNotes.update((n) => n + 1);
+      if (this.hasMoreNotes()) {
+        this.board.update((b) => (b ? { ...b, notesCount: b.notesCount + 1 } : b));
+      }
       this.refreshCounters();
       this.toast.success('Заметка добавлена');
       return note;
@@ -248,12 +395,24 @@ export class BoardWorkspaceStore {
 
   async moveNote(note: BoardNoteView, x: number, y: number): Promise<void> {
     const before = note;
-    const top = this.notes().reduce((max, item) => Math.max(max, item.zIndex), 0) + 1;
+    let maxZ = 0;
+    let maxCount = 0;
+    for (const item of this.notes()) {
+      if (item.zIndex > maxZ) {
+        maxZ = item.zIndex;
+        maxCount = 1;
+      } else if (item.zIndex === maxZ) {
+        maxCount += 1;
+      }
+    }
+    const alreadyTop = note.zIndex === maxZ && maxCount === 1;
+    const top = alreadyTop ? maxZ : maxZ + 1;
     this.notes.update((list) =>
       list.map((item) => (item.id === note.id ? { ...item, x, y, zIndex: top } : item)),
     );
     try {
       const result = await this.api.moveNote(note.id, { x, y, bringToFront: true });
+      if (result.x === x && result.y === y && result.zIndex === top) return;
       this.notes.update((list) =>
         list.map((item) =>
           item.id === note.id ? { ...item, x: result.x, y: result.y, zIndex: result.zIndex } : item,
@@ -290,6 +449,31 @@ export class BoardWorkspaceStore {
     }
   }
 
+  async toggleFavorite(note: BoardNoteView): Promise<void> {
+    if (!this.canPin()) {
+      this.toast.error('Нет прав добавлять заметки в избранное на этой доске');
+      return;
+    }
+    const next = !note.isFavorite;
+    this.notes.update((list) =>
+      list.map((item) =>
+        item.id === note.id
+          ? { ...item, isFavorite: next, favoritedAt: next ? new Date().toISOString() : null }
+          : item,
+      ),
+    );
+    this.refreshCounters();
+    try {
+      const updated = await this.api.favoriteNote(note.id, next);
+      this.replaceNote(updated);
+      this.refreshCounters();
+      this.toast.success(next ? 'Добавлено в избранное ⭐' : 'Убрано из избранного');
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+      await this.reloadNotes(true);
+    }
+  }
+
   async toggleTodo(note: BoardNoteView, todoId: string): Promise<void> {
     const items = note.todoItems.map((item) =>
       item.id === todoId
@@ -308,16 +492,143 @@ export class BoardWorkspaceStore {
   }
 
   async deleteNote(noteId: string): Promise<void> {
+    const targetSlug = this.slug();
     const snapshot = this.notes();
+    const index = snapshot.findIndex((note) => note.id === noteId);
+    const target = index >= 0 ? snapshot[index] : null;
     this.notes.update((list) => list.filter((note) => note.id !== noteId));
     this.refreshCounters();
     try {
-      await this.api.deleteNote(noteId);
-      this.toast.success('Заметка удалена');
+      const result = await this.api.deleteNote(noteId);
+      if (this.slug() !== targetSlug) return;
+      if (result.hidden && target) {
+        const hiddenNote: BoardNoteView = { ...target, hiddenAt: new Date().toISOString() };
+        this.notes.update((list) => this.insertNoteAt(list, hiddenNote, index));
+        this.refreshCounters();
+        this.toast.show('Убрали из дневника', 'success', 6000, {
+          label: 'Отменить',
+          onAction: () => {
+            void this.restoreNote(hiddenNote);
+          },
+        });
+        return;
+      }
+      this.totalNotes.update((n) => Math.max(0, n - 1));
+      if (this.hasMoreNotes()) {
+        this.board.update((b) => (b ? { ...b, notesCount: Math.max(0, b.notesCount - 1) } : b));
+      }
+      if (target) {
+        const toastId = this.toast.show('Сообщение удалено', 'success', 6000, {
+          label: 'Отменить',
+          onAction: () => {
+            void this.restoreDeletedNote(noteId);
+          },
+        });
+        this.undoStack = [...this.undoStack.slice(-19), { note: target, index, boardSlug: targetSlug, toastId }];
+        this.syncUndoState();
+      } else {
+        this.toast.success('Сообщение удалено');
+      }
     } catch (err) {
       this.toast.error(toErrorMessage(err));
-      this.notes.set(snapshot);
+      if (this.slug() === targetSlug) {
+        this.notes.set(snapshot);
+        this.refreshCounters();
+      }
+    }
+  }
+
+  async restoreDeletedNote(noteId: string): Promise<BoardNoteView | null> {
+    if (this.restoringIds.has(noteId)) return null;
+    const entryIndex = this.undoStack.findIndex((item) => item.note.id === noteId);
+    const entry = entryIndex >= 0 ? this.undoStack[entryIndex] : null;
+    if (entry) {
+      this.undoStack = this.undoStack.filter((_, idx) => idx !== entryIndex);
+      this.syncUndoState();
+      this.toast.dismiss(entry.toastId);
+    }
+
+    const targetSlug = entry?.boardSlug ?? this.slug();
+    const snapshot = this.notes();
+    const hadOptimistic = Boolean(entry && this.slug() === targetSlug && !snapshot.some((n) => n.id === noteId));
+    if (hadOptimistic && entry) {
+      this.notes.update((list) => this.insertNoteAt(list, entry.note, entry.index));
+      this.totalNotes.update((n) => n + 1);
+      if (this.hasMoreNotes()) {
+        this.board.update((b) => (b ? { ...b, notesCount: b.notesCount + 1 } : b));
+      }
       this.refreshCounters();
+    }
+
+    this.restoringIds.add(noteId);
+    try {
+      const restored = await this.api.restoreDeletedNote(noteId);
+      if (this.slug() === targetSlug) {
+        const exists = this.notes().some((item) => item.id === restored.id);
+        if (exists) {
+          this.replaceNote(restored);
+        } else {
+          this.notes.update((list) => this.insertNoteAt(list, restored, entry?.index ?? list.length));
+          this.totalNotes.update((n) => n + 1);
+          if (this.hasMoreNotes()) {
+            this.board.update((b) => (b ? { ...b, notesCount: b.notesCount + 1 } : b));
+          }
+        }
+        this.refreshCounters();
+      }
+      this.toast.success('Сообщение восстановлено');
+      return restored;
+    } catch (err) {
+      if (hadOptimistic && this.slug() === targetSlug) {
+        this.notes.set(snapshot);
+        this.totalNotes.update((n) => Math.max(0, n - 1));
+        if (this.hasMoreNotes()) {
+          this.board.update((b) => (b ? { ...b, notesCount: Math.max(0, b.notesCount - 1) } : b));
+        }
+        this.refreshCounters();
+      }
+      this.toast.error(toErrorMessage(err));
+      return null;
+    } finally {
+      this.restoringIds.delete(noteId);
+    }
+  }
+
+  async undoLastDelete(): Promise<boolean> {
+    const slug = this.slug();
+    for (let i = this.undoStack.length - 1; i >= 0; i -= 1) {
+      if (this.undoStack[i].boardSlug === slug) {
+        const restored = await this.restoreDeletedNote(this.undoStack[i].note.id);
+        return Boolean(restored);
+      }
+    }
+    return false;
+  }
+
+  async toggleBoardFavorite(): Promise<void> {
+    const current = this.board();
+    if (!current || this.togglingBoardFavorite) return;
+    this.togglingBoardFavorite = true;
+    const next = !current.isFavorite;
+    this.board.set({
+      ...current,
+      isFavorite: next,
+      favoritedAt: next ? new Date().toISOString() : null,
+    });
+    try {
+      const updated = await this.api.favoriteBoard(current.slug, next);
+      if (this.slug() === current.slug) {
+        this.board.set(updated);
+        this.refreshCounters();
+      }
+      this.toast.success(next ? 'Доска добавлена в избранное ⭐' : 'Доска убрана из избранного');
+    } catch (err) {
+      if (this.slug() === current.slug) {
+        this.board.set(current);
+      }
+      this.toast.error(toErrorMessage(err));
+    } finally {
+      this.togglingBoardFavorite = false;
     }
   }
 
@@ -384,8 +695,22 @@ export class BoardWorkspaceStore {
 
   async reloadNotes(silent = false): Promise<void> {
     try {
-      const notes = await this.api.listNotes(this.slug(), { includeHidden: true });
-      this.notes.set(notes);
+      if (this.hasMoreNotes()) {
+        const page = await this.api.listNotesPage(this.slug(), {
+          includeHidden: true,
+          limit: Math.max(20, this.notes().length),
+          offset: 0,
+          sort: 'recent',
+        });
+        this.notes.set(page.notes);
+        this.totalNotes.set(page.total);
+        this.hasMoreNotes.set(page.hasMore);
+        if (!page.hasMore) this.fullLoaded = true;
+      } else {
+        const notes = await this.api.listNotes(this.slug(), { includeHidden: true });
+        this.notes.set(notes);
+        this.totalNotes.set(notes.length);
+      }
       this.refreshCounters();
     } catch (err) {
       if (!silent) this.toast.error(toErrorMessage(err));
@@ -419,7 +744,13 @@ export class BoardWorkspaceStore {
     try {
       const updated = await this.api.setNoteHidden(note.id, true);
       this.replaceNote(updated);
-      this.toast.success('Убрали из дневника');
+      this.refreshCounters();
+      this.toast.show('Убрали из дневника', 'success', 6000, {
+        label: 'Отменить',
+        onAction: () => {
+          void this.restoreNote(updated);
+        },
+      });
     } catch (err) {
       this.toast.error(toErrorMessage(err));
     }
@@ -429,10 +760,32 @@ export class BoardWorkspaceStore {
     try {
       const updated = await this.api.setNoteHidden(note.id, false);
       this.replaceNote(updated);
+      this.refreshCounters();
       this.toast.success('Запись вернулась в дневник');
     } catch (err) {
       this.toast.error(toErrorMessage(err));
     }
+  }
+
+  private insertNoteAt(list: BoardNoteView[], note: BoardNoteView, index: number): BoardNoteView[] {
+    if (list.some((item) => item.id === note.id)) {
+      return list.map((item) => (item.id === note.id ? note : item));
+    }
+    const clamped = Math.max(0, Math.min(index, list.length));
+    return [...list.slice(0, clamped), note, ...list.slice(clamped)];
+  }
+
+  private clearUndoStack(): void {
+    for (const entry of this.undoStack) {
+      this.toast.dismiss(entry.toastId);
+    }
+    this.undoStack = [];
+    this.syncUndoState();
+  }
+
+  private syncUndoState(): void {
+    const slug = this.slug();
+    this.canUndoDelete.set(this.undoStack.some((entry) => entry.boardSlug === slug));
   }
 
   private replaceNote(note: BoardNoteView): void {
@@ -440,10 +793,16 @@ export class BoardWorkspaceStore {
   }
 
   private refreshCounters(): void {
+    if (this.hasMoreNotes()) return;
     const notes = this.notes();
     this.board.update((board) =>
       board
-        ? { ...board, notesCount: notes.length, pinnedCount: notes.filter((note) => note.isPinned).length }
+        ? {
+            ...board,
+            notesCount: notes.filter((note) => !note.hiddenAt).length,
+            pinnedCount: notes.filter((note) => note.isPinned && !note.hiddenAt).length,
+            favoriteCount: notes.filter((note) => note.isFavorite && !note.hiddenAt).length,
+          }
         : board,
     );
   }

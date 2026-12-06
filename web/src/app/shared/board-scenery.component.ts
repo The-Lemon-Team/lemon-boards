@@ -25,4 +25,6 @@ import { SunsetBeachSceneryComponent } from './scenery/sunset-beach-scenery.comp
 })
 export class BoardSceneryComponent {
   readonly preset = input<BoardThemePreset>('pastel-day');
+  readonly hideCelestial = input(false);
+  readonly nightFactor = input(0);
 }

@@ -37,6 +37,70 @@ export const NOTE_STYLE_META: Record<NoteStyle, { label: string; icon: string; h
 export const ALL_NOTE_STYLES = NOTE_STYLES;
 export const ALL_ACCENTS = ACCENT_COLORS;
 
+export interface BoardPosterOption {
+  id: string;
+  label: string;
+  url: string;
+  preset?: BoardThemePreset;
+}
+
+export const DEFAULT_BOARD_POSTERS: readonly BoardPosterOption[] = [
+  { id: 'pastel-dawn', label: 'Рассвет', url: '/posters/pastel-dawn.svg', preset: 'pastel-day' },
+  { id: 'mint-botanical', label: 'Ботаника', url: '/posters/mint-botanical.svg', preset: 'mint-garden' },
+  { id: 'lavender-dreams', label: 'Сумерки', url: '/posters/lavender-dreams.svg', preset: 'lavender-dusk' },
+  { id: 'peach-sunset', label: 'Закат', url: '/posters/peach-sunset.svg', preset: 'sunset-peach' },
+  { id: 'midnight-cosmos', label: 'Космос', url: '/posters/midnight-cosmos.svg', preset: 'midnight-ink' },
+  { id: 'lemon-studio', label: 'Студия', url: '/posters/lemon-studio.svg' },
+];
+
+const POSTER_BY_PRESET: Record<BoardThemePreset, string> = {
+  'pastel-day': '/posters/pastel-dawn.svg',
+  'mint-garden': '/posters/mint-botanical.svg',
+  'lavender-dusk': '/posters/lavender-dreams.svg',
+  'sunset-peach': '/posters/peach-sunset.svg',
+  'midnight-ink': '/posters/midnight-cosmos.svg',
+};
+
+export function defaultPosterForPreset(preset: BoardThemePreset): string {
+  return POSTER_BY_PRESET[preset] ?? '/posters/pastel-dawn.svg';
+}
+
+export function resolveBoardPosterUrl(style: Pick<BoardStyleConfig, 'preset' | 'posterUrl'>): string {
+  return style.posterUrl?.trim() || defaultPosterForPreset(style.preset);
+}
+
+export async function downloadBoardPoster(url: string, filenameBase = 'board-poster'): Promise<void> {
+  const cleanName = (filenameBase || 'board-poster')
+    .toLowerCase()
+    .replace(/[^a-zа-яё0-9_-]+/gi, '-')
+    .replace(/^-+|-+$/g, '') || 'board-poster';
+  const extMatch = url.split('?')[0].match(/\.(svg|png|jpe?g|webp|gif)$/i);
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'png';
+  const downloadName = `${cleanName}-poster.${ext}`;
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP error');
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = downloadName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = downloadName;
+    link.target = '_blank';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+}
+
 export function accentTokens(color: AccentColor) {
   return NOTE_ACCENT_TOKENS[color];
 }

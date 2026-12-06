@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { buildHeroAvatarSvgMarkup } from '@lemon/heroes-sdk';
 
+const HERO_AVATAR_SVG_CACHE = new Map<string, string>();
+
 const ACCENT_RING: Record<string, string> = {
   violet: 'ring-violet-300/70',
   rose: 'ring-rose-300/70',
@@ -48,6 +50,11 @@ export class ActorAvatarComponent {
 
   readonly svg = computed<SafeHtml>(() => {
     const key = (this.avatar() || 'alexey').replace(/^actor-/, '');
-    return this.sanitizer.bypassSecurityTrustHtml(buildHeroAvatarSvgMarkup(key));
+    let markup = HERO_AVATAR_SVG_CACHE.get(key);
+    if (!markup) {
+      markup = buildHeroAvatarSvgMarkup(key);
+      HERO_AVATAR_SVG_CACHE.set(key, markup);
+    }
+    return this.sanitizer.bypassSecurityTrustHtml(markup);
   });
 }

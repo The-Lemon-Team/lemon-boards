@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   BoardActor,
+  BoardCrossRefView,
+  BoardListFilters,
   BoardMemberInput,
   BoardMemberView,
   BoardNoteFilters,
@@ -21,6 +23,12 @@ import {
 
 export interface UploadedMedia extends BoardNoteMedia {
   source: 'MEDIA_HUB' | 'LOCAL_FALLBACK';
+}
+
+export interface BoardNotePage {
+  notes: BoardNoteView[];
+  total: number;
+  hasMore: boolean;
 }
 
 export interface BoardSeasonsStatus {
@@ -76,8 +84,18 @@ export class BoardsApiService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api';
 
-  listBoards(includeArchived = false): Promise<BoardView[]> {
-    return this.request<BoardView[]>('GET', '/boards', undefined, new HttpParams().set('includeArchived', String(includeArchived)));
+  listBoards(includeArchivedOrFilters: boolean | BoardListFilters = false): Promise<BoardView[]> {
+    const opts: BoardListFilters =
+      typeof includeArchivedOrFilters === 'boolean'
+        ? { includeArchived: includeArchivedOrFilters }
+        : includeArchivedOrFilters;
+    let params = new HttpParams().set('includeArchived', String(Boolean(opts.includeArchived)));
+    if (opts.favoriteOnly) params = params.set('favorite', 'true');
+    return this.request<BoardView[]>('GET', '/boards', undefined, params);
+  }
+
+  favoriteBoard(slug: string, favorite?: boolean): Promise<BoardView> {
+    return this.request<BoardView>('PATCH', `/boards/${encodeURIComponent(slug)}/favorite`, { favorite });
   }
 
   getBoard(slug: string): Promise<BoardView> {
@@ -120,15 +138,43 @@ export class BoardsApiService {
   }
 
   listNotes(slug: string, filters: BoardNoteFilters = {}): Promise<BoardNoteView[]> {
+    const params = this.buildNoteParams(filters);
+    return this.request<BoardNoteView[]>('GET', `/boards/${encodeURIComponent(slug)}/notes`, undefined, params);
+  }
+
+  async listNotesPage(slug: string, filters: BoardNoteFilters = {}): Promise<BoardNotePage> {
+    const params = this.buildNoteParams(filters);
+    const url = `${this.base}/boards/${encodeURIComponent(slug)}/notes`;
+    try {
+      const response = await firstValueFrom(this.http.get<BoardNoteView[]>(url, { params, observe: 'response' }));
+      const notes = response.body ?? [];
+      const rawTotal = response.headers.get('X-Total-Count');
+      const total = rawTotal !== null && Number.isFinite(Number(rawTotal)) ? Number(rawTotal) : notes.length;
+      const rawHasMore = response.headers.get('X-Has-More');
+      const hasMore = rawHasMore !== null ? rawHasMore === 'true' : notes.length < total;
+      return { notes, total, hasMore };
+    } catch (err) {
+      throw new Error(toErrorMessage(err));
+    }
+  }
+
+  private buildNoteParams(filters: BoardNoteFilters): HttpParams {
     let params = new HttpParams();
     if (filters.tag) params = params.set('tag', filters.tag);
     if (filters.actorId) params = params.set('actorId', filters.actorId);
     if (filters.style) params = params.set('style', filters.style);
     if (filters.pinnedOnly) params = params.set('pinned', 'true');
+    if (filters.favoriteOnly) params = params.set('favorite', 'true');
+    if (filters.dateKey) params = params.set('dateKey', filters.dateKey);
+    if (filters.fromDate) params = params.set('fromDate', filters.fromDate);
+    if (filters.toDate) params = params.set('toDate', filters.toDate);
     if (filters.search) params = params.set('search', filters.search);
     if (filters.workstationUser) params = params.set('workstationUser', filters.workstationUser);
     if (filters.includeHidden) params = params.set('includeHidden', 'true');
-    return this.request<BoardNoteView[]>('GET', `/boards/${encodeURIComponent(slug)}/notes`, undefined, params);
+    if (filters.limit && filters.limit > 0) params = params.set('limit', String(filters.limit));
+    if (filters.offset && filters.offset > 0) params = params.set('offset', String(filters.offset));
+    if (filters.sort) params = params.set('sort', filters.sort);
+    return params;
   }
 
   createNote(slug: string, input: CreateNoteInput): Promise<BoardNoteView> {
@@ -147,6 +193,23 @@ export class BoardsApiService {
     return this.request<BoardNoteView>('PATCH', `/notes/${encodeURIComponent(noteId)}/pin`, { pinned });
   }
 
+  favoriteNote(noteId: string, favorite?: boolean): Promise<BoardNoteView> {
+    return this.request<BoardNoteView>('PATCH', `/notes/${encodeURIComponent(noteId)}/favorite`, { favorite });
+  }
+
+  createCrossLink(input: {
+    sourceNoteId: string;
+    targetNoteId: string;
+    relationType?: string;
+    relationLabel?: string;
+  }): Promise<BoardCrossRefView> {
+    return this.request<BoardCrossRefView>('POST', '/boards/cross-links', input);
+  }
+
+  deleteCrossLink(id: string): Promise<{ deleted: boolean }> {
+    return this.request<{ deleted: boolean }>('DELETE', `/boards/cross-links/${encodeURIComponent(id)}`);
+  }
+
   toggleTodo(noteId: string, todoId: string, completed?: boolean): Promise<BoardNoteView> {
     return this.request<BoardNoteView>(
       'PATCH',
@@ -162,6 +225,10 @@ export class BoardsApiService {
       'DELETE',
       `/notes/${encodeURIComponent(noteId)}`,
     );
+  }
+
+  restoreDeletedNote(noteId: string): Promise<BoardNoteView> {
+    return this.request<BoardNoteView>('POST', `/notes/${encodeURIComponent(noteId)}/restore`, {});
   }
 
   /** Hide or restore a mirrored TimeLine entry (it is never deleted locally). */
