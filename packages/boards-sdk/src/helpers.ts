@@ -5,16 +5,20 @@ import {
   BoardKind,
   BoardMemberPermission,
   BoardMemberRole,
+  BoardMode,
   BoardNoteMedia,
   BoardPrivacy,
   BoardPrivacySubject,
+  BoardSemanticKind,
   BoardStyleConfig,
   BoardThemePreset,
   BoardTodoItem,
   BoardTodoStats,
   NoteMediaKind,
+  NoteSemanticType,
   NoteStyle,
   ProfileType,
+  TimelineAppearanceConfig,
   TodoPriority,
   TowerElement,
   WorkstationUser,
@@ -274,6 +278,14 @@ export const DEFAULT_BOARD_STYLE: BoardStyleConfig = { ...BOARD_STYLE_PRESETS['p
 const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
 const PATTERNS = ['grid', 'dots', 'waves', 'stars', 'none'] as const;
 const DECORATIONS = ['city', 'clouds', 'leaves', 'sun', 'stars', 'none'] as const;
+const SAFE_POSTER_URL_RE = /^(?:\/(?!\/)|https?:\/\/)/i;
+
+export function sanitizePosterUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 500) return null;
+  return SAFE_POSTER_URL_RE.test(trimmed) ? trimmed : null;
+}
 
 /** Coerces any partial/legacy board style into a complete, safe config. */
 export function normalizeBoardStyle(input?: Partial<BoardStyleConfig> | null): BoardStyleConfig {
@@ -300,6 +312,7 @@ export function normalizeBoardStyle(input?: Partial<BoardStyleConfig> | null): B
     cardOpacity: clamp(input?.cardOpacity ?? base.cardOpacity, 0.55, 0.98),
     isDark: input?.isDark ?? base.isDark,
     decorations: decorations.length > 0 ? decorations : base.decorations,
+    posterUrl: sanitizePosterUrl(input?.posterUrl),
   };
 }
 
@@ -495,6 +508,98 @@ const TIMELINES_REF_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
 
 export function normalizeBoardKind(value: unknown): BoardKind {
   return value === 'TIMELINE' ? 'TIMELINE' : 'CANVAS';
+}
+
+export function normalizeBoardMode(value: unknown, fallbackKind?: BoardKind | string | null): BoardMode {
+  const upper = String(value ?? '').toUpperCase();
+  if (upper === 'SIMPLE' || upper === 'CANVAS') return 'SIMPLE';
+  if (upper === 'DIARY') return 'DIARY';
+  if (upper === 'VERTICAL_TIMELINE' || upper === 'VERTICAL' || upper === 'FEED') {
+    return 'VERTICAL_TIMELINE';
+  }
+  if (upper === 'HORIZONTAL_TIMELINE' || upper === 'HORIZONTAL' || upper === 'CLOUD_TIMELINE' || upper === 'TIMELINE') {
+    return 'HORIZONTAL_TIMELINE';
+  }
+  return fallbackKind === 'TIMELINE' ? 'DIARY' : 'SIMPLE';
+}
+
+export function normalizeBoardSemanticKind(value: unknown): BoardSemanticKind {
+  const upper = String(value ?? '').toUpperCase();
+  if (upper === 'GLOBAL_DAY' || upper === 'AGENT_SUMMARY' || upper === 'DIARY' || upper === 'TOWER') {
+    return upper as BoardSemanticKind;
+  }
+  return 'BOARD';
+}
+
+export function normalizeNoteSemanticType(value: unknown, fallbackStyle?: NoteStyle): NoteSemanticType {
+  const lower = String(value ?? '').toLowerCase();
+  if (lower === 'proposal' || lower === 'action' || lower === 'thought') {
+    return lower as NoteSemanticType;
+  }
+  if (fallbackStyle === 'IDEA' || fallbackStyle === 'CALENDAR') return 'proposal';
+  if (fallbackStyle === 'TODO') return 'action';
+  return 'thought';
+}
+
+export function normalizeTimelineAppearance(raw: unknown): TimelineAppearanceConfig {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const nowIndicatorMode = src.nowIndicatorMode === 'beam' ? 'beam' : 'orb';
+  const cardDensity = src.cardDensity === 'compact' ? 'compact' : 'normal';
+  const screenSize =
+    src.screenSize === 'large' || src.screenSize === 'ultra' ? src.screenSize : 'standard';
+  const dayTimeThemeEnabled = src.dayTimeThemeEnabled === false ? false : true;
+  const dayTimeTransition = src.dayTimeTransition === 'instant' ? 'instant' : 'smooth';
+  return {
+    landscapeId: typeof src.landscapeId === 'string' && src.landscapeId.trim() ? src.landscapeId.trim() : 'dawn-horizon',
+    nowIndicatorMode,
+    cardDensity,
+    screenSize,
+    weatherLocation: typeof src.weatherLocation === 'string' && src.weatherLocation.trim() ? src.weatherLocation.trim() : null,
+    dayTimeThemeEnabled,
+    dayTimeTransition,
+  };
+}
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_HM_RE = /^\d{2}:\d{2}$/;
+
+/** Returns dateKey (YYYY-MM-DD) and time (HH:mm) in Europe/Moscow (+03:00). */
+export function getMoscowDateAndTime(now: Date = new Date()): { dateKey: string; time: string; timeMinutes: number } {
+  const shifted = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const iso = shifted.toISOString();
+  const dateKey = iso.slice(0, 10);
+  const time = iso.slice(11, 16);
+  return { dateKey, time, timeMinutes: parseTimeToMinutes(time) };
+}
+
+export function parseTimeToMinutes(time?: string | null): number {
+  if (!time || !TIME_HM_RE.test(time.trim())) return 720;
+  const [hh, mm] = time.trim().split(':').map(Number);
+  return clamp(hh * 60 + mm, 0, 1439);
+}
+
+export function normalizeDateKey(raw?: string | null, fallback?: Date): string {
+  const clean = (raw || '').trim();
+  if (DATE_KEY_RE.test(clean)) return clean;
+  return getMoscowDateAndTime(fallback).dateKey;
+}
+
+export function normalizeTimeHm(raw?: string | null, fallback?: Date): string {
+  const clean = (raw || '').trim();
+  if (TIME_HM_RE.test(clean)) {
+    const [hh, mm] = clean.split(':').map(Number);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    }
+  }
+  return getMoscowDateAndTime(fallback).time;
+}
+
+export function buildOccurredAtIso(dateKey: string, time: string): string {
+  const safeDate = DATE_KEY_RE.test(dateKey) ? dateKey : getMoscowDateAndTime().dateKey;
+  const safeTime = TIME_HM_RE.test(time) ? time : '12:00';
+  const d = new Date(`${safeDate}T${safeTime}:00+03:00`);
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
 export function isTimelineBoard(board: { boardKind?: BoardKind | null } | null | undefined): boolean {

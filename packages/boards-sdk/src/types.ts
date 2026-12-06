@@ -7,10 +7,17 @@
 
 export type BoardPrivacy = 'PUBLIC' | 'PRIVATE';
 /**
- * `CANVAS` is the bounded map. `TIMELINE` is a read-only diary backed by a linked
- * Lemon Universe TimeLine: the feed is the whole board, there is no map.
+ * `CANVAS` is a native read-write board (which can be displayed in `SIMPLE`, `VERTICAL_TIMELINE`,
+ * or `HORIZONTAL_TIMELINE` mode). `TIMELINE` is reserved for legacy pull-only external diary
+ * mirrors created from a TimeLine URL.
  */
 export type BoardKind = 'CANVAS' | 'TIMELINE';
+/** Unified presentation & interaction mode of a Lemon Board. */
+export type BoardMode = 'SIMPLE' | 'VERTICAL_TIMELINE' | 'HORIZONTAL_TIMELINE' | 'DIARY';
+/** Semantic category of a board (compatible with TimeLines board taxonomy). */
+export type BoardSemanticKind = 'BOARD' | 'GLOBAL_DAY' | 'AGENT_SUMMARY' | 'DIARY' | 'TOWER';
+/** Semantic entry type used in timeline modes (compatible with TimeLines `CloudItemType`). */
+export type NoteSemanticType = 'thought' | 'proposal' | 'action';
 /** Where a note's content was authored: locally or in the linked TimeLine. */
 export type NoteOrigin = 'NATIVE' | 'TIMELINES';
 export type BoardMemberRole = 'OWNER' | 'EDITOR' | 'MEMBER' | 'AGENT' | 'VIEWER';
@@ -62,6 +69,8 @@ export interface BoardStyleConfig {
   /** Dark canvases flip card ink and outline colors. */
   isDark: boolean;
   decorations: BoardDecoration[];
+  /** Optional custom or default cover poster URL shown in directory cards and previews. */
+  posterUrl?: string | null;
 }
 
 export interface BoardMemberView {
@@ -88,12 +97,63 @@ export interface BoardNoteSource {
   url: string | null;
 }
 
+export interface NoteWeatherSnapshot {
+  condition: string;
+  label: string;
+  icon: string;
+  temperatureC: number;
+  locationName: string;
+  capturedAt?: string;
+}
+
+export interface NoteWorldMomentSnapshot {
+  id: string;
+  title: string;
+  summary?: string;
+  icon?: string;
+  hashtags?: string[];
+  bestMomentRankLabel?: string;
+  capturedAt?: string;
+}
+
+export interface BoardCrossRefView {
+  id: string;
+  sourceBoardId: string;
+  sourceNoteId: string;
+  targetBoardId: string;
+  targetBoardSlug?: string | null;
+  targetBoardTitle?: string | null;
+  targetNoteId: string;
+  targetTime?: string | null;
+  targetDateKey?: string | null;
+  targetSnippet?: string | null;
+  relationType: string;
+  relationLabel: string | null;
+  createdAt: string;
+}
+
+export interface TimelineAppearanceConfig {
+  landscapeId?: string;
+  nowIndicatorMode?: 'beam' | 'orb';
+  cardDensity?: 'compact' | 'normal';
+  screenSize?: 'standard' | 'large' | 'ultra';
+  weatherLocation?: string | null;
+  dayTimeThemeEnabled?: boolean;
+  dayTimeTransition?: 'smooth' | 'instant';
+}
+
 export interface BoardView {
   id: string;
   slug: string;
   title: string;
   description: string | null;
   boardKind: BoardKind;
+  boardMode: BoardMode;
+  semanticKind: BoardSemanticKind;
+  hashtags: string[];
+  vibeId: string;
+  timelineAppearance: TimelineAppearanceConfig;
+  flowId: string | null;
   width: number;
   height: number;
   style: BoardStyleConfig;
@@ -124,8 +184,11 @@ export interface BoardView {
   integrationMode: BoardIntegrationMode;
   isArchived: boolean;
   isDefault: boolean;
+  isFavorite: boolean;
+  favoritedAt: string | null;
   notesCount: number;
   pinnedCount: number;
+  favoriteCount: number;
   members: BoardMemberView[];
   createdAt: string;
   updatedAt: string;
@@ -184,11 +247,20 @@ export interface BoardNoteView {
   zIndex: number;
   width: number;
   style: NoteStyle;
+  title: string | null;
+  semanticType: NoteSemanticType;
+  moodEmoji: string | null;
+  dateKey: string;
+  time: string;
+  timeMinutes: number;
   actorId: string | null;
   actorName: string;
   actorAvatar: string | null;
   actorAccent: string | null;
   actorTitle: string | null;
+  subActorId: string | null;
+  subActorName: string | null;
+  subActorAvatar: string | null;
   workstationUser: WorkstationUser | null;
   authorProfileId: string | null;
   authorProfileName: string | null;
@@ -198,6 +270,9 @@ export interface BoardNoteView {
   hasPin: boolean;
   isPinned: boolean;
   pinnedAt: string | null;
+  isFavorite: boolean;
+  favoritedAt: string | null;
+  isPinnedToHero: boolean;
   tags: string[];
   linkTitle: string | null;
   linkUrl: string | null;
@@ -206,6 +281,14 @@ export interface BoardNoteView {
   todoStats: BoardTodoStats;
   /** Optional calendar event date (ISO) for CALENDAR notes. */
   eventAt: string | null;
+  replyToNoteId: string | null;
+  replyToAuthorName: string | null;
+  replyToTextSnippet: string | null;
+  weather: NoteWeatherSnapshot | null;
+  worldMoment: NoteWorldMomentSnapshot | null;
+  sharedWithGroup: boolean;
+  crossRefs: BoardCrossRefView[];
+  externalRef: string | null;
   seasonsNoteId: string | null;
   seasonsSyncedAt: string | null;
   /** Mirrored TimeLines note id when the board has a TimeLines integration. */
@@ -230,6 +313,12 @@ export interface CreateBoardInput {
   title: string;
   slug?: string;
   description?: string;
+  boardMode?: BoardMode;
+  semanticKind?: BoardSemanticKind;
+  hashtags?: string[];
+  vibeId?: string;
+  timelineAppearance?: TimelineAppearanceConfig;
+  flowId?: string | null;
   width?: number;
   height?: number;
   style?: Partial<BoardStyleConfig>;
@@ -246,6 +335,12 @@ export interface CreateBoardInput {
   timelinesBoardId?: string | null;
   timelinesBoardUrl?: string | null;
   isDefault?: boolean;
+  isFavorite?: boolean;
+}
+
+export interface BoardListFilters {
+  includeArchived?: boolean;
+  favoriteOnly?: boolean;
 }
 
 export type UpdateBoardInput = Partial<CreateBoardInput> & {
@@ -303,10 +398,15 @@ export interface CreateTodoItemInput {
 }
 
 export interface CreateNoteInput {
-  x: number;
-  y: number;
+  x?: number;
+  y?: number;
   content?: string;
+  title?: string | null;
   style?: NoteStyle;
+  semanticType?: NoteSemanticType;
+  moodEmoji?: string | null;
+  dateKey?: string | null;
+  time?: string | null;
   accentColor?: AccentColor;
   tags?: string[];
   actorId?: string | null;
@@ -314,22 +414,37 @@ export interface CreateNoteInput {
   actorAvatar?: string | null;
   actorAccent?: string | null;
   actorTitle?: string | null;
+  subActorId?: string | null;
+  subActorName?: string | null;
+  subActorAvatar?: string | null;
   workstationUser?: WorkstationUser | string | null;
   statusEmoji?: string | null;
   linkTitle?: string | null;
   linkUrl?: string | null;
   hasPin?: boolean;
   isPinned?: boolean;
+  isFavorite?: boolean;
+  isPinnedToHero?: boolean;
   width?: number;
   /** ISO date/time for CALENDAR notes. */
   eventAt?: string | null;
+  replyToNoteId?: string | null;
+  weather?: NoteWeatherSnapshot | null;
+  worldMoment?: NoteWorldMomentSnapshot | null;
+  sharedWithGroup?: boolean;
+  externalRef?: string | null;
   media?: CreateNoteMediaInput[];
   todoItems?: CreateTodoItemInput[];
 }
 
 export interface UpdateNoteInput {
   content?: string;
+  title?: string | null;
   style?: NoteStyle;
+  semanticType?: NoteSemanticType;
+  moodEmoji?: string | null;
+  dateKey?: string | null;
+  time?: string | null;
   accentColor?: AccentColor;
   tags?: string[];
   statusEmoji?: string | null;
@@ -337,12 +452,18 @@ export interface UpdateNoteInput {
   linkUrl?: string | null;
   hasPin?: boolean;
   isPinned?: boolean;
+  isFavorite?: boolean;
+  isPinnedToHero?: boolean;
   width?: number;
   /** ISO date/time for CALENDAR notes. */
   eventAt?: string | null;
+  weather?: NoteWeatherSnapshot | null;
+  worldMoment?: NoteWorldMomentSnapshot | null;
+  sharedWithGroup?: boolean;
   media?: CreateNoteMediaInput[];
   todoItems?: CreateTodoItemInput[];
   actorId?: string | null;
+  subActorId?: string | null;
 }
 
 export interface MoveNoteInput {
@@ -356,10 +477,18 @@ export interface BoardNoteFilters {
   actorId?: string;
   style?: NoteStyle;
   pinnedOnly?: boolean;
+  favoriteOnly?: boolean;
+  dateKey?: string;
+  fromDate?: string;
+  toDate?: string;
   search?: string;
   workstationUser?: WorkstationUser;
   /** Include locally hidden diary entries (they are kept for restore). */
   includeHidden?: boolean;
+  /** Optional pagination limit & offset + sort mode for infinite scrolling. */
+  limit?: number;
+  offset?: number;
+  sort?: 'canvas' | 'recent' | 'chronological';
 }
 
 export interface DeckSeasonsSyncStatus {

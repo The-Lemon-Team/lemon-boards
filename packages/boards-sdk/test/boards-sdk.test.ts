@@ -28,6 +28,13 @@ import {
   parseTimelinesBoardRef,
   isTimelineBoard,
   normalizeBoardKind,
+  BOARD_THEME_PRESETS,
+  computeCelestialOrb,
+  formatDayMinutes,
+  hexRelativeLuminance,
+  interpolateDayMinutes,
+  resolveDayTimeStyle,
+  wrapDayMinutes,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -93,15 +100,22 @@ test('theme presets are complete and custom styles are sanitized', () => {
     cardOpacity: 5,
     accent: 'not-a-color',
     decorations: ['stars', 'bogus' as never],
+    posterUrl: '/posters/midnight-cosmos.svg',
   });
   assert.equal(custom.isDark, true);
   assert.equal(custom.cardOpacity, 0.98);
   assert.equal(custom.accent, BOARD_STYLE_PRESETS['midnight-ink'].accent);
   assert.deepEqual(custom.decorations, ['stars']);
+  assert.equal(custom.posterUrl, '/posters/midnight-cosmos.svg');
 
-  const broken = normalizeBoardStyle({ preset: 'unknown' as never, gradient: ['x'] as never });
+  const broken = normalizeBoardStyle({
+    preset: 'unknown' as never,
+    gradient: ['x'] as never,
+    posterUrl: 'javascript:alert(1)',
+  });
   assert.equal(broken.preset, 'pastel-day');
   assert.equal(broken.gradient.length, 3);
+  assert.equal(broken.posterUrl, null);
 });
 
 test('privacy contour: private boards require membership; public boards do not', () => {
@@ -216,4 +230,72 @@ test('timeline board kind: mode, normalization and link parsing', () => {
   assert.equal(parseTimelinesBoardRef('http://127.0.0.1:4210/timelines'), null);
   assert.equal(parseTimelinesBoardRef('not a ref!'), null);
   assert.equal(parseTimelinesBoardRef(''), null);
+});
+
+test('day-time minutes wrap, format and interpolate along shortest 24h arc', () => {
+  assert.equal(wrapDayMinutes(-60), 1380);
+  assert.equal(wrapDayMinutes(1440), 0);
+  assert.equal(formatDayMinutes(375), '06:15');
+  assert.equal(formatDayMinutes(1440), '00:00');
+
+  // 23:00 -> 01:00 crosses midnight forward (+120 min), midpoint is 00:00 (0)
+  assert.equal(Math.round(interpolateDayMinutes(23 * 60, 60, 0.5)), 0);
+  // 01:00 -> 23:00 crosses midnight backward (-120 min), midpoint is 00:00 (0)
+  assert.equal(Math.round(interpolateDayMinutes(60, 23 * 60, 0.5)), 0);
+});
+
+test('intermediate day-time themes preserve valid colors and readable contrast across 24h', () => {
+  for (const preset of BOARD_THEME_PRESETS) {
+    const base = BOARD_STYLE_PRESETS[preset];
+    for (const minute of [0, 270, 345, 375, 510, 780, 1050, 1170, 1230, 1275, 1380]) {
+      const resolved = resolveDayTimeStyle(base, minute);
+      assert.equal(resolved.style.gradient.length, 3);
+      for (const hex of [...resolved.style.gradient, resolved.style.accent, resolved.style.cardTint]) {
+        assert.match(hex, /^#[0-9A-F]{6}$/);
+      }
+      const cardLum = hexRelativeLuminance(resolved.style.cardTint);
+      assert.equal(resolved.style.isDark, cardLum < 0.36);
+    }
+  }
+
+  // Pastel-day intermediate check: dawn differs from both midnight and noon
+  const pastelBase = BOARD_STYLE_PRESETS['pastel-day'];
+  const night = resolveDayTimeStyle(pastelBase, 0);
+  const dawn = resolveDayTimeStyle(pastelBase, 375);
+  const noon = resolveDayTimeStyle(pastelBase, 780);
+  const twilight = resolveDayTimeStyle(pastelBase, 1225);
+  assert.equal(night.style.isDark, true);
+  assert.equal(dawn.style.isDark, false);
+  assert.equal(noon.style.isDark, false);
+  assert.notEqual(dawn.style.gradient[0], night.style.gradient[0]);
+  assert.notEqual(dawn.style.gradient[0], noon.style.gradient[0]);
+  assert.ok(twilight.nightFactor > 0.3 && twilight.nightFactor < 0.9);
+});
+
+test('celestial orb morphs smoothly between moon and sun without axis boundary jumps', () => {
+  const midnight = computeCelestialOrb(0, 8, 24);
+  const preDawn = computeCelestialOrb(479, 8, 24);
+  const axisStart = computeCelestialOrb(480, 8, 24);
+  const dawnMorph = computeCelestialOrb(360, 8, 24);
+  const noon = computeCelestialOrb(780, 8, 24);
+  const duskMorph = computeCelestialOrb(1170, 8, 24);
+  const night = computeCelestialOrb(1380, 8, 24);
+
+  assert.equal(midnight.moonFactor, 1);
+  assert.equal(midnight.isNight, true);
+  assert.ok(midnight.starsOpacity > 0.9);
+
+  assert.ok(dawnMorph.moonFactor > 0.1 && dawnMorph.moonFactor < 0.9);
+  assert.equal(noon.moonFactor, 0);
+  assert.equal(noon.isNight, false);
+  assert.equal(noon.sunRaysOpacity, 1);
+  assert.equal(noon.starsOpacity, 0);
+
+  assert.ok(duskMorph.moonFactor > 0.1 && duskMorph.moonFactor < 0.9);
+  assert.equal(night.moonFactor, 1);
+  assert.equal(night.isNight, true);
+
+  // Continuous across 08:00 boundary when startHour=8
+  assert.ok(Math.abs(preDawn.leftPct - axisStart.leftPct) < 0.2);
+  assert.ok(Math.abs(preDawn.topPct - axisStart.topPct) < 0.5);
 });
