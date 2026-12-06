@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { randomUUID } from 'crypto';
 import {
   AccentColor,
+  BoardCrossRefView,
   BoardNoteFilters,
   BoardNoteMedia,
   BoardNoteView,
@@ -12,17 +13,22 @@ import {
   NoteStyle,
   RequestIdentity,
   UpdateNoteInput,
+  buildOccurredAtIso,
   clamp,
   clampNotePosition,
   computeTodoProgress,
   mediaKindFromMime,
   normalizeAccentColor,
+  normalizeDateKey,
+  normalizeNoteSemanticType,
   normalizeNoteStyle,
   normalizeTags,
+  normalizeTimeHm,
   normalizeTodoPriority,
   normalizeWorkstationUser,
+  parseTimeToMinutes,
 } from '@lemon/boards-sdk';
-import { mapNoteRow, normalizeMediaRows } from '../common/rows';
+import { mapCrossLinkRow, mapNoteRow, normalizeMediaRows } from '../common/rows';
 import { DatabaseService } from '../database/database.service';
 import { SeasonsIntegrationService } from '../integrations/seasons-integration.service';
 import { TimelinesIntegrationService } from '../integrations/timelines-integration.service';
@@ -49,15 +55,33 @@ export class NotesService {
     private readonly timelines: TimelinesIntegrationService,
   ) {}
 
-  async listNotes(slug: string, filters: BoardNoteFilters, identity: RequestIdentity): Promise<BoardNoteView[]> {
+  async listNotesPage(
+    slug: string,
+    filters: BoardNoteFilters,
+    identity: RequestIdentity,
+  ): Promise<{ notes: BoardNoteView[]; total: number; hasMore: boolean }> {
     const context = await this.access.requireBoard(slug, identity, 'view');
-    const rows = await this.repo.listNotes(context.row.id, filters);
-    return rows.map(mapNoteRow);
+    const [rows, total] = await Promise.all([
+      this.repo.listNotes(context.row.id, filters),
+      filters.limit ? this.repo.countNotes(context.row.id, filters) : Promise.resolve(-1),
+    ]);
+    const linkMap = await this.repo.listCrossLinksForNotes(rows.map((r) => r.id));
+    const notes = rows.map((row) => mapNoteRow(row, (linkMap.get(row.id) ?? []).map(mapCrossLinkRow)));
+    const resolvedTotal = total >= 0 ? total : notes.length;
+    const offset = Math.max(0, Number(filters.offset ?? 0));
+    const hasMore = Boolean(filters.limit && offset + notes.length < resolvedTotal);
+    return { notes, total: resolvedTotal, hasMore };
+  }
+
+  async listNotes(slug: string, filters: BoardNoteFilters, identity: RequestIdentity): Promise<BoardNoteView[]> {
+    const { notes } = await this.listNotesPage(slug, filters, identity);
+    return notes;
   }
 
   async getNote(id: string, identity: RequestIdentity): Promise<BoardNoteView> {
     const context = await this.access.requireNote(id, identity, 'view');
-    return mapNoteRow(context.note);
+    const linkMap = await this.repo.listCrossLinksForNotes([context.note.id]);
+    return mapNoteRow(context.note, (linkMap.get(context.note.id) ?? []).map(mapCrossLinkRow));
   }
 
   async createNote(
@@ -70,6 +94,16 @@ export class NotesService {
     if (context.view.boardKind === 'TIMELINE') {
       throw new ForbiddenException('Timeline-доска доступна только для чтения');
     }
+
+    const externalRef = dto.externalRef?.trim() || null;
+    if (externalRef) {
+      const existing = await this.repo.findNoteByExternalRef(context.row.id, externalRef);
+      if (existing) {
+        const linkMap = await this.repo.listCrossLinksForNotes([existing.id]);
+        return mapNoteRow(existing, (linkMap.get(existing.id) ?? []).map(mapCrossLinkRow));
+      }
+    }
+
     const content = (dto.content ?? '').trim();
     const media = this.buildMedia(dto.media ?? []);
     const todoItems = this.buildTodoItems(dto.todoItems ?? []);
@@ -78,19 +112,42 @@ export class NotesService {
     }
 
     const style = normalizeNoteStyle(dto.style ?? this.inferStyle(media, todoItems));
+    const semanticType = normalizeNoteSemanticType(dto.semanticType, style);
     const defaultEmoji = style === 'IDEA' ? '💡' : style === 'CALENDAR' ? '📅' : null;
     const width = clamp(dto.width ?? 280, 220, 420);
     const position = clampNotePosition({
-      x: dto.x,
-      y: dto.y,
+      x: dto.x ?? context.view.width / 2,
+      y: dto.y ?? context.view.height / 2,
       boardWidth: context.view.width,
       boardHeight: context.view.height,
       noteWidth: width,
     });
     const actor = await this.resolveActor(dto, context.view, identity);
+    const subActor = dto.subActorId?.trim()
+      ? await this.actors.resolveActorSnapshot(dto.subActorId.trim())
+      : null;
     const workstationUser = normalizeWorkstationUser(dto.workstationUser ?? identity.workstationUser);
     const isPinned = Boolean(dto.isPinned);
-    const now = new Date().toISOString();
+    const isFavorite = Boolean(dto.isFavorite);
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const dateKey = normalizeDateKey(dto.dateKey, now);
+    const time = normalizeTimeHm(dto.time, now);
+    const timeMinutes = parseTimeToMinutes(time);
+    const occurredAt = buildOccurredAtIso(dateKey, time);
+
+    let replyToNoteId: string | null = null;
+    let replyToAuthorName: string | null = null;
+    let replyToTextSnippet: string | null = null;
+    if (dto.replyToNoteId?.trim()) {
+      const parent = await this.repo.findNoteById(dto.replyToNoteId.trim());
+      if (parent && parent.board_id === context.row.id) {
+        replyToNoteId = parent.id;
+        replyToAuthorName = parent.actor_name;
+        replyToTextSnippet = (parent.content || '').slice(0, 140);
+      }
+    }
+
     const id = `note-${randomUUID()}`;
     const zIndex = (await this.repo.maxZIndex(context.row.id)) + 1;
 
@@ -102,26 +159,46 @@ export class NotesService {
       z_index: zIndex,
       width,
       style,
+      title: dto.title?.trim() || null,
+      semantic_type: semanticType,
+      mood_emoji: dto.moodEmoji?.trim() || dto.statusEmoji?.trim() || defaultEmoji,
+      date_key: dateKey,
+      time,
+      time_minutes: timeMinutes,
+      occurred_at: occurredAt,
       actor_id: actor.actorId,
       actor_name: actor.actorName,
       actor_avatar: actor.actorAvatar,
       actor_accent: actor.actorAccent,
       actor_title: actor.actorTitle,
+      sub_actor_id: subActor?.actorId ?? dto.subActorId?.trim() ?? null,
+      sub_actor_name: subActor?.actorName ?? dto.subActorName?.trim() ?? null,
+      sub_actor_avatar: subActor?.actorAvatar ?? dto.subActorAvatar?.trim() ?? null,
       workstation_user: workstationUser,
       author_profile_id: identity.profileId,
       author_profile_name: identity.profileName,
       content,
-      status_emoji: dto.statusEmoji?.trim() || defaultEmoji,
+      status_emoji: dto.statusEmoji?.trim() || dto.moodEmoji?.trim() || defaultEmoji,
       accent_color: normalizeAccentColor(dto.accentColor),
       has_pin: dto.hasPin ?? true,
       is_pinned: isPinned,
-      pinned_at: isPinned ? now : null,
+      pinned_at: isPinned ? nowIso : null,
+      is_favorite: isFavorite,
+      favorited_at: isFavorite ? nowIso : null,
+      is_pinned_to_hero: Boolean(dto.isPinnedToHero),
       tags: normalizeTags(dto.tags),
       link_title: dto.linkTitle?.trim() || null,
       link_url: dto.linkUrl?.trim() || null,
       media,
       todo_items: todoItems,
       event_at: dto.eventAt ? new Date(dto.eventAt).toISOString() : null,
+      reply_to_note_id: replyToNoteId,
+      reply_to_author_name: replyToAuthorName,
+      reply_to_text_snippet: replyToTextSnippet,
+      weather: dto.weather ?? null,
+      world_moment: dto.worldMoment ?? null,
+      shared_with_group: Boolean(dto.sharedWithGroup),
+      external_ref: externalRef,
     });
 
     let note = mapNoteRow(row);
@@ -144,8 +221,27 @@ export class NotesService {
       fields.is_pinned = dto.isPinned;
       fields.pinned_at = dto.isPinned ? new Date().toISOString() : null;
     }
+    if (dto.isFavorite !== undefined && dto.isFavorite !== current.isFavorite) {
+      this.access.assertAccess(context.row, context.members, identity, 'pin');
+      fields.is_favorite = dto.isFavorite;
+      fields.favorited_at = dto.isFavorite ? new Date().toISOString() : null;
+    }
+    if (dto.isPinnedToHero !== undefined) {
+      fields.is_pinned_to_hero = Boolean(dto.isPinnedToHero);
+    }
+    if (dto.title !== undefined) fields.title = dto.title?.trim() || null;
     if (dto.content !== undefined) fields.content = dto.content.trim();
     if (dto.style !== undefined) fields.style = normalizeNoteStyle(dto.style);
+    if (dto.semanticType !== undefined) fields.semantic_type = normalizeNoteSemanticType(dto.semanticType, current.style);
+    if (dto.moodEmoji !== undefined) fields.mood_emoji = dto.moodEmoji?.trim() || null;
+    if (dto.dateKey !== undefined || dto.time !== undefined) {
+      const nextDateKey = dto.dateKey !== undefined ? normalizeDateKey(dto.dateKey) : current.dateKey;
+      const nextTime = dto.time !== undefined ? normalizeTimeHm(dto.time) : current.time;
+      fields.date_key = nextDateKey;
+      fields.time = nextTime;
+      fields.time_minutes = parseTimeToMinutes(nextTime);
+      fields.occurred_at = buildOccurredAtIso(nextDateKey, nextTime);
+    }
     if (dto.accentColor !== undefined) fields.accent_color = normalizeAccentColor(dto.accentColor);
     if (dto.tags !== undefined) fields.tags = normalizeTags(dto.tags);
     if (dto.statusEmoji !== undefined) fields.status_emoji = dto.statusEmoji?.trim() || null;
@@ -155,6 +251,9 @@ export class NotesService {
     if (dto.eventAt !== undefined) {
       fields.event_at = dto.eventAt ? new Date(dto.eventAt).toISOString() : null;
     }
+    if (dto.weather !== undefined) fields.weather = dto.weather ?? null;
+    if (dto.worldMoment !== undefined) fields.world_moment = dto.worldMoment ?? null;
+    if (dto.sharedWithGroup !== undefined) fields.shared_with_group = Boolean(dto.sharedWithGroup);
     if (dto.width !== undefined) fields.width = clamp(dto.width, 220, 420);
     if (dto.todoItems !== undefined) fields.todo_items = this.buildTodoItems(dto.todoItems, current.todoItems);
     if (dto.media !== undefined) fields.media = this.buildMedia(dto.media);
@@ -166,10 +265,22 @@ export class NotesService {
       fields.actor_accent = actor.actorAccent;
       fields.actor_title = actor.actorTitle;
     }
+    if (dto.subActorId !== undefined) {
+      const subActor = dto.subActorId?.trim()
+        ? await this.actors.resolveActorSnapshot(dto.subActorId.trim())
+        : null;
+      fields.sub_actor_id = subActor?.actorId ?? null;
+      fields.sub_actor_name = subActor?.actorName ?? null;
+      fields.sub_actor_avatar = subActor?.actorAvatar ?? null;
+    }
 
     const row = await this.repo.updateNote(id, fields);
     if (!row) throw new NotFoundException('Заметка не найдена');
-    return this.pushToIntegrations(context.view, mapNoteRow(row));
+    const linkMap = await this.repo.listCrossLinksForNotes([row.id]);
+    return this.pushToIntegrations(
+      context.view,
+      mapNoteRow(row, (linkMap.get(row.id) ?? []).map(mapCrossLinkRow)),
+    );
   }
 
   async moveNote(
@@ -208,7 +319,118 @@ export class NotesService {
       pinned_at: next ? new Date().toISOString() : null,
     });
     if (!row) throw new NotFoundException('Заметка не найдена');
-    return this.pushToIntegrations(context.view, mapNoteRow(row));
+    const linkMap = await this.repo.listCrossLinksForNotes([row.id]);
+    return this.pushToIntegrations(
+      context.view,
+      mapNoteRow(row, (linkMap.get(row.id) ?? []).map(mapCrossLinkRow)),
+    );
+  }
+
+  async setFavorite(id: string, favorite: boolean | undefined, identity: RequestIdentity): Promise<BoardNoteView> {
+    const context = await this.access.requireNote(id, identity, 'pin');
+    const next = favorite ?? !Boolean(context.note.is_favorite);
+    const row = await this.repo.updateNote(id, {
+      is_favorite: next,
+      favorited_at: next ? new Date().toISOString() : null,
+    });
+    if (!row) throw new NotFoundException('Заметка не найдена');
+    const linkMap = await this.repo.listCrossLinksForNotes([row.id]);
+    return mapNoteRow(row, (linkMap.get(row.id) ?? []).map(mapCrossLinkRow));
+  }
+
+  async createCrossLink(
+    dto: { sourceNoteId: string; targetNoteId: string; relationType?: string; relationLabel?: string },
+    identity: RequestIdentity,
+  ): Promise<BoardCrossRefView> {
+    const sourceCtx = await this.access.requireNote(dto.sourceNoteId, identity, 'post');
+    const targetCtx = await this.access.requireNote(dto.targetNoteId, identity, 'view');
+    if (sourceCtx.view.privacy === 'PUBLIC' && targetCtx.view.privacy === 'PRIVATE') {
+      throw new ForbiddenException('Нельзя ссылаться из публичной доски на приватную');
+    }
+    const row = await this.repo.createCrossLink({
+      id: `xref-${randomUUID()}`,
+      sourceBoardId: sourceCtx.row.id,
+      sourceNoteId: sourceCtx.note.id,
+      targetBoardId: targetCtx.row.id,
+      targetNoteId: targetCtx.note.id,
+      relationType: dto.relationType?.trim() || 'CHILD_SESSION',
+      relationLabel: dto.relationLabel?.trim() || targetCtx.view.title,
+      previewCache: {
+        targetBoardSlug: targetCtx.view.slug,
+        targetBoardTitle: targetCtx.view.title,
+        targetTime: targetCtx.note.time,
+        targetDateKey: targetCtx.note.date_key,
+        targetSnippet: (targetCtx.note.content || '').slice(0, 120),
+      },
+    });
+    return mapCrossLinkRow({
+      ...row,
+      target_board_slug: targetCtx.view.slug,
+      target_board_title: targetCtx.view.title,
+      target_time: targetCtx.note.time,
+      target_date_key: targetCtx.note.date_key,
+      target_snippet: (targetCtx.note.content || '').slice(0, 120),
+    });
+  }
+
+  async deleteCrossLink(id: string, identity: RequestIdentity): Promise<{ deleted: boolean }> {
+    void identity;
+    return { deleted: await this.repo.deleteCrossLink(id) };
+  }
+
+  async postAgentSummary(
+    dto: {
+      boardId: string;
+      title?: string;
+      text: string;
+      actorId?: string;
+      tags?: string[];
+      anchorBoardId?: string;
+      anchorLabel?: string;
+    },
+    identity: RequestIdentity,
+  ): Promise<{ note: BoardNoteView; anchorNote: BoardNoteView | null }> {
+    const note = await this.createNote(
+      dto.boardId,
+      {
+        title: dto.title?.trim() || 'Сводка агента',
+        content: dto.text,
+        style: 'IDEA',
+        semanticType: 'action',
+        moodEmoji: '🤖',
+        actorId: dto.actorId || 'actor-antigravity-agent',
+        tags: dto.tags ?? ['agent-summary'],
+      },
+      identity,
+    );
+
+    let anchorNote: BoardNoteView | null = null;
+    if (dto.anchorBoardId?.trim()) {
+      anchorNote = await this.createNote(
+        dto.anchorBoardId.trim(),
+        {
+          title: dto.anchorLabel?.trim() || dto.title?.trim() || 'Сводка агента',
+          content: `${dto.title?.trim() ? `**${dto.title.trim()}** — ` : ''}${dto.text.slice(0, 220)}`,
+          style: 'MESSAGE',
+          semanticType: 'action',
+          moodEmoji: '🔗',
+          actorId: dto.actorId || 'actor-antigravity-agent',
+          tags: dto.tags ?? ['agent-summary'],
+        },
+        identity,
+      );
+      await this.createCrossLink(
+        {
+          sourceNoteId: anchorNote.id,
+          targetNoteId: note.id,
+          relationType: 'AGENT_SUMMARY',
+          relationLabel: dto.anchorLabel?.trim() || note.title || 'Сводка',
+        },
+        identity,
+      );
+    }
+
+    return { note, anchorNote };
   }
 
   async toggleTodo(
@@ -233,6 +455,7 @@ export class NotesService {
   async deleteNote(
     id: string,
     identity: RequestIdentity,
+    options: { permanent?: boolean } = {},
   ): Promise<{ deleted: boolean; hidden?: boolean; seasonsDeleted: boolean; timelinesDeleted: boolean }> {
     const context = await this.access.requireNote(id, identity, 'post');
     const note = mapNoteRow(context.note);
@@ -242,8 +465,13 @@ export class NotesService {
       await this.repo.updateNote(id, { hidden_at: new Date().toISOString() });
       return { deleted: false, hidden: true, seasonsDeleted: false, timelinesDeleted: false };
     }
-    const deleted = await this.repo.deleteNote(id);
-    if (!deleted) throw new NotFoundException('Заметка не найдена');
+    if (options.permanent) {
+      const deleted = await this.repo.deleteNote(id);
+      if (!deleted) throw new NotFoundException('Заметка не найдена');
+    } else {
+      const softDeleted = await this.repo.softDeleteNote(id);
+      if (!softDeleted) throw new NotFoundException('Заметка не найдена');
+    }
     const [seasonsResult, timelinesResult] = await Promise.all([
       context.view.seasonsEnabled ? this.seasons.deleteNote(note) : Promise.resolve({ deleted: false }),
       context.view.timelinesEnabled ? this.timelines.deleteNote(context.view, note) : Promise.resolve({ deleted: false }),
@@ -253,6 +481,25 @@ export class NotesService {
       seasonsDeleted: seasonsResult.deleted,
       timelinesDeleted: timelinesResult.deleted,
     };
+  }
+
+  /** Restore a soft-deleted native note (or unhide a mirrored TimeLine entry). */
+  async restoreNote(id: string, identity: RequestIdentity): Promise<BoardNoteView> {
+    const context = await this.access.requireNote(id, identity, 'post', { includeDeleted: true });
+    if (context.note.source_note_id) {
+      if (context.note.hidden_at) {
+        return this.setHidden(id, false, identity);
+      }
+      const linkMap = await this.repo.listCrossLinksForNotes([context.note.id]);
+      return mapNoteRow(context.note, (linkMap.get(context.note.id) ?? []).map(mapCrossLinkRow));
+    }
+    const row = context.note.deleted_at
+      ? await this.repo.restoreNote(id)
+      : context.note;
+    if (!row) throw new NotFoundException('Заметка не найдена');
+    const linkMap = await this.repo.listCrossLinksForNotes([row.id]);
+    const view = mapNoteRow(row, (linkMap.get(row.id) ?? []).map(mapCrossLinkRow));
+    return context.note.deleted_at ? this.pushToIntegrations(context.view, view) : view;
   }
 
   /** Hide or restore a mirrored TimeLine entry without touching the source. */

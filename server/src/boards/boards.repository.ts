@@ -1,30 +1,45 @@
 import { Injectable } from '@nestjs/common';
 import { BoardNoteFilters, BoardNoteMedia, BoardTodoItem } from '@lemon/boards-sdk';
 import { DatabaseService } from '../database/database.service';
-import { BoardMemberRow, BoardRow, NoteRow } from '../common/rows';
+import { BoardMemberRow, BoardRow, CrossLinkRow, NoteRow } from '../common/rows';
 
 const BOARD_COLUMNS = new Set([
   'id', 'slug', 'title', 'description', 'width', 'height', 'style', 'privacy', 'allow_agents',
   'owner_profile_id', 'owner_profile_name', 'default_actor_id', 'tower_element',
   'seasons_stream_slug', 'seasons_feed_slug', 'seasons_enabled', 'board_kind',
+  'board_mode', 'semantic_kind', 'hashtags', 'vibe_id', 'timeline_appearance', 'flow_id',
   'timelines_enabled', 'timelines_board_id', 'timelines_board_slug', 'timelines_board_url',
   'timelines_link', 'timelines_synced_at', 'timelines_backfilled_at', 'timelines_sync_error',
-  'is_archived', 'is_default',
+  'is_archived', 'is_default', 'created_at', 'updated_at',
 ]);
 
 const NOTE_COLUMNS = new Set([
-  'id', 'board_id', 'x', 'y', 'z_index', 'width', 'style', 'actor_id', 'actor_name', 'actor_avatar',
-  'actor_accent', 'actor_title', 'workstation_user', 'author_profile_id', 'author_profile_name',
-  'content', 'status_emoji', 'accent_color', 'has_pin', 'is_pinned', 'pinned_at', 'tags',
-  'link_title', 'link_url', 'media', 'todo_items', 'event_at', 'seasons_note_id', 'seasons_synced_at',
+  'id', 'board_id', 'x', 'y', 'z_index', 'width', 'style', 'title', 'semantic_type', 'mood_emoji',
+  'date_key', 'time', 'time_minutes', 'actor_id', 'actor_name', 'actor_avatar',
+  'actor_accent', 'actor_title', 'sub_actor_id', 'sub_actor_name', 'sub_actor_avatar',
+  'workstation_user', 'author_profile_id', 'author_profile_name',
+  'content', 'status_emoji', 'accent_color', 'has_pin', 'is_pinned', 'pinned_at',
+  'is_favorite', 'favorited_at', 'is_pinned_to_hero', 'tags',
+  'link_title', 'link_url', 'media', 'todo_items', 'event_at',
+  'reply_to_note_id', 'reply_to_author_name', 'reply_to_text_snippet',
+  'weather', 'world_moment', 'shared_with_group', 'external_ref',
+  'seasons_note_id', 'seasons_synced_at',
   'timelines_note_id', 'timelines_synced_at', 'source_note_id', 'occurred_at', 'source_synced_at',
-  'source_payload', 'hidden_at',
+  'source_payload', 'hidden_at', 'deleted_at', 'created_at', 'updated_at',
 ]);
 
 function serialize(key: string, value: unknown): unknown {
   if (value === undefined) return undefined;
   if (value === null) return null;
-  if (key === 'media' || key === 'todo_items' || key === 'style' || key === 'source_payload') {
+  if (
+    key === 'media' ||
+    key === 'todo_items' ||
+    key === 'style' ||
+    key === 'source_payload' ||
+    key === 'timeline_appearance' ||
+    key === 'weather' ||
+    key === 'world_moment'
+  ) {
     return typeof value === 'string' ? value : JSON.stringify(value);
   }
   return value;
@@ -36,24 +51,44 @@ export class BoardsRepository {
 
   private get boardSelect(): string {
     return `SELECT b.*,
-      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id) AS notes_count,
-      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.is_pinned = TRUE) AS pinned_count
-      FROM boards b`;
+      (bf.profile_id IS NOT NULL) AS is_favorite,
+      bf.created_at AS favorited_at,
+      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS notes_count,
+      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.is_pinned = TRUE AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS pinned_count,
+      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.is_favorite = TRUE AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS favorite_count
+      FROM boards b
+      LEFT JOIN board_favorites bf ON bf.board_id = b.id AND bf.profile_id = $1::text`;
   }
 
-  async listBoards(): Promise<BoardRow[]> {
-    const res = await this.db.query<BoardRow>(`${this.boardSelect} ORDER BY b.is_default DESC, b.updated_at DESC`);
+  async listBoards(profileId?: string | null): Promise<BoardRow[]> {
+    const res = await this.db.query<BoardRow>(
+      `${this.boardSelect} ORDER BY (bf.profile_id IS NOT NULL) DESC, bf.created_at DESC NULLS LAST, b.is_default DESC, b.updated_at DESC`,
+      [profileId ?? null],
+    );
     return res.rows;
   }
 
-  async findBoardBySlug(slug: string): Promise<BoardRow | null> {
-    const res = await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.slug = $1`, [slug]);
+  async findBoardBySlug(slug: string, profileId?: string | null): Promise<BoardRow | null> {
+    const res = await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.slug = $2`, [profileId ?? null, slug]);
     return res.rows[0] ?? null;
   }
 
-  async findBoardById(id: string): Promise<BoardRow | null> {
-    const res = await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.id = $1`, [id]);
+  async findBoardById(id: string, profileId?: string | null): Promise<BoardRow | null> {
+    const res = await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.id = $2`, [profileId ?? null, id]);
     return res.rows[0] ?? null;
+  }
+
+  async setBoardFavorite(boardId: string, profileId: string, favorite: boolean): Promise<void> {
+    if (favorite) {
+      await this.db.query(
+        `INSERT INTO board_favorites (board_id, profile_id)
+         VALUES ($1, $2)
+         ON CONFLICT (board_id, profile_id) DO NOTHING`,
+        [boardId, profileId],
+      );
+      return;
+    }
+    await this.db.query('DELETE FROM board_favorites WHERE board_id = $1 AND profile_id = $2', [boardId, profileId]);
   }
 
   async slugExists(slug: string): Promise<boolean> {
@@ -80,16 +115,17 @@ export class BoardsRepository {
     return res.rows[0];
   }
 
-  async updateBoard(id: string, fields: Record<string, unknown>): Promise<BoardRow | null> {
+  async updateBoard(id: string, fields: Record<string, unknown>, profileId?: string | null): Promise<BoardRow | null> {
     const entries = Object.entries(fields).filter(([key, value]) => BOARD_COLUMNS.has(key) && key !== 'id' && value !== undefined);
-    if (entries.length === 0) return this.findBoardById(id);
+    if (entries.length === 0) return this.findBoardById(id, profileId);
     const sets = entries.map(([key], index) => `${key} = $${index + 1}`);
     const values = entries.map(([key, value]) => serialize(key, value));
     const res = await this.db.query<BoardRow>(
-      `UPDATE boards SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length + 1} RETURNING *`,
+      `UPDATE boards SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length + 1} RETURNING id`,
       [...values, id],
     );
-    return res.rows[0] ?? null;
+    if (!res.rows[0]) return null;
+    return this.findBoardById(id, profileId);
   }
 
   async upsertMember(fields: {
@@ -131,30 +167,71 @@ export class BoardsRepository {
     return (res.rowCount ?? 0) > 0;
   }
 
-  async listNotes(boardId: string, filters: BoardNoteFilters = {}): Promise<NoteRow[]> {
-    const res = await this.db.query<NoteRow>(
-      `SELECT * FROM board_notes
-       WHERE board_id = $1
-         AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE lower(t) = lower($2)))
-         AND ($3::text IS NULL OR actor_id = $3)
-         AND ($4::text IS NULL OR style = $4)
-         AND ($5::boolean IS NOT TRUE OR is_pinned = TRUE)
-         AND ($6::text IS NULL OR content ILIKE '%' || $6 || '%'
-              OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE t ILIKE '%' || $6 || '%'))
-         AND ($7::text IS NULL OR workstation_user = $7)
-         AND ($8::boolean IS TRUE OR hidden_at IS NULL)
-       ORDER BY is_pinned DESC, pinned_at DESC NULLS LAST, z_index ASC, created_at ASC`,
-      [
-        boardId,
-        filters.tag?.trim() || null,
-        filters.actorId?.trim() || null,
-        filters.style?.trim() || null,
-        Boolean(filters.pinnedOnly),
-        filters.search?.trim() || null,
-        filters.workstationUser?.trim() || null,
-        Boolean(filters.includeHidden),
-      ],
+  private buildNoteFilterArgs(boardId: string, filters: BoardNoteFilters = {}): Array<string | number | boolean | null> {
+    return [
+      boardId,
+      filters.tag?.trim() || null,
+      filters.actorId?.trim() || null,
+      filters.style?.trim() || null,
+      Boolean(filters.pinnedOnly),
+      filters.search?.trim() || null,
+      filters.workstationUser?.trim() || null,
+      Boolean(filters.includeHidden),
+      Boolean(filters.favoriteOnly),
+      filters.dateKey?.trim() || null,
+      filters.fromDate?.trim() || null,
+      filters.toDate?.trim() || null,
+    ];
+  }
+
+  private static readonly NOTES_WHERE_SQL = `
+    WHERE board_id = $1
+      AND deleted_at IS NULL
+      AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE lower(t) = lower($2)))
+      AND ($3::text IS NULL OR actor_id = $3)
+      AND ($4::text IS NULL OR style = $4)
+      AND ($5::boolean IS NOT TRUE OR is_pinned = TRUE)
+      AND ($6::text IS NULL OR content ILIKE '%' || $6 || '%'
+           OR COALESCE(title, '') ILIKE '%' || $6 || '%'
+           OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE t ILIKE '%' || $6 || '%'))
+      AND ($7::text IS NULL OR workstation_user = $7)
+      AND ($8::boolean IS TRUE OR hidden_at IS NULL)
+      AND ($9::boolean IS NOT TRUE OR is_favorite = TRUE)
+      AND ($10::text IS NULL OR date_key = $10)
+      AND ($11::text IS NULL OR date_key >= $11)
+      AND ($12::text IS NULL OR date_key <= $12)`;
+
+  async countNotes(boardId: string, filters: BoardNoteFilters = {}): Promise<number> {
+    const res = await this.db.query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total FROM board_notes ${BoardsRepository.NOTES_WHERE_SQL}`,
+      this.buildNoteFilterArgs(boardId, filters),
     );
+    return Number(res.rows[0]?.total ?? 0);
+  }
+
+  async listNotes(boardId: string, filters: BoardNoteFilters = {}): Promise<NoteRow[]> {
+    const args = this.buildNoteFilterArgs(boardId, filters);
+    const orderBy =
+      filters.sort === 'recent'
+        ? 'ORDER BY occurred_at DESC NULLS LAST, created_at DESC, id DESC'
+        : filters.sort === 'chronological'
+          ? 'ORDER BY date_key ASC NULLS LAST, time_minutes ASC NULLS LAST, occurred_at ASC NULLS LAST, created_at ASC, id ASC'
+          : 'ORDER BY is_favorite DESC, is_pinned DESC, pinned_at DESC NULLS LAST, z_index ASC, created_at ASC';
+
+    const limit = Number.isFinite(filters.limit) && Number(filters.limit) > 0
+      ? Math.min(500, Math.floor(Number(filters.limit)))
+      : null;
+    const offset = Number.isFinite(filters.offset) && Number(filters.offset) >= 0
+      ? Math.floor(Number(filters.offset))
+      : 0;
+
+    let sql = `SELECT * FROM board_notes ${BoardsRepository.NOTES_WHERE_SQL} ${orderBy}`;
+    if (limit !== null) {
+      args.push(limit, offset);
+      sql += ` LIMIT $13 OFFSET $14`;
+    }
+
+    const res = await this.db.query<NoteRow>(sql, args);
     return res.rows;
   }
 
@@ -263,14 +340,86 @@ export class BoardsRepository {
     return { row, inserted: Boolean(row.inserted) };
   }
 
-  async findNoteById(id: string): Promise<NoteRow | null> {
-    const res = await this.db.query<NoteRow>('SELECT * FROM board_notes WHERE id = $1', [id]);
+  async findNoteById(id: string, options: { includeDeleted?: boolean } = {}): Promise<NoteRow | null> {
+    const sql = options.includeDeleted
+      ? 'SELECT * FROM board_notes WHERE id = $1'
+      : 'SELECT * FROM board_notes WHERE id = $1 AND deleted_at IS NULL';
+    const res = await this.db.query<NoteRow>(sql, [id]);
     return res.rows[0] ?? null;
+  }
+
+  async findNoteByExternalRef(boardId: string, externalRef: string): Promise<NoteRow | null> {
+    const res = await this.db.query<NoteRow>(
+      'SELECT * FROM board_notes WHERE board_id = $1 AND external_ref = $2 AND deleted_at IS NULL',
+      [boardId, externalRef],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async listCrossLinksForNotes(noteIds: string[]): Promise<Map<string, CrossLinkRow[]>> {
+    const map = new Map<string, CrossLinkRow[]>();
+    if (noteIds.length === 0) return map;
+    const res = await this.db.query<CrossLinkRow>(
+      `SELECT l.*,
+              tb.slug AS target_board_slug,
+              tb.title AS target_board_title,
+              tn.time AS target_time,
+              tn.date_key AS target_date_key,
+              LEFT(tn.content, 120) AS target_snippet
+       FROM board_cross_links l
+       LEFT JOIN boards tb ON tb.id = l.target_board_id
+       LEFT JOIN board_notes tn ON tn.id = l.target_note_id
+       WHERE l.source_note_id = ANY($1)
+         AND tn.deleted_at IS NULL
+       ORDER BY l.created_at ASC`,
+      [noteIds],
+    );
+    for (const row of res.rows) {
+      const list = map.get(row.source_note_id) ?? [];
+      list.push(row);
+      map.set(row.source_note_id, list);
+    }
+    return map;
+  }
+
+  async createCrossLink(fields: {
+    id: string;
+    sourceBoardId: string;
+    sourceNoteId: string;
+    targetBoardId: string;
+    targetNoteId: string;
+    relationType: string;
+    relationLabel: string | null;
+    previewCache: Record<string, unknown>;
+  }): Promise<CrossLinkRow> {
+    const res = await this.db.query<CrossLinkRow>(
+      `INSERT INTO board_cross_links (
+         id, source_board_id, source_note_id, target_board_id, target_note_id,
+         relation_type, relation_label, preview_cache
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+       RETURNING *`,
+      [
+        fields.id,
+        fields.sourceBoardId,
+        fields.sourceNoteId,
+        fields.targetBoardId,
+        fields.targetNoteId,
+        fields.relationType,
+        fields.relationLabel,
+        JSON.stringify(fields.previewCache ?? {}),
+      ],
+    );
+    return res.rows[0];
+  }
+
+  async deleteCrossLink(id: string): Promise<boolean> {
+    const res = await this.db.query('DELETE FROM board_cross_links WHERE id = $1', [id]);
+    return (res.rowCount ?? 0) > 0;
   }
 
   async maxZIndex(boardId: string): Promise<number> {
     const res = await this.db.query<{ max: number | null }>(
-      'SELECT MAX(z_index) AS max FROM board_notes WHERE board_id = $1',
+      'SELECT MAX(z_index) AS max FROM board_notes WHERE board_id = $1 AND deleted_at IS NULL',
       [boardId],
     );
     return Number(res.rows[0]?.max ?? 0);
@@ -294,8 +443,35 @@ export class BoardsRepository {
     const sets = entries.map(([key], index) => `${key} = $${index + 1}`);
     const values = entries.map(([key, value]) => serialize(key, value));
     const res = await this.db.query<NoteRow>(
-      `UPDATE board_notes SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length + 1} RETURNING *`,
+      `UPDATE board_notes SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length + 1} AND deleted_at IS NULL RETURNING *`,
       [...values, id],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async softDeleteNote(id: string): Promise<NoteRow | null> {
+    const res = await this.db.query<NoteRow>(
+      `UPDATE board_notes
+       SET deleted_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL
+       RETURNING *`,
+      [id],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async restoreNote(id: string): Promise<NoteRow | null> {
+    const res = await this.db.query<NoteRow>(
+      `UPDATE board_notes
+       SET deleted_at = NULL,
+           seasons_note_id = NULL,
+           seasons_synced_at = NULL,
+           timelines_note_id = NULL,
+           timelines_synced_at = NULL,
+           updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NOT NULL
+       RETURNING *`,
+      [id],
     );
     return res.rows[0] ?? null;
   }

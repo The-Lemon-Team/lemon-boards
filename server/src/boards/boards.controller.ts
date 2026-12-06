@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import {
   BoardNoteFilters,
   CreateBoardInput,
@@ -12,7 +12,16 @@ import {
 import { resolveIdentity } from '../common/request-context';
 import { BoardsService } from './boards.service';
 import { NotesService } from './notes.service';
-import { BoardMemberDto, CreateBoardDto, CreateBoardFromTimelinesDto, CreateNoteDto, UpdateBoardDto } from './boards.dto';
+import {
+  AgentSummaryDto,
+  BoardMemberDto,
+  CreateBoardDto,
+  CreateBoardFromTimelinesDto,
+  CreateCrossLinkDto,
+  CreateNoteDto,
+  FavoriteBoardDto,
+  UpdateBoardDto,
+} from './boards.dto';
 
 @ApiTags('boards')
 @Controller('boards')
@@ -24,8 +33,15 @@ export class BoardsController {
 
   @Get()
   @ApiOperation({ summary: 'List boards visible to the current profile (membership + privacy aware)' })
-  list(@Req() req: Request, @Query('includeArchived') includeArchived?: string) {
-    return this.boards.listBoards(resolveIdentity(req), includeArchived === 'true' || includeArchived === '1');
+  list(
+    @Req() req: Request,
+    @Query('includeArchived') includeArchived?: string,
+    @Query('favorite') favorite?: string,
+  ) {
+    return this.boards.listBoards(resolveIdentity(req), {
+      includeArchived: includeArchived === 'true' || includeArchived === '1',
+      favoriteOnly: favorite === 'true' || favorite === '1',
+    });
   }
 
   @Post()
@@ -52,6 +68,12 @@ export class BoardsController {
     return this.boards.updateBoard(slug, dto as unknown as UpdateBoardInput, resolveIdentity(req));
   }
 
+  @Patch(':slug/favorite')
+  @ApiOperation({ summary: 'Mark/unmark a board as favorite for the current profile' })
+  favorite(@Param('slug') slug: string, @Body() dto: FavoriteBoardDto, @Req() req: Request) {
+    return this.boards.setFavorite(slug, dto.favorite, resolveIdentity(req));
+  }
+
   @Delete(':slug')
   @ApiOperation({ summary: 'Archive a board (soft delete)' })
   archive(@Param('slug') slug: string, @Req() req: Request) {
@@ -71,28 +93,68 @@ export class BoardsController {
   }
 
   @Get(':slug/notes')
-  @ApiOperation({ summary: 'List notes with tag/actor/style/pinned/search/workstation filters' })
-  listNotes(
+  @ApiOperation({ summary: 'List notes with filters and optional pagination (limit/offset/sort)' })
+  async listNotes(
     @Param('slug') slug: string,
     @Query('tag') tag: string | undefined,
     @Query('actorId') actorId: string | undefined,
     @Query('style') style: string | undefined,
     @Query('pinned') pinned: string | undefined,
+    @Query('favorite') favorite: string | undefined,
+    @Query('dateKey') dateKey: string | undefined,
+    @Query('fromDate') fromDate: string | undefined,
+    @Query('toDate') toDate: string | undefined,
     @Query('search') search: string | undefined,
     @Query('workstationUser') workstationUser: string | undefined,
     @Query('includeHidden') includeHidden: string | undefined,
+    @Query('limit') limit: string | undefined,
+    @Query('offset') offset: string | undefined,
+    @Query('sort') sort: string | undefined,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
+    const parsedLimit = limit ? Number(limit) : undefined;
+    const parsedOffset = offset ? Number(offset) : undefined;
+    const resolvedSort =
+      sort === 'recent' || sort === 'chronological' || sort === 'canvas' ? sort : undefined;
     const filters: BoardNoteFilters = {
       tag,
       actorId,
       style: style as NoteStyle | undefined,
       pinnedOnly: pinned === 'true' || pinned === '1',
+      favoriteOnly: favorite === 'true' || favorite === '1',
+      dateKey,
+      fromDate,
+      toDate,
       search,
       workstationUser: workstationUser as WorkstationUser | undefined,
       includeHidden: includeHidden === 'true' || includeHidden === '1',
+      limit: Number.isFinite(parsedLimit) && Number(parsedLimit) > 0 ? parsedLimit : undefined,
+      offset: Number.isFinite(parsedOffset) && Number(parsedOffset) >= 0 ? parsedOffset : undefined,
+      sort: resolvedSort,
     };
-    return this.notes.listNotes(slug, filters, resolveIdentity(req));
+    const page = await this.notes.listNotesPage(slug, filters, resolveIdentity(req));
+    res.setHeader('X-Total-Count', String(page.total));
+    res.setHeader('X-Has-More', page.hasMore ? 'true' : 'false');
+    return page.notes;
+  }
+
+  @Post('cross-links')
+  @ApiOperation({ summary: 'Create a cross-link between two notes across boards' })
+  createCrossLink(@Body() dto: CreateCrossLinkDto, @Req() req: Request) {
+    return this.notes.createCrossLink(dto, resolveIdentity(req));
+  }
+
+  @Delete('cross-links/:id')
+  @ApiOperation({ summary: 'Delete a cross-link' })
+  deleteCrossLink(@Param('id') id: string, @Req() req: Request) {
+    return this.notes.deleteCrossLink(id, resolveIdentity(req));
+  }
+
+  @Post('agent/summary')
+  @ApiOperation({ summary: 'Post an AI agent summary note with optional cross-linked anchor' })
+  postAgentSummary(@Body() dto: AgentSummaryDto, @Req() req: Request) {
+    return this.notes.postAgentSummary(dto, resolveIdentity(req));
   }
 
   @Post(':slug/notes')

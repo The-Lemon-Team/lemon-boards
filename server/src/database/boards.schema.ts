@@ -22,6 +22,12 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     seasons_feed_slug TEXT NOT NULL,
     seasons_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     board_kind TEXT NOT NULL DEFAULT 'CANVAS',
+    board_mode TEXT NOT NULL DEFAULT 'SIMPLE',
+    semantic_kind TEXT NOT NULL DEFAULT 'BOARD',
+    hashtags TEXT[] NOT NULL DEFAULT '{}',
+    vibe_id TEXT NOT NULL DEFAULT 'CHRONO_DAYFLOW',
+    timeline_appearance JSONB NOT NULL DEFAULT '{}'::jsonb,
+    flow_id TEXT,
     timelines_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     timelines_board_id TEXT,
     timelines_board_slug TEXT,
@@ -49,6 +55,12 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     PRIMARY KEY (board_id, profile_id),
     CONSTRAINT board_members_role_chk CHECK (role IN ('OWNER', 'EDITOR', 'MEMBER', 'AGENT', 'VIEWER'))
   )`,
+  `CREATE TABLE IF NOT EXISTS board_favorites (
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (board_id, profile_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS board_notes (
     id TEXT PRIMARY KEY,
     board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
@@ -57,11 +69,20 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     z_index INTEGER NOT NULL DEFAULT 1,
     width INTEGER NOT NULL DEFAULT 280,
     style TEXT NOT NULL DEFAULT 'MESSAGE',
+    title TEXT,
+    semantic_type TEXT NOT NULL DEFAULT 'thought',
+    mood_emoji TEXT,
+    date_key TEXT,
+    time TEXT,
+    time_minutes INTEGER,
     actor_id TEXT,
     actor_name TEXT NOT NULL,
     actor_avatar TEXT,
     actor_accent TEXT,
     actor_title TEXT,
+    sub_actor_id TEXT,
+    sub_actor_name TEXT,
+    sub_actor_avatar TEXT,
     workstation_user TEXT,
     author_profile_id TEXT,
     author_profile_name TEXT,
@@ -71,12 +92,22 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     has_pin BOOLEAN NOT NULL DEFAULT TRUE,
     is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
     pinned_at TIMESTAMPTZ,
+    is_favorite BOOLEAN NOT NULL DEFAULT FALSE,
+    favorited_at TIMESTAMPTZ,
+    is_pinned_to_hero BOOLEAN NOT NULL DEFAULT FALSE,
     tags TEXT[] NOT NULL DEFAULT '{}',
     link_title TEXT,
     link_url TEXT,
     media JSONB NOT NULL DEFAULT '[]'::jsonb,
     todo_items JSONB NOT NULL DEFAULT '[]'::jsonb,
     event_at TIMESTAMPTZ,
+    reply_to_note_id TEXT,
+    reply_to_author_name TEXT,
+    reply_to_text_snippet TEXT,
+    weather JSONB,
+    world_moment JSONB,
+    shared_with_group BOOLEAN NOT NULL DEFAULT FALSE,
+    external_ref TEXT,
     seasons_note_id TEXT,
     seasons_synced_at TIMESTAMPTZ,
     timelines_note_id TEXT,
@@ -86,6 +117,7 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     source_synced_at TIMESTAMPTZ,
     source_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
     hidden_at TIMESTAMPTZ,
+    deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT board_notes_workstation_chk CHECK (
@@ -100,6 +132,7 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS source_synced_at TIMESTAMPTZ`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS source_payload JSONB NOT NULL DEFAULT '{}'::jsonb`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS hidden_at TIMESTAMPTZ`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS seasons_enabled BOOLEAN NOT NULL DEFAULT TRUE`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS board_kind TEXT NOT NULL DEFAULT 'CANVAS'`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS timelines_enabled BOOLEAN NOT NULL DEFAULT FALSE`,
@@ -110,12 +143,99 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS timelines_synced_at TIMESTAMPTZ`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS timelines_backfilled_at TIMESTAMPTZ`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS timelines_sync_error TEXT`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS board_mode TEXT NOT NULL DEFAULT 'SIMPLE'`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS semantic_kind TEXT NOT NULL DEFAULT 'BOARD'`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS hashtags TEXT[] NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS vibe_id TEXT NOT NULL DEFAULT 'CHRONO_DAYFLOW'`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS timeline_appearance JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS flow_id TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS title TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS semantic_type TEXT NOT NULL DEFAULT 'thought'`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS mood_emoji TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS date_key TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS time TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS time_minutes INTEGER`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS sub_actor_id TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS sub_actor_name TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS sub_actor_avatar TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS is_favorite BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS favorited_at TIMESTAMPTZ`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS is_pinned_to_hero BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS reply_to_note_id TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS reply_to_author_name TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS reply_to_text_snippet TEXT`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS weather JSONB`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS world_moment JSONB`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS shared_with_group BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS external_ref TEXT`,
+  `CREATE TABLE IF NOT EXISTS board_cross_links (
+    id TEXT PRIMARY KEY,
+    source_board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    source_note_id TEXT NOT NULL REFERENCES board_notes(id) ON DELETE CASCADE,
+    target_board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    target_note_id TEXT NOT NULL REFERENCES board_notes(id) ON DELETE CASCADE,
+    relation_type TEXT NOT NULL DEFAULT 'CHILD_SESSION',
+    relation_label TEXT,
+    preview_cache JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE TABLE IF NOT EXISTS board_projectarium_links (
+    id TEXT PRIMARY KEY,
+    stand_slug TEXT NOT NULL,
+    label TEXT,
+    projectarium_url TEXT,
+    token_hash TEXT NOT NULL UNIQUE,
+    token_prefix TEXT NOT NULL,
+    scopes TEXT[] NOT NULL DEFAULT ARRAY['chronicle:read'],
+    created_by_profile_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    rotated_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    last_used_at TIMESTAMPTZ
+  )`,
+  `CREATE TABLE IF NOT EXISTS board_projectarium_link_boards (
+    link_id TEXT NOT NULL REFERENCES board_projectarium_links(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    PRIMARY KEY (link_id, board_id)
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_board ON board_notes(board_id)`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_board_z ON board_notes(board_id, z_index)`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_pinned ON board_notes(board_id, is_pinned, pinned_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_favorite ON board_notes(board_id, is_favorite, favorited_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_date_time ON board_notes(board_id, date_key, time_minutes)`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_occurred ON board_notes(board_id, occurred_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_deleted ON board_notes(board_id, deleted_at)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS ux_board_notes_source
      ON board_notes(board_id, source_note_id) WHERE source_note_id IS NOT NULL`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM pg_indexes
+       WHERE indexname = 'ux_board_notes_external_ref'
+         AND indexdef NOT LIKE '%deleted_at IS NULL%'
+     ) THEN
+       DROP INDEX ux_board_notes_external_ref;
+     END IF;
+   END $$`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS ux_board_notes_external_ref
+     ON board_notes(board_id, external_ref) WHERE external_ref IS NOT NULL AND deleted_at IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_board_cross_links_source ON board_cross_links(source_note_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_cross_links_target ON board_cross_links(target_note_id)`,
   `CREATE INDEX IF NOT EXISTS idx_board_members_profile ON board_members(profile_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_favorites_profile ON board_favorites(profile_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_boards_owner ON boards(owner_profile_id)`,
+  `UPDATE board_notes
+   SET date_key = to_char(COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
+       time = to_char(COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow', 'HH24:MI'),
+       time_minutes = EXTRACT(HOUR FROM (COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow'))::int * 60
+                    + EXTRACT(MINUTE FROM (COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow'))::int
+   WHERE date_key IS NULL`,
+  `UPDATE boards SET board_mode = 'VERTICAL_TIMELINE' WHERE board_kind = 'TIMELINE' AND board_mode = 'SIMPLE'`,
+  `UPDATE board_notes
+   SET is_favorite = TRUE,
+       favorited_at = COALESCE(pinned_at, updated_at)
+   WHERE is_pinned = TRUE
+     AND is_favorite = FALSE
+     AND favorited_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM board_notes WHERE is_favorite = TRUE)`,
 ];

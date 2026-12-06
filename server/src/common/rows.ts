@@ -1,5 +1,6 @@
 import {
   AccentColor,
+  BoardCrossRefView,
   BoardMemberView,
   BoardNoteMedia,
   BoardNoteSource,
@@ -8,23 +9,32 @@ import {
   BoardTodoItem,
   BoardView,
   NoteMediaKind,
+  NoteSemanticType,
+  NoteWeatherSnapshot,
+  NoteWorldMomentSnapshot,
   boardIntegrationMode,
   NoteStyle,
   ProfileType,
   WorkstationUser,
   clampBoardSize,
   computeTodoProgress,
+  getMoscowDateAndTime,
   mediaKindFromMime,
   normalizeAccentColor,
   normalizeBoardKind,
+  normalizeBoardMode,
+  normalizeBoardSemanticKind,
   normalizeBoardStyle,
+  normalizeNoteSemanticType,
   normalizeNoteStyle,
   normalizePrivacy,
   normalizeTags,
+  normalizeTimelineAppearance,
   normalizeTodoPriority,
   normalizeTowerElement,
   normalizeWorkstationUser,
   parseJsonArray,
+  parseTimeToMinutes,
 } from '@lemon/boards-sdk';
 
 export interface BoardRow {
@@ -45,6 +55,12 @@ export interface BoardRow {
   seasons_feed_slug: string;
   seasons_enabled: boolean;
   board_kind: string;
+  board_mode?: string | null;
+  semantic_kind?: string | null;
+  hashtags?: string[] | null;
+  vibe_id?: string | null;
+  timeline_appearance?: unknown;
+  flow_id?: string | null;
   timelines_enabled: boolean;
   timelines_board_id: string | null;
   timelines_board_slug: string | null;
@@ -55,8 +71,11 @@ export interface BoardRow {
   timelines_sync_error: string | null;
   is_archived: boolean;
   is_default: boolean;
+  is_favorite?: boolean;
+  favorited_at?: Date | string | null;
   notes_count?: string | number;
   pinned_count?: string | number;
+  favorite_count?: string | number;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -81,11 +100,20 @@ export interface NoteRow {
   z_index: number;
   width: number;
   style: string;
+  title?: string | null;
+  semantic_type?: string | null;
+  mood_emoji?: string | null;
+  date_key?: string | null;
+  time?: string | null;
+  time_minutes?: number | null;
   actor_id: string | null;
   actor_name: string;
   actor_avatar: string | null;
   actor_accent: string | null;
   actor_title: string | null;
+  sub_actor_id?: string | null;
+  sub_actor_name?: string | null;
+  sub_actor_avatar?: string | null;
   workstation_user: string | null;
   author_profile_id: string | null;
   author_profile_name: string | null;
@@ -95,12 +123,22 @@ export interface NoteRow {
   has_pin: boolean;
   is_pinned: boolean;
   pinned_at: Date | string | null;
+  is_favorite?: boolean;
+  favorited_at?: Date | string | null;
+  is_pinned_to_hero?: boolean;
   tags: string[];
   link_title: string | null;
   link_url: string | null;
   media: unknown;
   todo_items: unknown;
   event_at: Date | string | null;
+  reply_to_note_id?: string | null;
+  reply_to_author_name?: string | null;
+  reply_to_text_snippet?: string | null;
+  weather?: unknown;
+  world_moment?: unknown;
+  shared_with_group?: boolean;
+  external_ref?: string | null;
   seasons_note_id: string | null;
   seasons_synced_at: Date | string | null;
   timelines_note_id: string | null;
@@ -110,8 +148,26 @@ export interface NoteRow {
   source_synced_at: Date | string | null;
   source_payload: unknown;
   hidden_at: Date | string | null;
+  deleted_at?: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
+}
+
+export interface CrossLinkRow {
+  id: string;
+  source_board_id: string;
+  source_note_id: string;
+  target_board_id: string;
+  target_note_id: string;
+  relation_type: string;
+  relation_label: string | null;
+  preview_cache: unknown;
+  created_at: Date | string;
+  target_board_slug?: string | null;
+  target_board_title?: string | null;
+  target_time?: string | null;
+  target_date_key?: string | null;
+  target_snippet?: string | null;
 }
 
 export function toIso(value: Date | string | null | undefined): string | null {
@@ -137,12 +193,19 @@ export function mapMemberRow(row: BoardMemberRow): BoardMemberView {
 export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView {
   const size = clampBoardSize(Number(row.width), Number(row.height));
   const boardKind = normalizeBoardKind(row.board_kind);
+  const boardMode = normalizeBoardMode(row.board_mode, boardKind);
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
     description: row.description,
     boardKind,
+    boardMode,
+    semanticKind: normalizeBoardSemanticKind(row.semantic_kind),
+    hashtags: normalizeTags(row.hashtags ?? []),
+    vibeId: row.vibe_id?.trim() || 'CHRONO_DAYFLOW',
+    timelineAppearance: normalizeTimelineAppearance(row.timeline_appearance),
+    flowId: row.flow_id ?? null,
     width: size.width,
     height: size.height,
     style: normalizeBoardStyle(row.style as Partial<BoardStyleConfig> | null),
@@ -170,8 +233,11 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     }),
     isArchived: Boolean(row.is_archived),
     isDefault: Boolean(row.is_default),
+    isFavorite: Boolean(row.is_favorite),
+    favoritedAt: toIso(row.favorited_at),
     notesCount: Number(row.notes_count ?? 0),
     pinnedCount: Number(row.pinned_count ?? 0),
+    favoriteCount: Number(row.favorite_count ?? row.pinned_count ?? 0),
     members: members.map(mapMemberRow),
     createdAt: toIso(row.created_at) ?? new Date().toISOString(),
     updatedAt: toIso(row.updated_at) ?? new Date().toISOString(),
@@ -240,10 +306,52 @@ export function parseSourcePayload(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-export function mapNoteRow(row: NoteRow): BoardNoteView {
+export function parseJsonObject(raw: unknown): Record<string, unknown> | null {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function mapCrossLinkRow(row: CrossLinkRow): BoardCrossRefView {
+  const cache = parseJsonObject(row.preview_cache) ?? {};
+  return {
+    id: row.id,
+    sourceBoardId: row.source_board_id,
+    sourceNoteId: row.source_note_id,
+    targetBoardId: row.target_board_id,
+    targetBoardSlug: row.target_board_slug ?? (typeof cache.targetBoardSlug === 'string' ? cache.targetBoardSlug : null),
+    targetBoardTitle: row.target_board_title ?? (typeof cache.targetBoardTitle === 'string' ? cache.targetBoardTitle : null),
+    targetNoteId: row.target_note_id,
+    targetTime: row.target_time ?? (typeof cache.targetTime === 'string' ? cache.targetTime : null),
+    targetDateKey: row.target_date_key ?? (typeof cache.targetDateKey === 'string' ? cache.targetDateKey : null),
+    targetSnippet: row.target_snippet ?? (typeof cache.targetSnippet === 'string' ? cache.targetSnippet : null),
+    relationType: row.relation_type || 'CHILD_SESSION',
+    relationLabel: row.relation_label,
+    createdAt: toIso(row.created_at) ?? new Date().toISOString(),
+  };
+}
+
+export function mapNoteRow(row: NoteRow, crossRefs: BoardCrossRefView[] = []): BoardNoteView {
   const createdAt = toIso(row.created_at) ?? new Date().toISOString();
   const todoItems = normalizeTodoRows(row.todo_items, createdAt);
   const payload = parseSourcePayload(row.source_payload);
+  const style = normalizeNoteStyle(row.style) as NoteStyle;
+  const fallbackAnchor = new Date(toIso(row.occurred_at) ?? createdAt);
+  const moscow = getMoscowDateAndTime(fallbackAnchor);
+  const dateKey = row.date_key?.trim() || moscow.dateKey;
+  const time = row.time?.trim() || moscow.time;
+  const timeMinutes = Number.isFinite(Number(row.time_minutes))
+    ? Number(row.time_minutes)
+    : parseTimeToMinutes(time);
   const source: BoardNoteSource | null = row.source_note_id
     ? {
         system: 'timelines',
@@ -253,6 +361,8 @@ export function mapNoteRow(row: NoteRow): BoardNoteView {
         url: typeof payload.url === 'string' ? payload.url : null,
       }
     : null;
+  const weather = parseJsonObject(row.weather) as NoteWeatherSnapshot | null;
+  const worldMoment = parseJsonObject(row.world_moment) as NoteWorldMomentSnapshot | null;
   return {
     id: row.id,
     boardId: row.board_id,
@@ -260,12 +370,24 @@ export function mapNoteRow(row: NoteRow): BoardNoteView {
     y: Number(row.y),
     zIndex: Number(row.z_index),
     width: Number(row.width),
-    style: normalizeNoteStyle(row.style) as NoteStyle,
+    style,
+    title: row.title ?? (typeof payload.title === 'string' ? payload.title : null),
+    semanticType: normalizeNoteSemanticType(
+      row.semantic_type ?? (typeof payload.type === 'string' ? payload.type : undefined),
+      style,
+    ) as NoteSemanticType,
+    moodEmoji: row.mood_emoji ?? row.status_emoji ?? null,
+    dateKey,
+    time,
+    timeMinutes,
     actorId: row.actor_id,
     actorName: row.actor_name,
     actorAvatar: row.actor_avatar,
     actorAccent: row.actor_accent,
     actorTitle: row.actor_title,
+    subActorId: row.sub_actor_id ?? null,
+    subActorName: row.sub_actor_name ?? null,
+    subActorAvatar: row.sub_actor_avatar ?? null,
     workstationUser: normalizeWorkstationUser(row.workstation_user) as WorkstationUser | null,
     authorProfileId: row.author_profile_id,
     authorProfileName: row.author_profile_name,
@@ -275,6 +397,9 @@ export function mapNoteRow(row: NoteRow): BoardNoteView {
     hasPin: Boolean(row.has_pin),
     isPinned: Boolean(row.is_pinned),
     pinnedAt: toIso(row.pinned_at),
+    isFavorite: Boolean(row.is_favorite),
+    favoritedAt: toIso(row.favorited_at),
+    isPinnedToHero: Boolean(row.is_pinned_to_hero),
     tags: normalizeTags(row.tags),
     linkTitle: row.link_title,
     linkUrl: row.link_url,
@@ -282,13 +407,21 @@ export function mapNoteRow(row: NoteRow): BoardNoteView {
     todoItems,
     todoStats: computeTodoProgress(todoItems),
     eventAt: toIso(row.event_at),
+    replyToNoteId: row.reply_to_note_id ?? null,
+    replyToAuthorName: row.reply_to_author_name ?? null,
+    replyToTextSnippet: row.reply_to_text_snippet ?? null,
+    weather,
+    worldMoment,
+    sharedWithGroup: Boolean(row.shared_with_group),
+    crossRefs,
+    externalRef: row.external_ref ?? null,
     seasonsNoteId: row.seasons_note_id,
     seasonsSyncedAt: toIso(row.seasons_synced_at),
     timelinesNoteId: row.timelines_note_id,
     timelinesSyncedAt: toIso(row.timelines_synced_at),
     origin: source ? 'TIMELINES' : 'NATIVE',
     source,
-    occurredAt: toIso(row.occurred_at),
+    occurredAt: toIso(row.occurred_at) ?? createdAt,
     hiddenAt: toIso(row.hidden_at),
     isEditable: source === null,
     createdAt,

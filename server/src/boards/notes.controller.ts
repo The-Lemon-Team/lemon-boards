@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Patch, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { resolveIdentity } from '../common/request-context';
 import { NotesService } from './notes.service';
-import { MoveNoteDto, PinNoteDto, ToggleTodoDto, UpdateNoteDto, HiddenNoteDto } from './boards.dto';
+import { MoveNoteDto, PinNoteDto, FavoriteNoteDto, ToggleTodoDto, UpdateNoteDto, HiddenNoteDto } from './boards.dto';
 
 @ApiTags('notes')
 @Controller('notes')
@@ -34,6 +34,12 @@ export class NotesController {
     return this.notes.setPinned(id, dto.pinned, resolveIdentity(req));
   }
 
+  @Patch(':id/favorite')
+  @ApiOperation({ summary: 'Mark/unmark a note as favorite' })
+  favorite(@Param('id') id: string, @Body() dto: FavoriteNoteDto, @Req() req: Request) {
+    return this.notes.setFavorite(id, dto.favorite, resolveIdentity(req));
+  }
+
   @Patch(':id/todo/:todoId')
   @ApiOperation({ summary: 'Toggle a todo item and recompute note progress' })
   toggleTodo(
@@ -52,8 +58,16 @@ export class NotesController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete a note and its Seasons projection' })
-  remove(@Param('id') id: string, @Req() req: Request) {
-    return this.notes.deleteNote(id, resolveIdentity(req));
+  @ApiOperation({ summary: 'Soft-delete a note (supports ?permanent=true) and remove its Seasons/TimeLines projection' })
+  remove(@Param('id') id: string, @Query('permanent') permanent: string | undefined, @Req() req: Request) {
+    return this.notes.deleteNote(id, resolveIdentity(req), {
+      permanent: permanent === 'true' || permanent === '1',
+    });
+  }
+
+  @Post(':id/restore')
+  @ApiOperation({ summary: 'Restore a soft-deleted note (undo delete)' })
+  restore(@Param('id') id: string, @Req() req: Request) {
+    return this.notes.restoreNote(id, resolveIdentity(req));
   }
 }

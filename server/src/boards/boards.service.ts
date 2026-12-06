@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
+  BoardListFilters,
   BoardMemberView,
   BoardStyleConfig,
   BoardView,
@@ -10,9 +11,13 @@ import {
   TimelinesSyncReport,
   UpdateBoardInput,
   clampBoardSize,
+  normalizeBoardMode,
+  normalizeBoardSemanticKind,
   normalizeBoardSlug,
   normalizeBoardStyle,
   normalizePrivacy,
+  normalizeTags,
+  normalizeTimelineAppearance,
   normalizeTowerElement,
   parseTimelinesBoardRef,
   seasonsFeedSlugForBoard,
@@ -40,9 +45,16 @@ export class BoardsService {
     private readonly notes: NotesService,
   ) {}
 
-  async listBoards(identity: RequestIdentity, includeArchived = false): Promise<BoardView[]> {
+  async listBoards(
+    identity: RequestIdentity,
+    includeArchivedOrFilters: boolean | BoardListFilters = false,
+  ): Promise<BoardView[]> {
     this.db.ensureAvailable();
-    const rows = await this.repo.listBoards();
+    const opts: BoardListFilters =
+      typeof includeArchivedOrFilters === 'boolean'
+        ? { includeArchived: includeArchivedOrFilters }
+        : includeArchivedOrFilters;
+    const rows = await this.repo.listBoards(identity.profileId);
     const members = await this.repo.loadMembers();
     const byBoard = new Map<string, BoardMemberRow[]>();
     for (const member of members) {
@@ -51,7 +63,8 @@ export class BoardsService {
       byBoard.set(member.board_id, list);
     }
     return rows
-      .filter((row) => includeArchived || !row.is_archived)
+      .filter((row) => opts.includeArchived || !row.is_archived)
+      .filter((row) => !opts.favoriteOnly || Boolean(row.is_favorite))
       .filter((row) => this.access.canView(row, byBoard.get(row.id) ?? [], identity))
       .map((row) => mapBoardRow(row, byBoard.get(row.id) ?? []));
   }
@@ -96,6 +109,12 @@ export class BoardsService {
       seasons_feed_slug: dto.seasonsFeedSlug?.trim() || seasonsFeedSlugForBoard(slug),
       seasons_enabled: dto.seasonsEnabled === true,
       board_kind: 'CANVAS',
+      board_mode: normalizeBoardMode(dto.boardMode),
+      semantic_kind: normalizeBoardSemanticKind(dto.semanticKind),
+      hashtags: normalizeTags(dto.hashtags ?? []),
+      vibe_id: dto.vibeId?.trim() || 'CHRONO_DAYFLOW',
+      timeline_appearance: normalizeTimelineAppearance(dto.timelineAppearance),
+      flow_id: dto.flowId?.trim() || null,
       timelines_enabled: Boolean(dto.timelinesEnabled),
       timelines_board_id: dto.timelinesBoardId?.trim() || null,
       timelines_board_slug: dto.timelinesBoardSlug?.trim() || null,
@@ -117,10 +136,14 @@ export class BoardsService {
       addedByProfileId: identity.profileId,
     });
 
-    const row = await this.repo.findBoardById(boardId);
+    if (dto.isFavorite) {
+      await this.repo.setBoardFavorite(boardId, identity.profileId, true);
+    }
+
+    const row = await this.repo.findBoardById(boardId, identity.profileId);
     if (!row) throw new NotFoundException('Созданная доска не найдена');
     const members = await this.repo.loadMembers(boardId);
-    const view = await this.ensureTimelinesLink(mapBoardRow(row, members));
+    const view = await this.ensureTimelinesLink(mapBoardRow(row, members), identity.profileId);
     if (view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
     return view;
   }
@@ -169,6 +192,8 @@ export class BoardsService {
       seasons_feed_slug: seasonsFeedSlugForBoard(slug),
       seasons_enabled: false,
       board_kind: 'TIMELINE',
+      board_mode: 'VERTICAL_TIMELINE',
+      semantic_kind: 'DIARY',
       timelines_enabled: false,
       timelines_board_id: source.id,
       timelines_board_slug: source.slug,
@@ -191,12 +216,12 @@ export class BoardsService {
       addedByProfileId: identity.profileId,
     });
 
-    const row = await this.repo.findBoardById(boardId);
+    const row = await this.repo.findBoardById(boardId, identity.profileId);
     if (!row) throw new NotFoundException('Созданная доска не найдена');
     const members = await this.repo.loadMembers(boardId);
     const board = mapBoardRow(row, members);
     const report = await this.timelinesImport.sync(board, identity);
-    const refreshed = await this.repo.findBoardById(boardId);
+    const refreshed = await this.repo.findBoardById(boardId, identity.profileId);
     return {
       board: refreshed ? mapBoardRow(refreshed, await this.repo.loadMembers(boardId)) : board,
       report,
@@ -227,8 +252,8 @@ export class BoardsService {
         backfill: false,
         error,
       };
-      await this.repo.updateBoard(context.view.id, { timelines_sync_error: error });
-      const row = await this.repo.findBoardById(context.view.id);
+      await this.repo.updateBoard(context.view.id, { timelines_sync_error: error }, identity.profileId);
+      const row = await this.repo.findBoardById(context.view.id, identity.profileId);
       const members = await this.repo.loadMembers(context.view.id);
       return { board: row ? mapBoardRow(row, members) : context.view, report };
     }
@@ -240,7 +265,7 @@ export class BoardsService {
       options.full ? { ...context.view, timelinesBackfilledAt: null } : context.view,
       identity,
     );
-    const row = await this.repo.findBoardById(context.view.id);
+    const row = await this.repo.findBoardById(context.view.id, identity.profileId);
     const members = await this.repo.loadMembers(context.view.id);
     return { board: row ? mapBoardRow(row, members) : context.view, report };
   }
@@ -251,6 +276,17 @@ export class BoardsService {
 
     if (dto.title !== undefined) fields.title = dto.title.trim();
     if (dto.description !== undefined) fields.description = dto.description?.trim() || null;
+    if (dto.boardMode !== undefined) fields.board_mode = normalizeBoardMode(dto.boardMode);
+    if (dto.semanticKind !== undefined) fields.semantic_kind = normalizeBoardSemanticKind(dto.semanticKind);
+    if (dto.hashtags !== undefined) fields.hashtags = normalizeTags(dto.hashtags);
+    if (dto.vibeId !== undefined) fields.vibe_id = dto.vibeId?.trim() || 'CHRONO_DAYFLOW';
+    if (dto.timelineAppearance !== undefined) {
+      fields.timeline_appearance = normalizeTimelineAppearance({
+        ...context.view.timelineAppearance,
+        ...dto.timelineAppearance,
+      });
+    }
+    if (dto.flowId !== undefined) fields.flow_id = dto.flowId?.trim() || null;
     if (dto.width !== undefined || dto.height !== undefined) {
       const size = clampBoardSize(dto.width ?? context.view.width, dto.height ?? context.view.height);
       fields.width = size.width;
@@ -259,9 +295,10 @@ export class BoardsService {
     if (dto.style) {
       const requested = dto.style as Partial<BoardStyleConfig>;
       // A new preset brings its own gradient / dark flag; partial tweaks merge with the current style.
-      fields.style = normalizeBoardStyle(
-        requested.preset ? requested : { ...context.view.style, ...requested },
-      );
+      const mergedStyle: Partial<BoardStyleConfig> = requested.preset
+        ? { posterUrl: context.view.style.posterUrl ?? null, ...requested }
+        : { ...context.view.style, ...requested };
+      fields.style = normalizeBoardStyle(mergedStyle);
     }
     if (dto.privacy !== undefined) fields.privacy = normalizePrivacy(dto.privacy);
     if (dto.allowAgents !== undefined) fields.allow_agents = Boolean(dto.allowAgents);
@@ -276,25 +313,42 @@ export class BoardsService {
     if (dto.timelinesBoardUrl !== undefined) fields.timelines_board_url = dto.timelinesBoardUrl?.trim() || null;
     if (dto.isArchived !== undefined) fields.is_archived = Boolean(dto.isArchived);
     if (dto.isDefault !== undefined) fields.is_default = Boolean(dto.isDefault);
+    if (dto.isFavorite !== undefined) {
+      await this.repo.setBoardFavorite(context.row.id, identity.profileId, Boolean(dto.isFavorite));
+    }
 
-    const updated = await this.repo.updateBoard(context.row.id, fields);
+    const updated = await this.repo.updateBoard(context.row.id, fields, identity.profileId);
     if (!updated) throw new NotFoundException('Доска не найдена');
     const members = await this.repo.loadMembers(context.row.id);
-    const view = await this.ensureTimelinesLink(mapBoardRow(updated, members));
+    const view = await this.ensureTimelinesLink(mapBoardRow(updated, members), identity.profileId);
     if (view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
     return view;
   }
 
+  async setFavorite(slug: string, favorite: boolean | undefined, identity: RequestIdentity): Promise<BoardView> {
+    const context = await this.access.requireBoard(slug, identity, 'view');
+    if (!identity.profileId) throw new ForbiddenException('Требуется профиль для добавления в избранное');
+    const next = favorite ?? !context.view.isFavorite;
+    await this.repo.setBoardFavorite(context.row.id, identity.profileId, next);
+    const row = await this.repo.findBoardById(context.row.id, identity.profileId);
+    if (!row) throw new NotFoundException('Доска не найдена');
+    return mapBoardRow(row, context.members);
+  }
+
   /** Creates/links a TimeLine board on demand and persists the refs on the board row. */
-  private async ensureTimelinesLink(view: BoardView): Promise<BoardView> {
+  private async ensureTimelinesLink(view: BoardView, profileId?: string | null): Promise<BoardView> {
     if (view.boardKind !== 'CANVAS' || !view.timelinesEnabled || view.timelinesBoardSlug) return view;
     const link = await this.timelines.ensureBoard(view);
     if (!link) return view;
-    const updated = await this.repo.updateBoard(view.id, {
-      timelines_board_id: link.boardId,
-      timelines_board_slug: link.boardSlug,
-      timelines_board_url: link.url || null,
-    });
+    const updated = await this.repo.updateBoard(
+      view.id,
+      {
+        timelines_board_id: link.boardId,
+        timelines_board_slug: link.boardSlug,
+        timelines_board_url: link.url || null,
+      },
+      profileId,
+    );
     if (!updated) return view;
     const members = await this.repo.loadMembers(view.id);
     return mapBoardRow(updated, members);

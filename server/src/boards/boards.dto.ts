@@ -16,9 +16,25 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { BoardMemberRole, BoardPrivacy, BoardThemePreset, NoteStyle, TowerElement, WorkstationUser } from '@lemon/boards-sdk';
+import {
+  BoardMemberRole,
+  BoardMode,
+  BoardPrivacy,
+  BoardSemanticKind,
+  BoardThemePreset,
+  NoteSemanticType,
+  NoteStyle,
+  NoteWeatherSnapshot,
+  NoteWorldMomentSnapshot,
+  TimelineAppearanceConfig,
+  TowerElement,
+  WorkstationUser,
+} from '@lemon/boards-sdk';
 
 const PRIVACY_VALUES: BoardPrivacy[] = ['PUBLIC', 'PRIVATE'];
+const BOARD_MODE_VALUES: BoardMode[] = ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY'];
+const SEMANTIC_KIND_VALUES: BoardSemanticKind[] = ['BOARD', 'GLOBAL_DAY', 'AGENT_SUMMARY', 'DIARY', 'TOWER'];
+const SEMANTIC_TYPE_VALUES: NoteSemanticType[] = ['thought', 'proposal', 'action'];
 const PRESET_VALUES: BoardThemePreset[] = ['pastel-day', 'mint-garden', 'lavender-dusk', 'sunset-peach', 'midnight-ink'];
 const PATTERN_VALUES = ['grid', 'dots', 'waves', 'stars', 'none'];
 const DECORATION_VALUES = ['city', 'clouds', 'leaves', 'sun', 'stars', 'none'];
@@ -69,6 +85,11 @@ export class BoardStyleDto {
   @ArrayMaxSize(6)
   @IsIn(DECORATION_VALUES, { each: true })
   decorations?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  posterUrl?: string | null;
 }
 
 export class CreateBoardDto {
@@ -86,6 +107,33 @@ export class CreateBoardDto {
   @IsString()
   @MaxLength(600)
   description?: string;
+
+  @IsOptional()
+  @IsIn(BOARD_MODE_VALUES)
+  boardMode?: BoardMode;
+
+  @IsOptional()
+  @IsIn(SEMANTIC_KIND_VALUES)
+  semanticKind?: BoardSemanticKind;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  hashtags?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  vibeId?: string;
+
+  @IsOptional()
+  timelineAppearance?: TimelineAppearanceConfig;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  flowId?: string | null;
 
   @IsOptional()
   @IsInt()
@@ -157,6 +205,10 @@ export class CreateBoardDto {
   @IsOptional()
   @IsBoolean()
   isDefault?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isFavorite?: boolean;
 }
 
 export class UpdateBoardDto {
@@ -169,6 +221,33 @@ export class UpdateBoardDto {
   @IsString()
   @MaxLength(600)
   description?: string | null;
+
+  @IsOptional()
+  @IsIn(BOARD_MODE_VALUES)
+  boardMode?: BoardMode;
+
+  @IsOptional()
+  @IsIn(SEMANTIC_KIND_VALUES)
+  semanticKind?: BoardSemanticKind;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  hashtags?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  vibeId?: string;
+
+  @IsOptional()
+  timelineAppearance?: TimelineAppearanceConfig;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  flowId?: string | null;
 
   @IsOptional()
   @IsInt()
@@ -244,6 +323,16 @@ export class UpdateBoardDto {
   @IsOptional()
   @IsBoolean()
   isDefault?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isFavorite?: boolean;
+}
+
+export class FavoriteBoardDto {
+  @IsOptional()
+  @IsBoolean()
+  favorite?: boolean;
 }
 
 export class CreateBoardFromTimelinesDto {
@@ -359,15 +448,22 @@ export class TodoItemDto {
 }
 
 export class CreateNoteDto {
+  @IsOptional()
   @IsNumber()
   @Min(-100000)
   @Max(100000)
-  x!: number;
+  x?: number;
 
+  @IsOptional()
   @IsNumber()
   @Min(-100000)
   @Max(100000)
-  y!: number;
+  y?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  title?: string | null;
 
   @IsOptional()
   @IsString()
@@ -377,6 +473,25 @@ export class CreateNoteDto {
   @IsOptional()
   @IsIn(NOTE_STYLE_VALUES)
   style?: NoteStyle;
+
+  @IsOptional()
+  @IsIn(SEMANTIC_TYPE_VALUES)
+  semanticType?: NoteSemanticType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  moodEmoji?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dateKey?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{2}:\d{2}$/)
+  time?: string | null;
 
   @IsOptional()
   @IsIn(ACCENT_VALUES)
@@ -441,6 +556,49 @@ export class CreateNoteDto {
   isPinned?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  isFavorite?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isPinnedToHero?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  subActorId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  subActorName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  subActorAvatar?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  replyToNoteId?: string | null;
+
+  @IsOptional()
+  weather?: NoteWeatherSnapshot | null;
+
+  @IsOptional()
+  worldMoment?: NoteWorldMomentSnapshot | null;
+
+  @IsOptional()
+  @IsBoolean()
+  sharedWithGroup?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  externalRef?: string | null;
+
+  @IsOptional()
   @IsDateString()
   eventAt?: string | null;
 
@@ -468,12 +626,36 @@ export class CreateNoteDto {
 export class UpdateNoteDto {
   @IsOptional()
   @IsString()
+  @MaxLength(200)
+  title?: string | null;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(8000)
   content?: string;
 
   @IsOptional()
   @IsIn(NOTE_STYLE_VALUES)
   style?: NoteStyle;
+
+  @IsOptional()
+  @IsIn(SEMANTIC_TYPE_VALUES)
+  semanticType?: NoteSemanticType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  moodEmoji?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dateKey?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{2}:\d{2}$/)
+  time?: string | null;
 
   @IsOptional()
   @IsIn(ACCENT_VALUES)
@@ -507,6 +689,49 @@ export class UpdateNoteDto {
   @IsOptional()
   @IsBoolean()
   isPinned?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isFavorite?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isPinnedToHero?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  subActorId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  subActorName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  subActorAvatar?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  replyToNoteId?: string | null;
+
+  @IsOptional()
+  weather?: NoteWeatherSnapshot | null;
+
+  @IsOptional()
+  worldMoment?: NoteWorldMomentSnapshot | null;
+
+  @IsOptional()
+  @IsBoolean()
+  sharedWithGroup?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  externalRef?: string | null;
 
   @IsOptional()
   @IsDateString()
@@ -566,8 +791,70 @@ export class PinNoteDto {
   pinned?: boolean;
 }
 
+export class FavoriteNoteDto {
+  @IsOptional()
+  @IsBoolean()
+  favorite?: boolean;
+}
+
 export class HiddenNoteDto {
   @IsOptional()
   @IsBoolean()
   hidden?: boolean;
+}
+
+export class CreateCrossLinkDto {
+  @IsString()
+  @Length(1, 120)
+  sourceNoteId!: string;
+
+  @IsString()
+  @Length(1, 120)
+  targetNoteId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  relationType?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  relationLabel?: string;
+}
+
+export class AgentSummaryDto {
+  @IsString()
+  @Length(1, 120)
+  boardId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  title?: string;
+
+  @IsString()
+  @Length(1, 8000)
+  text!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  actorId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  anchorBoardId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  anchorLabel?: string;
 }
