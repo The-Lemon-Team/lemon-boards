@@ -12,29 +12,29 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { BoardActor, BoardStyleConfig, BoardView, computeCelestialOrb } from '@lemon/boards-sdk';
-import { BoardsApiService } from '../../core/boards-api.service';
+import { BoardsApiService, toErrorMessage } from '../../core/boards-api.service';
 import {
   boardPreviewGradient,
   boardStyleVars,
   downloadBoardPoster,
-  initials,
-  relativeTime,
   resolveBoardPosterUrl,
 } from '../../core/board-style.utils';
 import { HorizontalDayTimeService } from '../../core/horizontal-daytime.service';
 import { ToastService } from '../../core/toast.service';
 import { BoardCelestialOrbComponent } from '../../boards/board-celestial-orb.component';
 import { BoardCreateModalComponent } from '../../boards/board-create-modal.component';
+import { BoardDirectoryCardComponent } from '../../boards/board-directory-card.component';
 import { BoardHorizontalDaytimeBarComponent } from '../../boards/board-horizontal-daytime-bar.component';
 import { BoardSceneryComponent } from '../../shared/board-scenery.component';
 
-type DirectoryFilter = 'ALL' | 'PUBLIC' | 'PRIVATE' | 'DIARY';
+type DirectoryFilter = 'ALL' | 'FAVORITES' | 'PUBLIC' | 'PRIVATE' | 'DIARY';
 
 @Component({
   selector: 'app-boards-directory-page',
   standalone: true,
   imports: [
     BoardCreateModalComponent,
+    BoardDirectoryCardComponent,
     BoardCelestialOrbComponent,
     BoardHorizontalDaytimeBarComponent,
     BoardSceneryComponent,
@@ -51,6 +51,7 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
   private readonly boardGrid = viewChild<ElementRef<HTMLElement>>('boardGrid');
   private scrollTimer?: ReturnType<typeof setTimeout>;
   private unlistenScroll?: () => void;
+  private readonly togglingFavoriteIds = new Set<string>();
 
   readonly boards = signal<BoardView[]>([]);
   readonly actors = signal<BoardActor[]>([]);
@@ -72,6 +73,7 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
     const query = this.search().trim().toLowerCase();
     const filter = this.filterMode();
     return this.boards().filter((board) => {
+      if (filter === 'FAVORITES' && !board.isFavorite) return false;
       if (filter === 'PUBLIC' && board.privacy !== 'PUBLIC') return false;
       if (filter === 'PRIVATE' && board.privacy !== 'PRIVATE') return false;
       if (filter === 'DIARY' && board.boardMode !== 'DIARY' && board.boardKind !== 'TIMELINE') return false;
@@ -83,32 +85,17 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
 
   readonly totals = computed(() => ({
     boards: this.boards().length,
+    favoriteBoards: this.boards().filter((board) => board.isFavorite).length,
     notes: this.boards().reduce((sum, board) => sum + board.notesCount, 0),
     pinned: this.boards().reduce((sum, board) => sum + board.pinnedCount, 0),
     favorites: this.boards().reduce((sum, board) => sum + board.favoriteCount, 0),
   }));
-
-  modeBadge(board: BoardView): { icon: string; label: string } {
-    if (board.boardKind === 'TIMELINE') return { icon: '🕘', label: 'Mirror' };
-    switch (board.boardMode) {
-      case 'VERTICAL_TIMELINE':
-        return { icon: '🌬️', label: 'Воздух' };
-      case 'HORIZONTAL_TIMELINE':
-        return { icon: '🌍', label: 'Земля' };
-      case 'DIARY':
-        return { icon: '📓', label: 'Дневник' };
-      default:
-        return { icon: '📌', label: 'Простая' };
-    }
-  }
 
   preview = (style: BoardStyleConfig): string =>
     boardPreviewGradient(this.dayTime.resolveStyle(style).style);
   cardNightFactor = (style: BoardStyleConfig): number =>
     this.dayTime.resolveStyle(style).nightFactor;
   poster = resolveBoardPosterUrl;
-  initials = initials;
-  relativeTime = relativeTime;
 
   setSearch(event: Event): void {
     this.search.set((event.target as HTMLInputElement).value);
@@ -119,9 +106,31 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
     this.filterMode.set('ALL');
   }
 
-  downloadPoster(event: Event, board: BoardView): void {
-    event.stopPropagation();
+  downloadPoster(board: BoardView): void {
     void downloadBoardPoster(resolveBoardPosterUrl(board.style), board.slug || board.title);
+  }
+
+  async toggleFavorite(board: BoardView): Promise<void> {
+    if (this.togglingFavoriteIds.has(board.id)) return;
+    this.togglingFavoriteIds.add(board.id);
+    const next = !board.isFavorite;
+    this.boards.update((list) =>
+      list.map((item) =>
+        item.id === board.id
+          ? { ...item, isFavorite: next, favoritedAt: next ? new Date().toISOString() : null }
+          : item,
+      ),
+    );
+    try {
+      const updated = await this.api.favoriteBoard(board.slug, next);
+      this.boards.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+      this.toast.success(next ? 'Доска добавлена в избранное ⭐' : 'Доска убрана из избранного');
+    } catch (err) {
+      this.boards.update((list) => list.map((item) => (item.id === board.id ? board : item)));
+      this.toast.error(toErrorMessage(err));
+    } finally {
+      this.togglingFavoriteIds.delete(board.id);
+    }
   }
 
   async ngOnInit(): Promise<void> {
@@ -178,13 +187,6 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
 
   onCreated(board: BoardView): void {
     void this.router.navigate(['/boards', board.slug]);
-  }
-
-  onKeydown(event: KeyboardEvent, board: BoardView): void {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      this.openBoard(board);
-    }
   }
 }
 

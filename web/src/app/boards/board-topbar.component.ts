@@ -47,6 +47,7 @@ export class BoardTopbarComponent {
   readonly viewModeChange = output<BoardViewMode>();
   readonly toggleCompact = output<void>();
   readonly hidePanels = output<void>();
+  readonly toggleBoardFavorite = output<void>();
 
   readonly privacyLabel = computed(() => (this.board().privacy === 'PUBLIC' ? 'Публичная' : 'Приватная'));
   readonly members = computed(() => this.board().members.slice(0, 5));

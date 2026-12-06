@@ -1124,6 +1124,47 @@
     color: var(--board-ink, #1d1a24);
   }
 
+  .board-topbar__fav {
+    display: inline-flex;
+    height: 26px;
+    width: 26px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
+    background: color-mix(in srgb, var(--board-card, #ffffff) 44%, transparent);
+    color: var(--board-ink-muted, #7c7487);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      background 140ms ease-out,
+      border-color 140ms ease-out,
+      color 140ms ease-out,
+      transform 140ms ease-out;
+  }
+
+  .board-topbar__fav:hover {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(254, 243, 199, 0.72);
+    color: #b45309;
+    transform: scale(1.06);
+  }
+
+  .board-topbar__fav--active {
+    border-color: rgba(245, 158, 11, 0.58);
+    background: rgba(254, 243, 199, 0.86);
+    color: #b45309;
+  }
+
+  .board-fullscreen--dark .board-topbar__fav--active,
+  .board-fullscreen--dark .board-topbar__fav:hover {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: #fde68a;
+  }
+
   .board-topbar__summary,
   .board-topbar__stats {
     color: var(--board-ink-muted, #7c7487);
@@ -6204,6 +6245,35 @@ app-board-feed-view {
 
 .board-dir-card:hover {
   border-color: color-mix(in srgb, var(--board-accent, #630ed4) 48%, transparent);
+}
+
+.board-dir-card--favorite {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.board-dir-fav-btn {
+  border-color: color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 58%, transparent);
+  color: var(--board-ink-muted, rgba(29, 26, 36, 0.65));
+}
+
+.board-dir-fav-btn:hover {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(254, 243, 199, 0.78);
+  color: #b45309;
+}
+
+.board-dir-fav-btn.is-favorite {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: rgba(254, 243, 199, 0.9);
+  color: #b45309;
+}
+
+.board-dir-page--dark .board-dir-fav-btn.is-favorite,
+.board-dir-page--dark .board-dir-fav-btn:hover {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
 }
 
 .board-dir-card__poster {

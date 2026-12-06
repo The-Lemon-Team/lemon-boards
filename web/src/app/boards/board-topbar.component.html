@@ -4,12 +4,25 @@
       <a routerLink="/boards" class="board-topbar__back board-topbar__back--compact" title="Все доски" aria-label="Все доски">←</a>
 
       <div class="min-w-0 flex-1">
-        <h1
-          class="font-display board-topbar__title truncate text-[15px] font-extrabold leading-tight tracking-tight"
-          [title]="compactTitle()"
-        >
-          {{ board().title }}
-        </h1>
+        <div class="flex items-center gap-1.5">
+          <h1
+            class="font-display board-topbar__title truncate text-[15px] font-extrabold leading-tight tracking-tight"
+            [title]="compactTitle()"
+          >
+            {{ board().title }}
+          </h1>
+          <button
+            type="button"
+            class="board-topbar__fav"
+            [class.board-topbar__fav--active]="board().isFavorite"
+            [attr.aria-pressed]="board().isFavorite"
+            [attr.aria-label]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+            [title]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+            (click)="toggleBoardFavorite.emit()"
+          >
+            {{ board().isFavorite ? '⭐' : '☆' }}
+          </button>
+        </div>
         <p class="board-topbar__compact-meta truncate">
           {{ board().notesCount }} заметок · ⭐ {{ board().favoriteCount }} · {{ seasonsLabel() }}
         </p>
@@ -77,6 +90,17 @@
         <a routerLink="/boards" class="board-topbar__back" title="Все доски" aria-label="Все доски">←</a>
         <div class="board-topbar__heading">
           <h1 class="font-display board-topbar__title" [title]="board().title">{{ board().title }}</h1>
+          <button
+            type="button"
+            class="board-topbar__fav"
+            [class.board-topbar__fav--active]="board().isFavorite"
+            [attr.aria-pressed]="board().isFavorite"
+            [attr.aria-label]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+            [title]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+            (click)="toggleBoardFavorite.emit()"
+          >
+            {{ board().isFavorite ? '⭐' : '☆' }}
+          </button>
           <span
             class="board-topbar__badge"
             [class.board-topbar__badge--public]="board().privacy === 'PUBLIC'"
