@@ -1,38 +1,39 @@
-<header class="sticky top-0 z-40 border-b border-panel-border bg-panel/85 backdrop-blur-xl">
+<header
+  class="app-header sticky top-0 z-40 border-b"
+  [style]="styleVars()"
+  [class.app-header--dark]="isDark()"
+>
   <div class="mx-auto flex h-16 max-w-[1680px] items-center gap-4 px-4 sm:px-6">
     <a routerLink="/boards" class="group flex items-center gap-3">
       <span
-        class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-canvas-lemon via-canvas-mint to-canvas-lavender text-xl shadow-tile ring-1 ring-white/70 transition-transform group-hover:-rotate-3"
+        class="app-header__logo flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-canvas-lemon via-canvas-mint to-canvas-lavender text-xl shadow-tile ring-1 ring-white/70 transition-transform group-hover:-rotate-3"
         aria-hidden="true"
         >🍋</span
       >
       <span class="leading-tight">
-        <span class="font-display block text-[15px] font-extrabold tracking-tight text-text-main">Lemon Boards</span>
-        <span class="block text-[11px] font-medium text-text-muted">доска идей · LemonStack</span>
+        <span class="app-header__title font-display block text-[15px] font-extrabold tracking-tight">Lemon Boards</span>
+        <span class="app-header__subtitle block text-[11px] font-medium">доска идей · LemonStack</span>
       </span>
     </a>
 
     <nav class="ml-2 hidden items-center gap-1 sm:flex">
       <a
         routerLink="/boards"
-        routerLinkActive="bg-tile-subtle text-text-main"
-        class="rounded-full px-3 py-1.5 text-[13px] font-semibold text-text-secondary transition-colors hover:bg-tile-subtle hover:text-text-main"
+        routerLinkActive="is-active"
+        class="app-header__nav rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors"
         >Доски</a
       >
     </nav>
 
     <div class="ml-auto flex items-center gap-3">
       <div class="hidden items-center gap-2 md:flex">
-        <span class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Рабочая станция</span>
-        <div class="flex items-center gap-0.5 rounded-full border border-tile-border bg-tile p-0.5 shadow-tile">
+        <span class="app-header__ws-label text-[11px] font-semibold uppercase tracking-wide">Рабочая станция</span>
+        <div class="app-header__pill-group flex items-center gap-0.5 rounded-full border p-0.5 shadow-tile">
           @for (user of workstations; track user) {
             <button
               type="button"
-              class="rounded-full px-2.5 py-1 font-mono text-[11px] font-medium transition-colors"
-              [class.bg-text-main]="identity.workstation() === user"
-              [class.text-white]="identity.workstation() === user"
-              [class.text-text-muted]="identity.workstation() !== user"
-              [class.hover:text-text-main]="identity.workstation() !== user"
+              class="app-header__ws-btn rounded-full px-2.5 py-1 font-mono text-[11px] font-medium transition-colors"
+              [class.is-active]="identity.workstation() === user"
               (click)="setWorkstation(user)"
               [attr.aria-pressed]="identity.workstation() === user"
               [title]="'Новые заметки будут привязаны к ' + user"
@@ -43,13 +44,13 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 rounded-full border border-tile-border bg-tile py-1 pl-1 pr-3 shadow-tile">
+      <div class="app-header__profile flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 shadow-tile">
         <span
           class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-pastel-lavender to-pastel-sky text-[12px] font-bold text-on-pastel-lavender"
           aria-hidden="true"
           >{{ identity.initials() }}</span
         >
-        <span class="hidden text-[12px] font-semibold text-text-secondary sm:block">{{ identity.profileName() }}</span>
+        <span class="app-header__profile-name hidden text-[12px] font-semibold sm:block">{{ identity.profileName() }}</span>
       </div>
     </div>
   </div>

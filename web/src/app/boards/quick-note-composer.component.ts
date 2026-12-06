@@ -17,6 +17,7 @@ import {
   NOTE_STYLES,
   AccentColor,
   BoardActor,
+  BoardNoteView,
   BoardView,
   CreateNoteInput,
   CreateNoteMediaInput,
@@ -34,6 +35,8 @@ export interface ComposerPoint {
   y: number;
   clientX: number;
   clientY: number;
+  dateKey?: string;
+  time?: string;
 }
 
 @Component({
@@ -61,19 +64,24 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly initialTags = input('');
   readonly initialTodoText = input('');
   readonly initialEventAt = input<string | null>(null);
+  readonly replyToNote = input<BoardNoteView | null>(null);
 
   readonly create = output<CreateNoteInput>();
   readonly cancel = output<void>();
 
+  readonly title = signal('');
   readonly content = signal('');
   readonly style = signal<NoteStyle>('MESSAGE');
   readonly accent = signal<AccentColor>('lavender');
   readonly tagsText = signal('');
   readonly todoText = signal('');
   readonly eventAt = signal<string | null>(null);
+  readonly dateKey = signal('');
+  readonly time = signal('');
   readonly linkTitle = signal('');
   readonly linkUrl = signal('');
   readonly pinned = signal(false);
+  readonly favorite = signal(false);
   readonly showTodos = signal(false);
   readonly showLink = signal(false);
   readonly uploading = signal(false);
@@ -116,6 +124,20 @@ export class QuickNoteComposerComponent implements OnInit {
     if (this.initialStyle() === 'CALENDAR' && !this.eventAt()) {
       this.eventAt.set(new Date().toISOString());
     }
+    if (this.point().dateKey) this.dateKey.set(this.point().dateKey!);
+    if (this.point().time) this.time.set(this.point().time!);
+  }
+
+  setTitle(event: Event): void {
+    this.title.set((event.target as HTMLInputElement).value);
+  }
+
+  setDateKey(event: Event): void {
+    this.dateKey.set((event.target as HTMLInputElement).value);
+  }
+
+  setTime(event: Event): void {
+    this.time.set((event.target as HTMLInputElement).value);
   }
 
   setContent(event: Event): void {
@@ -179,15 +201,21 @@ export class QuickNoteComposerComponent implements OnInit {
       .map((line) => line.trim())
       .filter(Boolean)
       .map((title) => ({ title }));
+    const replyTarget = this.replyToNote();
     const input: CreateNoteInput = {
       x: this.point().x,
       y: this.point().y,
+      title: this.title().trim() || null,
       content: this.content().trim(),
       style: this.style(),
       accentColor: this.accent(),
       tags: normalizeTags(this.tagsText()),
       actorId: this.actorId() ?? undefined,
       isPinned: this.pinned(),
+      isFavorite: this.favorite(),
+      dateKey: this.dateKey().trim() || undefined,
+      time: this.time().trim() || undefined,
+      replyToNoteId: replyTarget?.id,
       media: this.media(),
       todoItems: todoItems.length ? todoItems : undefined,
       linkTitle: this.linkTitle().trim() || undefined,

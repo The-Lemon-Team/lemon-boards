@@ -9,7 +9,7 @@
     </div>
   </header>
 
-  <div class="board-history__scroll scroll-thin" (scroll)="onScroll($event)">
+  <div #historyScroll class="board-history__scroll scroll-thin">
     <lemon-chat-feed
       [messages]="visibleMessages()"
       density="compact"

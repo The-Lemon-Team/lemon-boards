@@ -46,6 +46,23 @@
           maxlength="600"
         ></textarea>
 
+        <p class="mt-4 text-[11px] font-semibold uppercase tracking-wide text-text-dim">Режим пространства</p>
+        <div class="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          @for (item of modes; track item.id) {
+            <button
+              type="button"
+              class="rounded-xl border p-2 text-left transition"
+              [class.border-violet-400]="boardMode() === item.id"
+              [class.bg-violet-50]="boardMode() === item.id"
+              [class.border-slate-200]="boardMode() !== item.id"
+              (click)="boardMode.set(item.id)"
+            >
+              <span class="block text-[11px] font-bold text-text-main">{{ item.icon }} {{ item.label }}</span>
+              <span class="mt-0.5 block text-[9px] text-text-muted">{{ item.hint }}</span>
+            </button>
+          }
+        </div>
+
         <p class="mt-4 text-[11px] font-semibold uppercase tracking-wide text-text-dim">Стиль доски</p>
         <div class="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           @for (item of presets; track item.id) {
@@ -63,6 +80,15 @@
               <span class="block truncate px-0.5 text-[9px] text-text-muted">{{ item.hint }}</span>
             </button>
           }
+        </div>
+
+        <div class="mt-4">
+          <app-board-poster-picker
+            [preset]="preset()"
+            [posterUrl]="posterUrl()"
+            [boardTitle]="title() || 'new-board'"
+            (posterChange)="posterUrl.set($event)"
+          />
         </div>
 
         <div class="mt-4 grid gap-3 sm:grid-cols-2">
@@ -124,7 +150,7 @@
           <span>
             <span class="block text-[12px] font-semibold text-text-main">Разрешить AI-агентам и MCP</span>
             <span class="block text-[10px] leading-snug text-text-muted">
-              Как в TimeLines: при выключении доска закрыта для агентов, MCP, API-токенов и админ-обхода.
+              При выключении доска закрыта для агентов, MCP, API-токенов и админ-обхода.
             </span>
           </span>
         </label>
@@ -150,17 +176,19 @@
       <div class="flex flex-col">
         <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Превью</p>
         <div class="mt-1.5 overflow-hidden rounded-2xl border border-white/70 shadow-glass">
-          <div class="relative h-36" [style.background]="preview()">
-            <span class="absolute left-3 top-3 rounded-full bg-white/80 px-2 py-0.5 text-[9px] font-bold text-slate-700">
+          <div class="relative h-36 overflow-hidden" [style.background]="preview()">
+            <img
+              [src]="previewPoster()"
+              alt="Превью постера доски"
+              class="h-full w-full object-cover"
+            />
+            <span class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/25 to-transparent"></span>
+            <span class="absolute left-3 top-3 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-bold text-slate-700 shadow-sm">
               {{ privacy() === 'PUBLIC' ? '🌍 Публичная' : '🔒 Приватная' }}
             </span>
-            <span class="absolute right-3 top-3 rounded-full bg-white/80 px-2 py-0.5 text-[9px] font-bold text-slate-700">
+            <span class="absolute right-3 top-3 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-bold text-slate-700 shadow-sm">
               {{ allowAgents() ? '🤖 Агенты' : '🚫 Без агентов' }}
             </span>
-            <div class="absolute bottom-4 left-4 right-4 space-y-1.5">
-              <span class="block h-9 w-3/4 rounded-xl border border-white/80 bg-white/80 shadow-sm"></span>
-              <span class="block h-7 w-1/2 rounded-xl border border-white/80 bg-white/60 shadow-sm"></span>
-            </div>
           </div>
           <div class="bg-white px-3 py-2">
             <p class="truncate font-display text-[12px] font-bold text-text-main">{{ title() || 'Название доски' }}</p>
@@ -180,7 +208,7 @@
 
     <footer class="flex items-center justify-end gap-2 border-t border-slate-200/80 px-5 py-3">
       <span class="mr-auto text-[10px] leading-snug text-text-muted">
-        Стартует автономной: Seasons и TimeLines включаются в настройках.
+        Стартует автономной: интеграция с Seasons включается в настройках.
       </span>
       <button
         type="button"

@@ -31,6 +31,13 @@
     </header>
 
     <div class="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-4">
+      <input
+        type="text"
+        class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-semibold text-text-main outline-none focus:border-violet-300"
+        placeholder="Заголовок (необязательно)"
+        [value]="title()"
+        (input)="setTitle($event)"
+      />
       <textarea
         rows="3"
         class="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] leading-snug text-text-main outline-none focus:border-violet-300"
@@ -78,7 +85,16 @@
         </div>
       </div>
 
-      <div class="grid gap-2 sm:grid-cols-2">
+      <div class="grid gap-2 sm:grid-cols-3">
+        <label class="flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 px-2.5 py-2">
+          <input
+            type="checkbox"
+            class="h-4 w-4 accent-amber-500"
+            [checked]="favorite()"
+            (change)="favorite.set($any($event.target).checked)"
+          />
+          <span class="text-[11px] font-semibold text-text-main">⭐ Избранное</span>
+        </label>
         <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2">
           <input
             type="checkbox"
@@ -86,7 +102,7 @@
             [checked]="pinned()"
             (change)="pinned.set($any($event.target).checked)"
           />
-          <span class="text-[11px] font-semibold text-text-main">📌 Закрепить на доске</span>
+          <span class="text-[11px] font-semibold text-text-main">📌 Закрепить</span>
         </label>
         <label class="block">
           <span class="text-[10px] font-semibold text-text-dim">Персонаж</span>
@@ -100,6 +116,27 @@
               <option [value]="actor.id">{{ actor.name }}</option>
             }
           </select>
+        </label>
+      </div>
+
+      <div class="grid gap-2 sm:grid-cols-2">
+        <label class="block">
+          <span class="text-[10px] font-semibold text-text-dim">День (таймлайн)</span>
+          <input
+            type="date"
+            class="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] outline-none focus:border-violet-300"
+            [value]="dateKey()"
+            (input)="setDateKey($event)"
+          />
+        </label>
+        <label class="block">
+          <span class="text-[10px] font-semibold text-text-dim">Время (таймлайн)</span>
+          <input
+            type="time"
+            class="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] outline-none focus:border-violet-300"
+            [value]="time()"
+            (input)="setTime($event)"
+          />
         </label>
       </div>
 

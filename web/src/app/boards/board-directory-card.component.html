@@ -1,0 +1,101 @@
+<article
+  class="board-island board-dir-card group cursor-pointer overflow-hidden rounded-3xl"
+  [class.board-dir-card--favorite]="board().isFavorite"
+  role="button"
+  tabindex="0"
+  (click)="open.emit(board())"
+  (keydown)="onCardKeydown($event)"
+>
+  <div
+    class="relative h-32 overflow-hidden"
+    [style.background]="previewGradient()"
+    [style.--board-card-night]="nightFactor()"
+  >
+    <img
+      [src]="posterUrl()"
+      [alt]="board().title"
+      class="board-dir-card__poster h-full w-full object-cover"
+      loading="lazy"
+      decoding="async"
+    />
+    <span class="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-950/25 to-transparent"></span>
+
+    <span class="board-dir-card__badge absolute left-3 top-2.5 rounded-full px-2 py-0.5 text-[9px] font-bold shadow-sm">
+      {{ board().privacy === 'PUBLIC' ? '🌍 Публичная' : '🔒 Приватная' }}
+    </span>
+    <span
+      class="absolute right-3 top-2.5 rounded-full px-2 py-0.5 text-[9px] font-bold shadow-sm"
+      [class.bg-emerald-50]="board().allowAgents"
+      [class.text-emerald-700]="board().allowAgents"
+      [class.bg-rose-50]="!board().allowAgents"
+      [class.text-rose-700]="!board().allowAgents"
+    >
+      {{ board().allowAgents ? '🤖 Агенты' : '🚫 Без агентов' }}
+    </span>
+
+    <button
+      type="button"
+      class="board-dir-poster-dl board-dir-card__badge absolute bottom-2.5 right-3 rounded-full px-2 py-0.5 text-[10px] font-bold shadow-sm opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus:opacity-100"
+      (click)="onPosterClick($event)"
+      (keydown)="$event.stopPropagation()"
+      title="Скачать постер"
+      aria-label="Скачать постер доски"
+    >
+      ⬇ Постер
+    </button>
+  </div>
+
+  <div class="p-3.5">
+    <div class="flex items-start gap-2">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <h2 class="board-dir-title font-display truncate text-[15px] font-bold">{{ board().title }}</h2>
+          <span class="board-dir-card__mode shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold">
+            {{ badge().icon }} {{ badge().label }}
+          </span>
+        </div>
+        <p class="board-dir-meta mt-0.5 line-clamp-2 text-[11.5px] leading-snug">
+          {{ board().description || 'Без описания' }}
+        </p>
+      </div>
+      <div class="flex flex-none items-center gap-1">
+        <span class="board-dir-card__size rounded-full px-2 py-0.5 text-[9px] font-bold">
+          {{ board().width }}×{{ board().height }}
+        </span>
+        <button
+          type="button"
+          class="board-dir-fav-btn flex h-7 w-7 items-center justify-center rounded-full border text-[13px] transition"
+          [class.is-favorite]="board().isFavorite"
+          [attr.aria-pressed]="board().isFavorite"
+          [attr.aria-label]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+          [title]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+          (click)="onFavoriteClick($event)"
+          (keydown)="$event.stopPropagation()"
+        >
+          {{ board().isFavorite ? '⭐' : '☆' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="board-dir-meta mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium">
+      <span>🗒️ {{ board().notesCount }}</span>
+      <span>⭐ {{ board().favoriteCount }}</span>
+      <span>📌 {{ board().pinnedCount }}</span>
+      <span>🕒 {{ updatedLabel() }}</span>
+    </div>
+
+    <div class="board-dir-card__footer mt-2.5 flex items-center gap-2 border-t pt-2.5">
+      <span class="flex -space-x-1.5">
+        @for (member of board().members.slice(0, 3); track member.profileId) {
+          <span
+            class="flex h-5 w-5 items-center justify-center rounded-full border border-white bg-gradient-to-br from-pastel-lavender to-pastel-sky text-[8px] font-bold text-on-pastel-lavender"
+            [title]="member.profileName || member.profileId"
+            >{{ initials(member.profileName || member.profileId) }}</span
+          >
+        }
+      </span>
+      <span class="board-dir-meta text-[10px]">{{ board().members.length }} участн.</span>
+      <span class="board-dir-card__open ml-auto text-[11px] font-semibold opacity-0 transition-opacity duration-150 group-hover:opacity-100">Открыть →</span>
+    </div>
+  </div>
+</article>

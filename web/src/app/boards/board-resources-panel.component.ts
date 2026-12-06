@@ -4,7 +4,7 @@ import { BoardIntegrations } from '../core/boards-api.service';
 import { BoardPanelLayout } from './board-panel.types';
 
 interface ResourceLink {
-  id: 'seasons' | 'timelines';
+  id: 'seasons';
   icon: string;
   title: string;
   hint: string;
@@ -13,7 +13,7 @@ interface ResourceLink {
   enabled: boolean;
 }
 
-/** Panel1: resources pinned to the board through Lemon Seasons / TimeLines integrations. */
+/** Panel1: resources pinned to the board (Lemon Seasons feed & workspace status). */
 @Component({
   selector: 'app-board-resources-panel',
   standalone: true,
@@ -39,10 +39,6 @@ export class BoardResourcesPanelComponent {
     const seasonsUrl = seasonsEnabled
       ? buildSeasonsFeedUrl(integrations?.seasons.webUrl ?? integrations?.seasons.baseUrl ?? '', board.seasonsFeedSlug)
       : null;
-    const timelinesEnabled = board.timelinesEnabled;
-    const timelinesUrl = timelinesEnabled
-      ? board.timelinesBoardUrl ?? integrations?.timelines.url ?? null
-      : null;
 
     return [
       {
@@ -54,33 +50,9 @@ export class BoardResourcesPanelComponent {
         state: !seasonsEnabled ? 'disabled' : integrations?.seasons.connected ? 'online' : 'offline',
         enabled: seasonsEnabled,
       },
-      {
-        id: 'timelines',
-        icon: '🕒',
-        title: 'TimeLines',
-        hint: timelinesEnabled
-          ? board.timelinesBoardSlug
-            ? `board: ${board.timelinesBoardSlug}`
-            : 'Зеркало ещё не создано'
-          : 'Зеркало доски не подключено',
-        url: timelinesUrl,
-        state: !timelinesEnabled ? 'disabled' : integrations?.timelines.connected ? 'online' : 'offline',
-        enabled: timelinesEnabled,
-      },
     ];
   });
 
   readonly activeCount = computed(() => this.links().filter((link) => link.enabled).length);
-  readonly modeLabel = computed(() => {
-    switch (this.board().integrationMode) {
-      case 'TIMELINES_SEASONS':
-        return 'сквозной режим';
-      case 'TIMELINES':
-        return 'TimeLines';
-      case 'SEASONS':
-        return 'Seasons';
-      default:
-        return 'автономно';
-    }
-  });
+  readonly modeLabel = computed(() => (this.board().seasonsEnabled ? 'Seasons' : 'автономно'));
 }

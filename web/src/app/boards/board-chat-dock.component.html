@@ -3,18 +3,29 @@
   [class.board-chat-dock--collapsed]="collapsed()"
   aria-label="Отправка сообщений на доску"
 >
-  <header class="board-chat-dock__head">
+  <header
+    class="board-chat-dock__head"
+    [class.board-chat-dock__head--clickable]="collapsed()"
+    [attr.role]="collapsed() ? 'button' : null"
+    [attr.tabindex]="collapsed() ? 0 : null"
+    (click)="onHeadClick()"
+    (keydown.enter)="onHeadClick()"
+    (keydown.space)="onHeadClick()"
+  >
     <span class="board-chat-dock__icon" aria-hidden="true">✍️</span>
     <div class="min-w-0 flex-1">
       <h2 class="board-chat-dock__title">Отправить сообщение</h2>
       <p class="board-chat-dock__subtitle">{{ board().notesCount }} сообщений · {{ modeLabel() }}</p>
     </div>
+    @if (collapsed()) {
+      <span class="board-chat-dock__hint">Написать…</span>
+    }
     <button
       type="button"
       class="board-chat-dock__toggle"
       [attr.aria-expanded]="!collapsed()"
       [attr.aria-label]="collapsed() ? 'Развернуть отправку' : 'Свернуть отправку'"
-      (click)="toggle.emit()"
+      (click)="onToggleClick($event)"
     >
       {{ collapsed() ? '▲' : '▼' }}
     </button>

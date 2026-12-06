@@ -1,4 +1,4 @@
-<div class="modal-backdrop" appModalOverlay (closed)="closed.emit()">
+<div class="modal-backdrop board-settings__backdrop" appModalOverlay (closed)="closed.emit()">
   <div
     class="modal-panel modal-panel--board board-settings max-w-2xl"
     role="dialog"
@@ -51,12 +51,20 @@
               [attr.aria-pressed]="preset() === item.id"
               (click)="preset.set(item.id)"
             >
-              <span class="bs-preset__peek" [style.background]="presetPeek(item.id)"></span>
+              <span class="bs-preset__peek" [style.background]="item.peek"></span>
               <span class="bs-preset__label">{{ item.label }}</span>
             </button>
           }
         </div>
-        <div class="mt-2 flex flex-wrap items-center gap-2">
+        <div class="mt-3">
+          <app-board-poster-picker
+            [preset]="preset()"
+            [posterUrl]="posterUrl()"
+            [boardTitle]="title() || board().title"
+            (posterChange)="posterUrl.set($event)"
+          />
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
           <label class="bs-dimension">
             Ширина
             <input
@@ -123,7 +131,7 @@
                 {{ allowAgents() ? 'Доступ разрешён' : 'AI-агенты запрещены' }}
               </span>
               <span class="bs-check-card__hint">
-                При выключении MCP, агенты, токены и админ-обход теряют доступ к доске (как в TimeLines).
+                При выключении MCP, агенты, токены и админ-обход теряют доступ к доске.
               </span>
             </span>
           </label>
@@ -174,39 +182,6 @@
             }
             @if (seasons()?.error) {
               <p class="bs-error mt-1">{{ seasons()?.error }}</p>
-            }
-          </div>
-          <div class="bs-card">
-            <label class="bs-integration-head">
-              <input
-                type="checkbox"
-                class="bs-checkbox"
-                [checked]="timelinesEnabled()"
-                (change)="setTimelinesEnabled($event)"
-              />
-              <span>🕒 Lemon Universe TimeLines</span>
-              <span
-                class="bs-status-dot"
-                [class.bs-status-dot--on]="integrations()?.timelines?.connected"
-                [attr.aria-label]="integrations()?.timelines?.connected ? 'TimeLines онлайн' : 'TimeLines офлайн'"
-              ></span>
-            </label>
-            <p class="bs-hint mt-1">
-              При включении Boards найдёт или создаст TimeLine board и будет зеркалировать сообщения.
-              Если включён и Seasons — работает сквозной режим TimeLines → Seasons без дублей.
-            </p>
-            @if (board().timelinesBoardUrl) {
-              <a
-                class="bs-link mt-2"
-                [href]="board().timelinesBoardUrl!"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Открыть TimeLine board ↗
-              </a>
-            }
-            @if (integrations()?.timelines?.error) {
-              <p class="bs-error mt-1">{{ integrations()?.timelines?.error }}</p>
             }
           </div>
         </div>

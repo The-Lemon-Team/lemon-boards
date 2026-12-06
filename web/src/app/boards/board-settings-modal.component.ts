@@ -10,11 +10,12 @@ import {
 import { BoardIntegrations, BoardSeasonsStatus } from '../core/boards-api.service';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { PRESET_META, presetPeek } from '../core/board-style.utils';
+import { BoardPosterPickerComponent } from './board-poster-picker.component';
 
 @Component({
   selector: 'app-board-settings-modal',
   standalone: true,
-  imports: [ModalOverlayDirective],
+  imports: [ModalOverlayDirective, BoardPosterPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-settings-modal.component.html',
 })
@@ -30,20 +31,19 @@ export class BoardSettingsModalComponent implements OnInit {
   readonly syncSeasons = output<void>();
   readonly closed = output<void>();
 
-  readonly presets = PRESET_META;
-  readonly presetPeek = presetPeek;
+  readonly presets = PRESET_META.map((item) => ({ ...item, peek: presetPeek(item.id) }));
   readonly roles: BoardMemberRole[] = ['MEMBER', 'EDITOR', 'VIEWER', 'AGENT'];
 
   readonly title = signal('');
   readonly description = signal('');
   readonly preset = signal<BoardThemePreset>('pastel-day');
+  readonly posterUrl = signal<string | null>(null);
   readonly privacy = signal<BoardPrivacy>('PRIVATE');
   readonly allowAgents = signal(true);
   readonly width = signal(1920);
   readonly height = signal(1080);
   readonly feedSlug = signal('');
   readonly seasonsEnabled = signal(true);
-  readonly timelinesEnabled = signal(false);
   readonly memberProfileId = signal('');
   readonly memberName = signal('');
   readonly memberRole = signal<BoardMemberRole>('MEMBER');
@@ -53,13 +53,13 @@ export class BoardSettingsModalComponent implements OnInit {
     this.title.set(board.title);
     this.description.set(board.description ?? '');
     this.preset.set(board.style.preset);
+    this.posterUrl.set(board.style.posterUrl ?? null);
     this.privacy.set(board.privacy);
     this.allowAgents.set(board.allowAgents);
     this.width.set(board.width);
     this.height.set(board.height);
     this.feedSlug.set(board.seasonsFeedSlug);
     this.seasonsEnabled.set(board.seasonsEnabled);
-    this.timelinesEnabled.set(board.timelinesEnabled);
   }
 
   setTitle(event: Event): void {
@@ -76,10 +76,6 @@ export class BoardSettingsModalComponent implements OnInit {
 
   setSeasonsEnabled(event: Event): void {
     this.seasonsEnabled.set((event.target as HTMLInputElement).checked);
-  }
-
-  setTimelinesEnabled(event: Event): void {
-    this.timelinesEnabled.set((event.target as HTMLInputElement).checked);
   }
 
   setWidth(event: Event): void {
@@ -106,14 +102,13 @@ export class BoardSettingsModalComponent implements OnInit {
     const patch: UpdateBoardInput = {
       title: this.title().trim() || this.board().title,
       description: this.description().trim(),
-      style: { preset: this.preset() },
+      style: { preset: this.preset(), posterUrl: this.posterUrl() },
       privacy: this.privacy(),
       allowAgents: this.allowAgents(),
       width: this.width(),
       height: this.height(),
       seasonsFeedSlug: this.feedSlug().trim() || this.board().seasonsFeedSlug,
       seasonsEnabled: this.seasonsEnabled(),
-      timelinesEnabled: this.timelinesEnabled(),
     };
     this.save.emit(patch);
   }

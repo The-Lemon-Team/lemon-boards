@@ -1,158 +1,223 @@
-<div class="mx-auto w-full max-w-[1680px] px-4 pb-16 pt-6 sm:px-6">
-<section class="mb-6 flex flex-wrap items-end justify-between gap-4">
-  <div>
-    <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-violet-600">LemonStack · Boards</p>
-    <h1 class="font-display mt-1 text-[28px] font-extrabold tracking-tight text-text-main sm:text-[34px]">
-      Доска, где идеи держатся
-    </h1>
-    <p class="mt-1 max-w-2xl text-[13px] leading-relaxed text-text-muted">
-      Ограниченный пастельный холст: закрепляйте заметки, собирайте медиа в быстрый плеер и ведите
-      todo-прогресс. Персонажи Lemon Heroes и станции ПК-1/ПК-2/ПК-3 — внутри.
-    </p>
-    <div class="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-text-secondary">
-      <span class="rounded-full border border-tile-border bg-tile px-2.5 py-1 shadow-tile">🗂️ {{ totals().boards }} досок</span>
-      <span class="rounded-full border border-tile-border bg-tile px-2.5 py-1 shadow-tile">🗒️ {{ totals().notes }} заметок</span>
-      <span class="rounded-full border border-tile-border bg-tile px-2.5 py-1 shadow-tile">📌 {{ totals().pinned }} закреплено</span>
-      <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-700">🍋 Seasons neurons</span>
+@let day = daySnapshot();
+<div
+  class="board-dir-page relative min-h-[calc(100vh-4rem)]"
+  [style]="styleVars()"
+  [class.board-dir-page--dark]="isDark()"
+  [class.board-fullscreen--no-animations]="!dayTime.showRays()"
+  [attr.data-board-dark]="isDark() ? 'true' : 'false'"
+>
+  <div class="board-dir-backdrop" aria-hidden="true">
+    <div class="board-backdrop__sky">
+      <app-board-celestial-orb
+        [orb]="backdropOrb()"
+        [showRays]="dayTime.showRays()"
+        [timeLabel]="day.timeLabel"
+        [interactive]="false"
+      />
     </div>
+    <app-board-scenery
+      preset="pastel-day"
+      [hideCelestial]="true"
+      [nightFactor]="nightFactor()"
+    />
   </div>
-  <div class="flex flex-wrap items-center gap-2">
-    <button
-      type="button"
-      class="flex items-center gap-2 rounded-full border border-violet-200 bg-white/80 px-4 py-2.5 text-[13px] font-semibold text-violet-800 shadow-tile transition hover:bg-violet-50"
-      (click)="timelineCreateOpen.set(true)"
-    >
-      🕘 Timeline Board
-    </button>
-    <button
-      type="button"
-      class="flex items-center gap-2 rounded-full bg-violet-700 px-5 py-2.5 text-[13px] font-semibold text-white shadow-float transition hover:bg-violet-800"
-      (click)="createOpen.set(true)"
-    >
-      ＋ Новая доска
-    </button>
-  </div>
-</section>
 
-@if (loading()) {
-  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-    @for (item of [1, 2, 3]; track item) {
-      <div class="overflow-hidden rounded-3xl border border-white/70 bg-panel shadow-panel">
-        <div class="skeleton h-36 w-full"></div>
-        <div class="space-y-2 p-4">
-          <div class="skeleton h-4 w-2/3 rounded"></div>
-          <div class="skeleton h-3 w-full rounded"></div>
-          <div class="skeleton h-3 w-1/2 rounded"></div>
+  <div class="relative z-10 mx-auto w-full max-w-[1680px] px-4 pb-12 pt-4 sm:px-6">
+    <section
+      class="board-island board-dir-toolbar mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5"
+      aria-label="Панель досок"
+    >
+      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 text-base" aria-hidden="true">🍋</span>
+          <div>
+            <h1 class="board-dir-title font-display text-[17px] font-extrabold leading-tight tracking-tight">
+              Доски LemonStack
+            </h1>
+            <p class="board-dir-meta text-[11px] font-medium">
+              {{ totals().boards }} досок
+              @if (totals().favoriteBoards > 0) {
+                · ⭐ {{ totals().favoriteBoards }} в избранном
+              }
+              · {{ totals().notes }} заметок · 📌 {{ totals().pinned }}
+              <span class="mx-1 opacity-40">·</span>
+              <span class="board-dir-online font-semibold">Seasons online</span>
+            </p>
+          </div>
         </div>
+      </div>
+
+      <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+        <div class="board-dir-search flex min-w-[180px] max-w-[260px] flex-1 items-center gap-1.5 rounded-full border px-3 py-1.5">
+          <span class="text-[11px] opacity-70" aria-hidden="true">🔎</span>
+          <input
+            type="search"
+            class="board-dir-search__input w-full min-w-0 bg-transparent text-[12px] outline-none"
+            placeholder="Поиск досок…"
+            [value]="search()"
+            (input)="setSearch($event)"
+            aria-label="Поиск досок"
+          />
+          @if (search()) {
+            <button
+              type="button"
+              class="board-dir-search__clear text-[10px] font-bold"
+              (click)="search.set('')"
+              aria-label="Очистить поиск"
+            >
+              ✕
+            </button>
+          }
+        </div>
+
+        <div class="board-dir-segments flex flex-wrap items-center gap-1 rounded-full border p-0.5 text-[11px] font-semibold">
+          <button
+            type="button"
+            class="board-dir-segment rounded-full px-2.5 py-1 transition"
+            [class.is-active]="filterMode() === 'ALL'"
+            (click)="filterMode.set('ALL')"
+          >
+            Все
+          </button>
+          <button
+            type="button"
+            class="board-dir-segment rounded-full px-2.5 py-1 transition"
+            [class.is-active]="filterMode() === 'FAVORITES'"
+            (click)="filterMode.set('FAVORITES')"
+          >
+            ⭐ Избранные@if (totals().favoriteBoards > 0) { ({{ totals().favoriteBoards }})}
+          </button>
+          <button
+            type="button"
+            class="board-dir-segment rounded-full px-2.5 py-1 transition"
+            [class.is-active]="filterMode() === 'PUBLIC'"
+            (click)="filterMode.set('PUBLIC')"
+          >
+            🌍 Публичные
+          </button>
+          <button
+            type="button"
+            class="board-dir-segment rounded-full px-2.5 py-1 transition"
+            [class.is-active]="filterMode() === 'PRIVATE'"
+            (click)="filterMode.set('PRIVATE')"
+          >
+            🔒 Приватные
+          </button>
+          <button
+            type="button"
+            class="board-dir-segment rounded-full px-2.5 py-1 transition"
+            [class.is-active]="filterMode() === 'DIARY'"
+            (click)="filterMode.set('DIARY')"
+          >
+            📓 Дневники
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="board-topbar__chip board-topbar__chip--panel"
+          [class.board-topbar__chip--active]="dayTimeOpen()"
+          [attr.aria-expanded]="dayTimeOpen()"
+          [title]="'Время суток: ' + day.timeLabel + ' · ' + day.phaseLabel"
+          (click)="dayTimeOpen.set(!dayTimeOpen())"
+        >
+          {{ day.phaseEmoji }} {{ day.timeLabel }}
+        </button>
+
+        <button
+          type="button"
+          class="board-dir-cta flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-semibold text-white shadow-sm transition"
+          (click)="createOpen.set(true)"
+        >
+          ＋ Новая доска
+        </button>
+      </div>
+    </section>
+
+    @if (dayTimeOpen()) {
+      <app-board-horizontal-daytime-bar
+        class="mb-4 block"
+        [state]="day"
+        layout="section"
+        [closable]="true"
+        (action)="dayTime.dispatch($event)"
+        (close)="dayTimeOpen.set(false)"
+      />
+    }
+
+    @if (loading()) {
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        @for (item of [1, 2, 3, 4]; track item) {
+          <div class="board-island overflow-hidden rounded-3xl">
+            <div class="skeleton h-32 w-full"></div>
+            <div class="space-y-2 p-3.5">
+              <div class="skeleton h-4 w-2/3 rounded"></div>
+              <div class="skeleton h-3 w-full rounded"></div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (error()) {
+      <div class="board-dir-error rounded-3xl border p-6 text-center">
+        <p class="text-2xl" aria-hidden="true">⚠️</p>
+        <p class="mt-2 font-display text-[16px] font-bold">Не удалось загрузить доски</p>
+        <p class="mt-1 text-[12px] opacity-85">{{ error() }}</p>
+        <button
+          type="button"
+          class="mt-3 rounded-full bg-rose-700 px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-rose-800"
+          (click)="load()"
+        >
+          Повторить
+        </button>
+      </div>
+    } @else if (!boards().length) {
+      <div class="board-island board-dir-empty rounded-3xl border-dashed p-12 text-center">
+        <p class="text-4xl" aria-hidden="true">📌</p>
+        <p class="board-dir-title font-display mt-3 text-[18px] font-bold">Пока ни одной доски</p>
+        <p class="board-dir-meta mt-1 text-[12px]">Создайте первую — с постером, приватностью и агентами по вкусу.</p>
+        <button
+          type="button"
+          class="board-dir-cta mt-4 rounded-full px-5 py-2 text-[12px] font-semibold text-white shadow-float transition"
+          (click)="createOpen.set(true)"
+        >
+          Создать доску
+        </button>
+      </div>
+    } @else if (!filteredBoards().length) {
+      <div class="board-island board-dir-empty rounded-2xl border-dashed p-8 text-center">
+        @if (filterMode() === 'FAVORITES' && !search()) {
+          <p class="board-dir-title font-display text-[15px] font-bold">Пока нет избранных досок</p>
+          <p class="board-dir-meta mt-1 text-[12px]">Нажмите ☆ на карточке доски или в шапке рабочего пространства, чтобы добавить её сюда.</p>
+        } @else {
+          <p class="board-dir-title font-display text-[15px] font-bold">Доски не найдены</p>
+          <p class="board-dir-meta mt-1 text-[12px]">Попробуйте изменить запрос или фильтр.</p>
+        }
+        <button
+          type="button"
+          class="board-dir-reset mt-3 rounded-full border px-4 py-1.5 text-[11px] font-semibold transition"
+          (click)="resetFilters()"
+        >
+          Сбросить фильтры
+        </button>
+      </div>
+    } @else {
+      <div #boardGrid class="board-dir-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        @for (board of filteredBoards(); track board.id) {
+          <app-board-directory-card
+            [board]="board"
+            [previewGradient]="preview(board.style)"
+            [posterUrl]="poster(board.style)"
+            [nightFactor]="cardNightFactor(board.style)"
+            (open)="openBoard($event)"
+            (favoriteToggle)="toggleFavorite($event)"
+            (posterDownload)="downloadPoster($event)"
+          />
+        }
       </div>
     }
   </div>
-} @else if (error()) {
-  <div class="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-center">
-    <p class="text-2xl" aria-hidden="true">⚠️</p>
-    <p class="mt-2 font-display text-[16px] font-bold text-rose-800">Не удалось загрузить доски</p>
-    <p class="mt-1 text-[12px] text-rose-700">{{ error() }}</p>
-    <button
-      type="button"
-      class="mt-3 rounded-full bg-rose-700 px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-rose-800"
-      (click)="load()"
-    >
-      Повторить
-    </button>
-  </div>
-} @else if (!boards().length) {
-  <div class="rounded-3xl border border-dashed border-slate-300 bg-white/60 p-12 text-center">
-    <p class="text-4xl" aria-hidden="true">📌</p>
-    <p class="font-display mt-3 text-[18px] font-bold text-text-main">Пока ни одной доски</p>
-    <p class="mt-1 text-[12px] text-text-muted">Создайте первую — с пастельным стилем, приватностью и агентами по вкусу.</p>
-    <button
-      type="button"
-      class="mt-4 rounded-full bg-violet-700 px-5 py-2 text-[12px] font-semibold text-white shadow-float transition hover:bg-violet-800"
-      (click)="createOpen.set(true)"
-    >
-      Создать доску
-    </button>
-  </div>
-} @else {
-  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-    @for (board of boards(); track board.id) {
-      <article
-        class="group cursor-pointer overflow-hidden rounded-3xl border border-white/70 bg-panel shadow-panel transition hover:-translate-y-0.5 hover:shadow-elevated"
-        role="button"
-        tabindex="0"
-        (click)="openBoard(board)"
-        (keydown)="onKeydown($event, board)"
-      >
-        <div class="relative h-36 overflow-hidden" [style.background]="preview(board.style)">
-          <span class="absolute left-3 top-3 rounded-full bg-white/80 px-2 py-0.5 text-[9px] font-bold text-slate-700 backdrop-blur">
-            {{ board.privacy === 'PUBLIC' ? '🌍 Публичная' : '🔒 Приватная' }}
-          </span>
-          <span
-            class="absolute right-3 top-3 rounded-full px-2 py-0.5 text-[9px] font-bold backdrop-blur"
-            [class.bg-emerald-50]="board.allowAgents"
-            [class.text-emerald-700]="board.allowAgents"
-            [class.bg-rose-50]="!board.allowAgents"
-            [class.text-rose-700]="!board.allowAgents"
-          >
-            {{ board.allowAgents ? '🤖 Агенты' : '🚫 Без агентов' }}
-          </span>
-          <span class="absolute bottom-4 left-4 block h-16 w-44 rounded-2xl border border-white/80 bg-white/80 p-2 shadow-sm backdrop-blur">
-            <span class="block h-1.5 w-20 rounded-full bg-slate-400/40"></span>
-            <span class="mt-1.5 block h-1.5 w-32 rounded-full bg-slate-400/25"></span>
-            <span class="mt-1.5 block h-1.5 w-24 rounded-full bg-slate-400/25"></span>
-          </span>
-          <span class="absolute bottom-7 right-6 block h-12 w-28 rounded-2xl border border-white/70 bg-white/60 shadow-sm backdrop-blur"></span>
-          <span class="absolute -right-4 -top-6 h-20 w-20 rounded-full bg-white/30 blur-md"></span>
-        </div>
 
-        <div class="p-4">
-          <div class="flex items-start gap-2">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                <h2 class="font-display truncate text-[16px] font-bold text-text-main">{{ board.title }}</h2>
-                @if (board.boardKind === 'TIMELINE') {
-                  <span class="shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[9px] font-bold text-sky-700">🕘 Timeline</span>
-                }
-              </div>
-              <p class="mt-0.5 line-clamp-2 text-[12px] leading-snug text-text-muted">
-                {{ board.description || 'Без описания' }}
-              </p>
-            </div>
-            <span class="flex-none rounded-full bg-tile-subtle px-2 py-0.5 text-[9px] font-bold text-text-muted">
-              {{ board.width }}×{{ board.height }}
-            </span>
-          </div>
-
-          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium text-text-muted">
-            <span>🗒️ {{ board.notesCount }}</span>
-            <span>📌 {{ board.pinnedCount }}</span>
-            <span>🕒 {{ relativeTime(board.updatedAt) }}</span>
-          </div>
-
-          <div class="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
-            <span class="flex -space-x-1.5">
-              @for (member of board.members.slice(0, 3); track member.profileId) {
-                <span
-                  class="flex h-5 w-5 items-center justify-center rounded-full border border-white bg-gradient-to-br from-pastel-lavender to-pastel-sky text-[8px] font-bold text-on-pastel-lavender"
-                  [title]="member.profileName || member.profileId"
-                  >{{ initials(member.profileName || member.profileId) }}</span
-                >
-              }
-            </span>
-            <span class="text-[10px] text-text-muted">{{ board.members.length }} участн.</span>
-            <span class="ml-auto text-[11px] font-semibold text-violet-700 opacity-0 transition group-hover:opacity-100">Открыть →</span>
-          </div>
-        </div>
-      </article>
-    }
-  </div>
-}
-
-@if (createOpen()) {
-  <app-board-create-modal [actors]="actors()" (created)="onCreated($event)" (closed)="createOpen.set(false)" />
-}
-
-@if (timelineCreateOpen()) {
-  <app-timeline-board-create-modal (created)="onCreated($event)" (closed)="timelineCreateOpen.set(false)" />
-}
+  @if (createOpen()) {
+    <app-board-create-modal [actors]="actors()" (created)="onCreated($event)" (closed)="createOpen.set(false)" />
+  }
 </div>

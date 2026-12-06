@@ -1,54 +1,103 @@
 <article
   class="note-card"
   [class.note-card--pinned]="note().isPinned"
+  [class.note-card--favorite]="note().isFavorite"
   [class.note-card--sticky]="isSticky()"
   [class.note-card--cluster]="isCluster()"
   [class.note-card--idea]="isIdea()"
   [class.note-card--calendar]="isCalendar()"
   [class.note-card--glass]="!isSticky() && !isCluster() && !isIdea() && !isCalendar()"
   [class.note-card--fluid]="fluid()"
-  [style.width.px]="fluid() ? null : note().width"
+  [class.note-card--vertical]="variant() === 'vertical'"
+  [class.note-card--bubble]="variant() === 'horizontal-bubble'"
+  [style.width.px]="fluid() || variant() !== 'canvas' ? null : note().width"
   (dblclick)="onDoubleClick($event)"
 >
-  <header class="flex items-start gap-2 px-3 pb-1 pt-3">
+  <header [class]="isCompact() ? 'flex items-center gap-1.5 px-2.5 pb-0.5 pt-2' : 'flex items-start gap-2 px-3 pb-1 pt-3'">
     <app-actor-avatar
       [avatar]="note().actorAvatar"
       [title]="note().actorName"
       [accent]="note().actorAccent || 'violet'"
-      [size]="30"
+      [size]="isCompact() ? 20 : 30"
     />
     <div class="min-w-0 flex-1">
-      <div class="flex items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5">
         <span class="font-display truncate text-[12px] font-bold leading-tight">{{ note().actorName }}</span>
-        @if (note().statusEmoji) {
-          <span class="text-[12px]" aria-hidden="true">{{ note().statusEmoji }}</span>
+        @if (note().subActorName) {
+          <span class="truncate text-[11px] font-medium opacity-75">· {{ note().subActorName }}</span>
         }
-        @if (note().isPinned) {
+        @if (note().moodEmoji || note().statusEmoji) {
+          <span class="text-[12px]" aria-hidden="true">{{ note().moodEmoji || note().statusEmoji }}</span>
+        }
+        @if (note().isFavorite) {
+          <span class="text-[11px]" title="В избранном" aria-label="В избранном">⭐</span>
+        }
+        @if (showPin() && note().isPinned) {
           <span class="text-[11px]" title="Закреплено" aria-label="Закреплено">📌</span>
         }
       </div>
-      <div class="mt-0.5 flex items-center gap-1.5 text-[10px]" [style.color]="'var(--board-ink-muted)'">
+      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]" [style.color]="'var(--board-ink-muted)'">
         @if (note().workstationUser) {
           <span class="workstation-chip">{{ note().workstationUser }}</span>
         }
         @if (showTime()) {
           <span>{{ when() }}</span>
-        }        @if (note().seasonsNoteId) {
+        }
+        @if (semanticMeta(); as meta) {
+          <span class="rounded-full bg-black/5 px-1.5 py-0.5 text-[9px] font-semibold">
+            {{ meta.icon }} {{ meta.label }}
+          </span>
+        }
+        @if (note().weather; as weather) {
+          <span class="text-[10px] opacity-80" [title]="weather.locationName || 'Погода в момент записи'">
+            {{ weather.icon || '🌤️' }} {{ weather.temperatureC }}° {{ weather.label || weather.condition }}
+          </span>
+        }
+        @if (note().worldMoment; as moment) {
+          <span class="text-[10px] opacity-80" [title]="moment.summary || moment.title">
+            {{ moment.icon || '✨' }} {{ moment.title }}
+          </span>
+        }
+        @if (note().seasonsNoteId) {
           <span class="text-[9px] opacity-70" title="Синхронизировано с Lemon Seasons">🍋</span>
         }
       </div>
     </div>
     <div class="note-card__actions -mr-1 flex items-center gap-0.5" (dblclick)="$event.stopPropagation()">
-      <button
-        type="button"
-        class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5 disabled:opacity-30"
-        [disabled]="!canPin()"
-        [title]="note().isPinned ? 'Открепить' : 'Закрепить'"
-        [attr.aria-pressed]="note().isPinned"
-        (click)="pin.emit(note())"
-      >
-        {{ note().isPinned ? '📌' : '📍' }}
-      </button>
+      @if (showFavorite()) {
+        <button
+          type="button"
+          class="flex h-6 w-6 items-center justify-center rounded-lg text-[12px] transition hover:bg-amber-400/15 disabled:opacity-30"
+          [disabled]="!canFavorite()"
+          [title]="note().isFavorite ? 'Убрать из избранного' : 'В избранное'"
+          [attr.aria-pressed]="note().isFavorite"
+          (click)="favorite.emit(note())"
+        >
+          {{ note().isFavorite ? '⭐' : '☆' }}
+        </button>
+      }
+      @if (showPin()) {
+        <button
+          type="button"
+          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5 disabled:opacity-30"
+          [disabled]="!canPin()"
+          [title]="note().isPinned ? 'Открепить' : 'Закрепить'"
+          [attr.aria-pressed]="note().isPinned"
+          (click)="pin.emit(note())"
+        >
+          {{ note().isPinned ? '📌' : '📍' }}
+        </button>
+      }
+      @if (canReply()) {
+        <button
+          type="button"
+          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5"
+          title="Ответить на сообщение"
+          (click)="reply.emit(note())"
+        >
+          ↩
+        </button>
+      }
       @if (canEdit()) {
         <button
           type="button"
@@ -78,7 +127,19 @@
     </div>
   }
 
-  <div class="px-3 pb-3 pt-1.5">
+  <div [class]="isCompact() ? 'px-2.5 pb-2 pt-0.5' : 'px-3 pb-3 pt-1.5'">
+    @if (note().replyToAuthorName || note().replyToTextSnippet) {
+      <div
+        class="mb-1.5 rounded-lg border-l-2 border-amber-400/70 bg-black/[0.04] px-2 py-1 text-[11px]"
+        [style.color]="'var(--board-ink-muted)'"
+      >
+        <span class="font-semibold">{{ note().replyToAuthorName || 'Ответ' }}:</span>
+        <span class="ml-1 line-clamp-1">{{ note().replyToTextSnippet || '…' }}</span>
+      </div>
+    }
+    @if (note().title) {
+      <h4 class="font-display mb-1 text-[13px] font-bold leading-snug">{{ note().title }}</h4>
+    }
     @if (isCalendar() && eventLabel()) {
       <div class="calendar-badge mb-1.5">
         <span aria-hidden="true">📅</span>
@@ -125,6 +186,21 @@
         <span aria-hidden="true">🔗</span>
         <span class="truncate">{{ note().linkTitle || note().linkUrl }}</span>
       </a>
+    }
+
+    @if (note().crossRefs && note().crossRefs.length) {
+      <div class="mt-2 flex flex-wrap gap-1" data-no-drag>
+        @for (ref of note().crossRefs; track ref.id) {
+          <button
+            type="button"
+            class="tag-pill max-w-full truncate transition hover:opacity-80"
+            (click)="$event.stopPropagation(); crossRefClick.emit(ref)"
+            [title]="'Перейти на доску: ' + ref.targetBoardTitle"
+          >
+            ↗ {{ ref.targetBoardTitle }}
+          </button>
+        }
+      </div>
     }
 
     @if (!isMediaFirst() && note().media.length) {

@@ -1,0 +1,80 @@
+<div class="space-y-2">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p class="bs-section-title m-0">Постер обложки</p>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <label
+        class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700 transition-colors hover:border-violet-300 hover:bg-violet-50"
+        [class.opacity-50]="uploading()"
+      >
+        <input
+          type="file"
+          class="hidden"
+          accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+          [disabled]="uploading()"
+          (change)="onFileSelected($event)"
+        />
+        <span>{{ uploading() ? '⏳ Загрузка…' : '📤 Загрузить' }}</span>
+      </label>
+
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700 transition-colors hover:border-violet-300 hover:bg-violet-50"
+        (click)="downloadCurrent()"
+        title="Скачать текущий постер"
+      >
+        ⬇ Скачать
+      </button>
+
+      @if (posterUrl()) {
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-500 transition-colors hover:border-rose-200 hover:text-rose-600"
+          (click)="posterChange.emit(null)"
+          title="Вернуть постер по теме"
+        >
+          ↺ По теме
+        </button>
+      }
+    </div>
+  </div>
+
+  <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+    @for (item of defaults; track item.id) {
+      @let selected = posterUrl() === item.url || (!posterUrl() && themeDefaultUrl() === item.url);
+      <button
+        type="button"
+        class="group relative overflow-hidden rounded-xl border p-0.5 text-left transition-colors"
+        [class.border-violet-500]="selected"
+        [class.ring-2]="selected"
+        [class.ring-violet-200]="selected"
+        [class.border-slate-200]="!selected"
+        (click)="posterChange.emit(item.url)"
+        [title]="item.label"
+      >
+        <img
+          [src]="item.url"
+          [alt]="item.label"
+          width="88"
+          height="40"
+          class="h-10 w-full rounded-lg object-cover"
+          decoding="async"
+        />
+        <span class="mt-0.5 block truncate px-1 text-[9px] font-semibold text-slate-700">{{ item.label }}</span>
+      </button>
+    }
+  </div>
+
+  @if (isCustomUploaded()) {
+    <div class="flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/70 p-1.5">
+      <img [src]="posterUrl()!" alt="Загруженный постер" width="64" height="36" class="h-9 w-16 rounded-lg object-cover" decoding="async" />
+      <span class="min-w-0 flex-1 truncate text-[10px] font-semibold text-violet-900">Свой постер выбран</span>
+      <button
+        type="button"
+        class="rounded-full px-2 py-0.5 text-[10px] font-semibold text-violet-700 hover:bg-violet-100"
+        (click)="posterChange.emit(null)"
+      >
+        Убрать
+      </button>
+    </div>
+  }
+</div>

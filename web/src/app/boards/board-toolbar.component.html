@@ -40,11 +40,21 @@
     <button
       type="button"
       class="board-filter-toggle"
+      [class.board-filter-toggle--active]="filters().favoriteOnly"
+      [attr.aria-pressed]="filters().favoriteOnly"
+      (click)="favoriteToggle.emit()"
+    >
+      ⭐ Избранное
+    </button>
+
+    <button
+      type="button"
+      class="board-filter-toggle"
       [class.board-filter-toggle--active]="filters().pinnedOnly"
       [attr.aria-pressed]="filters().pinnedOnly"
       (click)="pinnedToggle.emit()"
     >
-      📌 Только закреплённые
+      📌 Закреплённые
     </button>
 
     @if (tags().length) {

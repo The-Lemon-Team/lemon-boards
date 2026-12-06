@@ -17,34 +17,37 @@
     <div
       class="board-fullscreen"
       [style]="styleVars()"
+      [style.--board-top-clear.px]="topIslandClear()"
+      [style.--board-bottom-clear.px]="bottomIslandClear()"
       [class.board-fullscreen--chat-closed]="!chatOpen()"
       [class.board-fullscreen--left-closed]="!leftOpen()"
       [class.board-fullscreen--right-closed]="!rightOpen()"
       [class.board-fullscreen--panel]="headerPanel() !== null"
+      [class.board-fullscreen--board]="viewMode() === 'board'"
       [class.board-fullscreen--feed]="viewMode() === 'feed'"
+      [class.board-fullscreen--horizontal]="viewMode() === 'horizontal'"
+      [class.board-fullscreen--diary]="viewMode() === 'diary'"
       [class.board-fullscreen--header-compact]="headerCompact()"
       [class.board-fullscreen--chrome-hidden]="chromeHidden()"
-      [class.board-fullscreen--dark]="board.style.isDark"
+      [class.board-fullscreen--no-animations]="!dayTime.showRays()"
+      [class.board-fullscreen--dark]="activeBoardStyle()?.isDark ?? board.style.isDark"
+      [attr.data-board-dark]="(activeBoardStyle()?.isDark ?? board.style.isDark) ? 'true' : 'false'"
     >
-      @if (isTimeline()) {
-        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
-          <app-board-scenery [preset]="board.style.preset" />
-        </div>
-
-        <app-timeline-board-view
-          [board]="board"
-          [notes]="store.notes()"
-          [busy]="store.busy()"
-          (refresh)="onTimelineRefresh()"
-          (refreshFull)="onTimelineRefreshFull()"
-          (hide)="onTimelineHide($event)"
-          (restore)="onTimelineRestore($event)"
-          (pin)="onPin($event)"
-        />
-      } @else {
       @if (viewMode() === 'feed') {
         <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
-          <app-board-scenery [preset]="board.style.preset" />
+          <div class="board-backdrop__sky">
+            <app-board-celestial-orb
+              [orb]="backdropOrb()"
+              [showRays]="dayTime.showRays()"
+              [timeLabel]="dayTime.snapshot().timeLabel"
+              [interactive]="false"
+            />
+          </div>
+          <app-board-scenery
+            [preset]="board.style.preset"
+            [hideCelestial]="true"
+            [nightFactor]="dayNightFactor()"
+          />
         </div>
 
         <app-board-feed-view
@@ -53,19 +56,113 @@
           [canPin]="store.canPin()"
           [canEdit]="store.canPost()"
           [canDelete]="store.canPost()"
-          (addNote)="openComposerAtCenter()"
+          [hasMore]="store.hasMoreNotes()"
+          [loadingMore]="store.loadingMore()"
+          [totalCount]="store.totalNotes() || board.notesCount"
           (switchToBoard)="setViewMode('board')"
           (edit)="onEdit($event)"
           (remove)="onDeleteNote($event.id)"
           (pin)="onPin($event)"
+          (favorite)="onFavorite($event)"
+          (reply)="onReply($event)"
+          (crossRefClick)="onCrossRefClick($event)"
           (tagClick)="store.toggleTag($event)"
           (todoToggle)="onTodoToggle($event)"
+          (openModal)="openInspectModal($event)"
+          (loadMore)="store.loadMoreNotes()"
+          (requestAll)="store.ensureAllNotesLoaded()"
+        />
+      } @else if (viewMode() === 'diary') {
+        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+          <div class="board-backdrop__sky">
+            <app-board-celestial-orb
+              [orb]="backdropOrb()"
+              [showRays]="dayTime.showRays()"
+              [timeLabel]="dayTime.snapshot().timeLabel"
+              [interactive]="false"
+            />
+          </div>
+          <app-board-scenery
+            [preset]="board.style.preset"
+            [hideCelestial]="true"
+            [nightFactor]="dayNightFactor()"
+          />
+        </div>
+
+        <app-timeline-board-view
+          [board]="board"
+          [notes]="store.visibleNotes()"
+          [actors]="store.actors()"
+          [selectedActorId]="store.selectedActorId()"
+          [recentNoteId]="store.lastCreatedNoteId()"
+          [busy]="store.busy()"
+          [canPost]="store.canPost()"
+          [canPin]="store.canPin()"
+          [canEdit]="store.canPost()"
+          [canDelete]="store.canPost()"
+          [hasMore]="store.hasMoreNotes()"
+          [loadingMore]="store.loadingMore()"
+          [totalCount]="store.totalNotes() || board.notesCount"
+          (refresh)="onTimelineRefresh()"
+          (refreshFull)="onTimelineRefreshFull()"
+          (hide)="onTimelineHide($event)"
+          (restore)="onTimelineRestore($event)"
+          (edit)="onEdit($event)"
+          (remove)="onDeleteNote($event.id)"
+          (pin)="onPin($event)"
+          (favorite)="onFavorite($event)"
+          (reply)="onReply($event)"
+          (crossRefClick)="onCrossRefClick($event)"
+          (tagClick)="store.toggleTag($event)"
+          (todoToggle)="onTodoToggle($event)"
+          (openModal)="openInspectModal($event)"
+          (loadMore)="store.loadMoreNotes()"
+          (requestAll)="store.ensureAllNotesLoaded()"
+          (quickCreate)="onCreate($event)"
+          (actorChange)="onActorChange($event)"
+          (openComposer)="openComposerAtCenter($event)"
+        />
+      } @else if (viewMode() === 'horizontal') {
+        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+          <app-board-scenery
+            [preset]="board.style.preset"
+            [hideCelestial]="true"
+            [nightFactor]="dayNightFactor()"
+          />
+        </div>
+
+        <app-board-horizontal-timeline
+          [board]="board"
+          [notes]="feedNotes()"
+          [dayTime]="dayTime.snapshot()"
+          [canPost]="store.canPost()"
+          [canPin]="store.canPin()"
+          [canEdit]="store.canPost()"
+          [canDelete]="store.canPost()"
+          (dayTimeAction)="dayTime.dispatch($event)"
+          (addNote)="openHorizontalComposer($event)"
+          (edit)="onEdit($event)"
+          (remove)="onDeleteNote($event.id)"
+          (pin)="onPin($event)"
+          (favorite)="onFavorite($event)"
+          (reply)="onReply($event)"
+          (crossRefClick)="onCrossRefClick($event)"
+          (tagClick)="store.toggleTag($event)"
+          (todoToggle)="onTodoToggle($event)"
+          (openModal)="openInspectModal($event)"
         />
       } @else {
         <app-board-canvas
           [board]="board"
+          [boardStyle]="activeBoardStyle()"
+          [nightFactor]="dayNightFactor()"
+          [hideCelestial]="true"
+          [celestialOrb]="backdropOrb()"
+          [orbTimeLabel]="dayTime.snapshot().timeLabel"
+          [showRays]="dayTime.showRays()"
           [notes]="store.visibleNotes()"
           [focusedNoteId]="focusedNoteId()"
+          [recentNoteId]="store.lastCreatedNoteId()"
           [canPin]="store.canPin()"
           [canEdit]="store.canPost()"
           [canDelete]="store.canPost()"
@@ -75,12 +172,17 @@
           (noteEdit)="onEdit($event)"
           (noteDelete)="onDeleteNote($event.id)"
           (notePin)="onPin($event)"
+          (noteFavorite)="onFavorite($event)"
+          (crossRefClick)="onCrossRefClick($event)"
           (tagClick)="store.toggleTag($event)"
           (todoToggle)="onTodoToggle($event)"
         />
       }
 
-      <div class="board-top-island">
+      <div #topIsland class="board-top-island">
+        @if (headerCompact()) {
+          <app-board-header-substrate [dark]="activeBoardStyle()?.isDark ?? board.style.isDark" />
+        }
         <div class="board-island board-topbar-shell pointer-events-auto" [class.board-topbar-shell--compact]="headerCompact()">
           <app-board-topbar
             [board]="board"
@@ -92,6 +194,7 @@
             [activeFilterCount]="store.activeFilterCount()"
             [macrosOpen]="rightOpen()"
             [viewMode]="viewMode()"
+            [dayTime]="dayTime.snapshot()"
             [compact]="headerCompact()"
             (settings)="openSettings()"
             (syncSeasons)="store.syncSeasons()"
@@ -102,7 +205,20 @@
             (viewModeChange)="setViewMode($event)"
             (toggleCompact)="toggleHeaderCompact()"
             (hidePanels)="hideAllPanels()"
-          />
+            (toggleBoardFavorite)="store.toggleBoardFavorite()"
+          >
+            @if (headerCompact()) {
+              <app-board-search-island
+                compact-search
+                class="board-search-island-host--embedded"
+                [embedded]="true"
+                [search]="store.filters().search"
+                [resultCount]="store.visibleNotes().length"
+                (searchChange)="onSearch($event)"
+                (clear)="onSearch('')"
+              />
+            }
+          </app-board-topbar>
         </div>
 
         @if (headerPanel(); as panel) {
@@ -118,6 +234,14 @@
                 (syncSeasons)="store.syncSeasons()"
                 (close)="headerPanel.set(null)"
               />
+            } @else if (panel === 'daytime') {
+              <app-board-horizontal-daytime-bar
+                [state]="dayTime.snapshot()"
+                layout="section"
+                [closable]="true"
+                (action)="dayTime.dispatch($event)"
+                (close)="headerPanel.set(null)"
+              />
             } @else {
               <app-board-toolbar
                 [filters]="store.filters()"
@@ -128,6 +252,7 @@
                 [closable]="true"
                 (actorChange)="store.setFilter({ actorId: $event })"
                 (styleChange)="store.setFilter({ style: $event })"
+                (favoriteToggle)="store.setFilter({ favoriteOnly: !store.filters().favoriteOnly })"
                 (pinnedToggle)="store.setFilter({ pinnedOnly: !store.filters().pinnedOnly })"
                 (tagToggle)="store.toggleTag($event)"
                 (clear)="store.resetFilters()"
@@ -137,13 +262,14 @@
           </div>
         }
 
-        <app-board-search-island
-          [class.board-search-island-host--compact]="headerCompact()"
-          [search]="store.filters().search"
-          [resultCount]="store.visibleNotes().length"
-          (searchChange)="onSearch($event)"
-          (clear)="onSearch('')"
-        />
+        @if (!headerCompact()) {
+          <app-board-search-island
+            [search]="store.filters().search"
+            [resultCount]="store.visibleNotes().length"
+            (searchChange)="onSearch($event)"
+            (clear)="onSearch('')"
+          />
+        }
       </div>
 
       @if (chromeHidden()) {
@@ -156,20 +282,21 @@
         class="board-rail-toggle board-rail-toggle--left"
         [class.board-rail-toggle--active]="leftOpen()"
         [attr.aria-expanded]="leftOpen()"
-        [attr.aria-label]="leftOpen() ? 'Скрыть сообщения' : 'Показать сообщения'"
+        [attr.aria-label]="leftOpen() ? 'Скрыть избранные' : 'Показать избранные'"
         (click)="leftOpen.set(!leftOpen())"
-        title="Сообщения"
+        title="Избранные заметки"
       >
-        {{ leftOpen() ? '‹' : '📌' }}
+        {{ leftOpen() ? '‹' : '⭐' }}
       </button>
 
       @if (leftOpen()) {
         <div class="board-hud-left">
           <app-pinned-tray
-            [notes]="store.pinnedNotes()"
-            [canPin]="store.canPin()"
+            [notes]="store.favoriteNotes()"
+            mode="favorites"
+            [canPin]="store.canPost()"
             (focus)="focusNote($event)"
-            (unpin)="onPin($event)"
+            (unpin)="onFavorite($event)"
             (close)="leftOpen.set(false)"
           />
 
@@ -200,11 +327,21 @@
           <app-board-macro-dock (picked)="onMacroPick($event)" />
         </div>
       }
+      }
+
+      @if (replyingNote(); as target) {
+        <div class="pointer-events-auto fixed bottom-[132px] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200 bg-amber-50/95 px-3 py-1 text-[11px] text-amber-900 shadow-float backdrop-blur">
+          <span>↩ Ответ на <strong>{{ target.actorName }}</strong>: {{ target.content.slice(0, 48) }}</span>
+          <button type="button" class="font-bold hover:text-rose-600" (click)="replyingNote.set(null)" aria-label="Отменить ответ">✕</button>
+        </div>
+      }
 
       <app-board-chat-dock
+        #chatDock
         [board]="board"
         [actors]="store.actors()"
         [selectedActorId]="store.selectedActorId()"
+        [viewMode]="viewMode()"
         [canPost]="store.canPost()"
         [busy]="store.busy()"
         [collapsed]="!chatOpen()"
@@ -212,7 +349,6 @@
         (actorChange)="onActorChange($event)"
         (toggle)="chatOpen.set(!chatOpen())"
       />
-      }
 
       @if (store.notes().length > 0 && store.visibleNotes().length === 0) {
         <div
@@ -241,9 +377,33 @@
           [initialTags]="composerPrefill().tags"
           [initialTodoText]="composerPrefill().todoText"
           [initialEventAt]="composerPrefill().eventAt"
+          [replyToNote]="replyingNote()"
           (actorIdChange)="onActorChange($event)"
           (create)="onCreate($event)"
           (cancel)="composerPoint.set(null)"
+        />
+      }
+
+      @if (inspectedModal(); as modal) {
+        <app-timeline-note-modal
+          [notes]="modal.notes"
+          [initialIndex]="modal.initialIndex"
+          [title]="modal.title"
+          [subtitle]="modal.subtitle"
+          [canPost]="store.canPost()"
+          [canPin]="store.canPin()"
+          [canFavorite]="store.canPost()"
+          [canEdit]="store.canPost()"
+          [canDelete]="store.canPost()"
+          (edit)="onEdit($event)"
+          (remove)="onDeleteNote($event.id)"
+          (pin)="onPin($event)"
+          (favorite)="onFavorite($event)"
+          (reply)="onReply($event)"
+          (crossRefClick)="onCrossRefClick($event)"
+          (tagClick)="store.toggleTag($event)"
+          (todoToggle)="onTodoToggle($event)"
+          (closed)="inspectPayload.set(null)"
         />
       }
 
@@ -270,7 +430,6 @@
           (syncSeasons)="store.syncSeasons()"
           (closed)="settingsOpen.set(false)"
         />
-      }
       }
     </div>
   } @else {

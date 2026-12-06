@@ -21,6 +21,7 @@ export class BoardToolbarComponent {
   readonly actorChange = output<string | null>();
   readonly styleChange = output<NoteStyle | null>();
   readonly pinnedToggle = output<void>();
+  readonly favoriteToggle = output<void>();
   readonly tagToggle = output<string>();
   readonly clear = output<void>();
   readonly close = output<void>();

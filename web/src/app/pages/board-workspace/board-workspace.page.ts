@@ -1,15 +1,32 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, WritableSignal, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { BoardMemberInput, BoardNoteView, NoteStyle, UpdateBoardInput, UpdateNoteInput } from '@lemon/boards-sdk';
+import {
+  BoardCrossRefView,
+  BoardMemberInput,
+  BoardNoteView,
+  NoteStyle,
+  UpdateBoardInput,
+  UpdateNoteInput,
+  computeCelestialOrb,
+} from '@lemon/boards-sdk';
 import { ChatSendEvent } from '@lemon/universe-ui';
+import { BoardCelestialOrbComponent } from '../../boards/board-celestial-orb.component';
 import { BoardChatDockComponent } from '../../boards/board-chat-dock.component';
 import { BoardChromeRestoreComponent } from '../../boards/board-chrome-restore.component';
+import { BoardHeaderSubstrateComponent } from '../../boards/board-header-substrate.component';
+import { BoardHorizontalDaytimeBarComponent } from '../../boards/board-horizontal-daytime-bar.component';
 import { BoardFeedViewComponent } from '../../boards/board-feed-view.component';
+import {
+  BoardHorizontalTimelineComponent,
+  HorizontalAddRequest,
+  TimelineInspectRequest,
+} from '../../boards/board-horizontal-timeline.component';
 import { BoardMessageHistoryComponent } from '../../boards/board-message-history.component';
 import { BoardSearchIslandComponent } from '../../boards/board-search-island.component';
 import { BoardWorkspaceStore } from '../../core/board-workspace.store';
-import { BoardViewMode, persistBoardViewMode, readBoardViewMode } from '../../core/board-view-mode';
+import { HorizontalDayTimeService } from '../../core/horizontal-daytime.service';
+import { BoardViewMode, persistBoardViewMode, readBoardViewMode, viewModeToBoardMode } from '../../core/board-view-mode';
 import { persistBoardHeaderLayout, readBoardHeaderLayout } from '../../core/board-chrome';
 import { ToastService } from '../../core/toast.service';
 import { BoardCanvasComponent } from '../../boards/board-canvas.component';
@@ -24,6 +41,7 @@ import { NoteEditModalComponent } from '../../boards/note-edit-modal.component';
 import { PinnedTrayComponent } from '../../boards/pinned-tray.component';
 import { ComposerPoint, QuickNoteComposerComponent } from '../../boards/quick-note-composer.component';
 import { TimelineBoardViewComponent } from '../../boards/timeline-board-view.component';
+import { TimelineNoteModalComponent } from '../../boards/timeline-note-modal.component';
 import { BoardSceneryComponent } from '../../shared/board-scenery.component';
 
 interface ComposerPrefill {
@@ -51,12 +69,17 @@ const MACRO_PREFILL: Record<BoardMacroKind, ComposerPrefill> = {
   imports: [
     BoardTopbarComponent,
     BoardCanvasComponent,
+    BoardCelestialOrbComponent,
+    BoardHorizontalDaytimeBarComponent,
     BoardFeedViewComponent,
+    BoardHorizontalTimelineComponent,
     TimelineBoardViewComponent,
+    TimelineNoteModalComponent,
     BoardSceneryComponent,
     BoardMacroDockComponent,
     BoardSearchIslandComponent,
     BoardChromeRestoreComponent,
+    BoardHeaderSubstrateComponent,
     BoardChatDockComponent,
     BoardMessageHistoryComponent,
     BoardResourcesPanelComponent,
@@ -68,20 +91,35 @@ const MACRO_PREFILL: Record<BoardMacroKind, ComposerPrefill> = {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [BoardWorkspaceStore],
+  host: {
+    '(document:keydown)': 'onDocumentKeydown($event)',
+  },
   templateUrl: './board-workspace.page.html',
 })
 export class BoardWorkspacePage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly canvas = viewChild(BoardCanvasComponent);
+  private readonly topIsland = viewChild<ElementRef<HTMLElement>>('topIsland');
+  private readonly chatDock = viewChild<ElementRef<HTMLElement>>('chatDock');
   private subscription?: Subscription;
   private focusTimer?: ReturnType<typeof setTimeout>;
 
   readonly store = inject(BoardWorkspaceStore);
-  readonly isTimeline = computed(() => this.store.board()?.boardKind === 'TIMELINE');
+  readonly dayTime = inject(HorizontalDayTimeService);
+  readonly topIslandHeight = signal(172);
+  readonly chatDockHeight = signal(184);
   readonly composerPoint = signal<ComposerPoint | null>(null);
   readonly composerPrefill = signal<ComposerPrefill>(EMPTY_PREFILL);
+  readonly replyingNote = signal<BoardNoteView | null>(null);
   readonly editingNote = signal<BoardNoteView | null>(null);
+  readonly inspectPayload = signal<{
+    noteIds: string[];
+    title: string;
+    subtitle: string;
+    initialIndex: number;
+  } | null>(null);
   readonly settingsOpen = signal(false);
   readonly viewMode = signal<BoardViewMode>(readBoardViewMode());
   readonly headerPanel = signal<BoardHeaderPanel | null>(null);
@@ -93,13 +131,38 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   readonly chatOpen = signal(true);
   readonly focusedNoteId = signal<string | null>(null);
 
-  readonly styleVars = computed<Record<string, string>>(() => {
+  readonly dayTheme = computed(() => {
     const board = this.store.board();
-    return board ? boardStyleVars(board.style) : {};
+    if (!board) return null;
+    return this.dayTime.resolveStyle(board.style);
   });
 
+  readonly activeBoardStyle = computed(() => {
+    const board = this.store.board();
+    if (!board) return null;
+    return this.dayTheme()?.style ?? board.style;
+  });
+
+  readonly dayNightFactor = computed(() => this.dayTheme()?.nightFactor ?? 0);
+
+  readonly backdropOrb = computed(() => computeCelestialOrb(this.dayTime.visualMinutes(), 0, 24));
+
+  readonly styleVars = computed<Record<string, string>>(() => {
+    const style = this.activeBoardStyle();
+    return style ? boardStyleVars(style) : {};
+  });
+
+  readonly topIslandClear = computed(() =>
+    this.chromeHidden() ? 16 : Math.max(76, this.topIslandHeight() + 8),
+  );
+
+  // `.board-chat-dock` sits 12px above the bottom edge, so +36px reserves a 24px gap above it.
+  readonly bottomIslandClear = computed(() =>
+    this.chromeHidden() ? 24 : Math.max(64, this.chatDockHeight() + 36),
+  );
+
   readonly stats = computed<BoardStatsView>(() => ({
-    notes: this.store.notes().length,
+    notes: this.store.board()?.notesCount ?? this.store.notes().length,
     pinned: this.store.pinnedNotes().length,
     media: this.store.mediaCount(),
     todo: this.store.todoProgress(),
@@ -112,6 +175,65 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     ),
   );
 
+  readonly inspectedModal = computed(() => {
+    const payload = this.inspectPayload();
+    if (!payload) return null;
+    const byId = new Map(this.store.notes().map((note) => [note.id, note]));
+    const notes = payload.noteIds
+      .map((id) => byId.get(id))
+      .filter((note): note is BoardNoteView => Boolean(note));
+    if (!notes.length) return null;
+    return {
+      notes,
+      title: payload.title,
+      subtitle: payload.subtitle,
+      initialIndex: Math.min(payload.initialIndex, notes.length - 1),
+    };
+  });
+
+  constructor() {
+    this.observeElementHeight(() => this.topIsland()?.nativeElement, this.topIslandHeight);
+    this.observeElementHeight(
+      () => this.chatDock()?.nativeElement.querySelector<HTMLElement>('.board-chat-dock'),
+      this.chatDockHeight,
+    );
+  }
+
+  private observeElementHeight(
+    resolveElement: () => HTMLElement | null | undefined,
+    heightSignal: WritableSignal<number>,
+  ): void {
+    effect((onCleanup) => {
+      const target = resolveElement();
+      if (!target) return;
+      let rafId = 0;
+      const measure = () => {
+        const next = Math.round(target.getBoundingClientRect().height);
+        if (next > 0 && next !== heightSignal()) {
+          heightSignal.set(next);
+        }
+      };
+      const scheduleMeasure = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          measure();
+        });
+      };
+      scheduleMeasure();
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+      observer?.observe(target);
+      onCleanup(() => {
+        if (rafId) cancelAnimationFrame(rafId);
+        observer?.disconnect();
+      });
+    });
+
+    effect(() => {
+      this.dayTime.setBaseStyle(this.store.board()?.style ?? null);
+    });
+  }
+
   ngOnInit(): void {
     this.subscription = this.route.paramMap.subscribe((params) => {
       const slug = params.get('slug');
@@ -123,13 +245,22 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
 
   private async loadWorkspace(slug: string): Promise<void> {
     await this.store.load(slug);
+    const loaded = this.store.board();
+    if (loaded) {
+      const mode = readBoardViewMode(loaded.slug, loaded.boardMode, loaded.boardKind);
+      this.viewMode.set(mode);
+      if (mode === 'board' || mode === 'horizontal') {
+        void this.store.ensureAllNotesLoaded();
+      }
+    }
     void this.autoSyncTimeline();
   }
 
-  /** A diary refreshes itself on open; no realtime channel exists between the apps. */
+  /** A diary linked to TimeLines refreshes itself on open; no realtime channel exists between the apps. */
   private async autoSyncTimeline(): Promise<void> {
     const board = this.store.board();
-    if (!board || board.boardKind !== 'TIMELINE' || !board.timelinesBoardSlug) return;
+    if (!board || !board.timelinesBoardSlug) return;
+    if (board.boardKind !== 'TIMELINE' && !board.timelinesEnabled) return;
     const last = board.timelinesSyncedAt ? new Date(board.timelinesSyncedAt).getTime() : 0;
     if (Date.now() - last < 60_000) return;
     await this.store.syncTimelines(true);
@@ -138,6 +269,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.subscription?.unsubscribe();
     if (this.focusTimer) clearTimeout(this.focusTimer);
+    this.dayTime.setBaseStyle(null);
   }
 
   onCanvasClick(point: ComposerPoint): void {
@@ -165,7 +297,36 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     });
   }
 
-  openComposerAtCenter(): void {
+  openComposerAtCenter(
+    opts?: { dateKey?: string; time?: string; content?: string; tags?: string; style?: NoteStyle } | void,
+  ): void {
+    const board = this.store.board();
+    if (!board) return;
+    if (!this.store.canPost()) {
+      this.toast.error('На этой доске у вас нет прав на добавление заметок');
+      return;
+    }
+    const prefill =
+      opts && typeof opts === 'object'
+        ? {
+            ...EMPTY_PREFILL,
+            style: opts.style ?? EMPTY_PREFILL.style,
+            content: opts.content ?? '',
+            tags: opts.tags ?? '',
+          }
+        : EMPTY_PREFILL;
+    this.composerPrefill.set(prefill);
+    this.composerPoint.set({
+      x: Math.round(board.width / 2),
+      y: Math.round(board.height / 2),
+      clientX: Math.round(window.innerWidth / 2),
+      clientY: Math.max(180, Math.round(window.innerHeight / 2) - 120),
+      dateKey: opts && typeof opts === 'object' ? opts.dateKey : undefined,
+      time: opts && typeof opts === 'object' ? opts.time : undefined,
+    });
+  }
+
+  openHorizontalComposer(req: HorizontalAddRequest): void {
     const board = this.store.board();
     if (!board) return;
     if (!this.store.canPost()) {
@@ -176,21 +337,26 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.composerPoint.set({
       x: Math.round(board.width / 2),
       y: Math.round(board.height / 2),
-      clientX: Math.round(window.innerWidth / 2),
-      clientY: Math.max(180, Math.round(window.innerHeight / 2) - 120),
+      clientX: req.clientX,
+      clientY: req.clientY,
+      dateKey: req.dateKey,
+      time: req.time,
     });
   }
 
   async onCreate(input: Parameters<BoardWorkspaceStore['createNote']>[0]): Promise<void> {
     const note = await this.store.createNote(input);
-    if (note) this.composerPoint.set(null);
+    if (note) {
+      this.composerPoint.set(null);
+      this.replyingNote.set(null);
+    }
   }
 
-  /** Chat composer writes a normal board note at the canvas centre. */
+  /** Chat composer writes a normal board note and links replyTo if active. */
   onChatSend(event: ChatSendEvent): void {
     const board = this.store.board();
     if (!board) return;
-    // Spread consecutive chat messages around the centre instead of stacking them exactly.
+    const replyTarget = this.replyingNote();
     const slot = this.store.notes().length % 5;
     const offset = slot - 2;
     void this.store.createNote({
@@ -199,7 +365,9 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
       content: event.text,
       style: 'MESSAGE',
       tags: event.tags,
+      replyToNoteId: replyTarget?.id,
     });
+    this.replyingNote.set(null);
   }
 
   onActorChange(actorId: string | null): void {
@@ -236,11 +404,22 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   }
 
   setViewMode(mode: BoardViewMode): void {
+    const board = this.store.board();
     if (this.viewMode() === mode) return;
     this.viewMode.set(mode);
-    persistBoardViewMode(mode);
+    persistBoardViewMode(mode, board?.slug);
     this.composerPoint.set(null);
+    this.replyingNote.set(null);
+    if (mode === 'board' || mode === 'horizontal') {
+      void this.store.ensureAllNotesLoaded();
+    }
     if (mode === 'board') this.canvas()?.resetView();
+    if (board && board.boardKind !== 'TIMELINE' && this.store.canManage()) {
+      const nextBoardMode = viewModeToBoardMode(mode);
+      if (board.boardMode !== nextBoardMode) {
+        void this.store.saveBoard({ boardMode: nextBoardMode });
+      }
+    }
   }
 
   onSearch(search: string): void {
@@ -259,12 +438,51 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   }
 
   async onDeleteNote(noteId: string): Promise<void> {
-    await this.store.deleteNote(noteId);
     if (this.editingNote()?.id === noteId) this.editingNote.set(null);
+    if (this.replyingNote()?.id === noteId) this.replyingNote.set(null);
+    const payload = this.inspectPayload();
+    if (payload && payload.noteIds.includes(noteId)) {
+      const remaining = payload.noteIds.filter((id) => id !== noteId);
+      this.inspectPayload.set(remaining.length ? { ...payload, noteIds: remaining } : null);
+    }
+    await this.store.deleteNote(noteId);
+  }
+
+  onDocumentKeydown(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (event.key.toLowerCase() !== 'z') return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.closest('input, textarea, select') || target.isContentEditable)) return;
+    if (this.composerPoint() || this.editingNote() || this.settingsOpen() || this.inspectedModal()) return;
+    if (!this.store.canUndoDelete()) return;
+    event.preventDefault();
+    void this.store.undoLastDelete();
   }
 
   onPin(note: BoardNoteView): void {
     void this.store.togglePin(note);
+  }
+
+  onFavorite(note: BoardNoteView): void {
+    void this.store.toggleFavorite(note);
+  }
+
+  onReply(note: BoardNoteView): void {
+    this.replyingNote.set(note);
+    this.chatOpen.set(true);
+  }
+
+  onCrossRefClick(ref: BoardCrossRefView): void {
+    void this.router.navigate(['/boards', ref.targetBoardSlug]);
+  }
+
+  openInspectModal(req: TimelineInspectRequest): void {
+    this.inspectPayload.set({
+      noteIds: req.notes.map((note) => note.id),
+      title: req.title,
+      subtitle: req.subtitle,
+      initialIndex: req.initialIndex,
+    });
   }
 
   onTimelineRefresh(): void {
@@ -310,7 +528,9 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   private resetOverlays(): void {
     this.canvas()?.resetView();
     this.composerPoint.set(null);
+    this.replyingNote.set(null);
     this.editingNote.set(null);
+    this.inspectPayload.set(null);
     this.settingsOpen.set(false);
     this.headerPanel.set(null);
     this.headerCompact.set(readBoardHeaderLayout() === 'compact');

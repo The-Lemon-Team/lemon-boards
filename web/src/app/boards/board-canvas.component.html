@@ -1,28 +1,36 @@
 <div
+  #boardStage
   class="board-stage"
   [style]="styleVars()"
   [class.pattern-grid]="pattern() === 'grid'"
   [class.pattern-dots]="pattern() === 'dots'"
   [class.pattern-waves]="pattern() === 'waves'"
   [class.pattern-stars]="pattern() === 'stars'"
-  [class.is-panning]="isPanning()"
-  (click)="onStageClick($event)"
-  (pointerdown)="onStagePointerDown($event)"
-  (pointermove)="onStagePointerMove($event)"
-  (pointerup)="onStagePointerUp($event)"
-  (pointercancel)="onStagePointerUp($event)"
-  (wheel)="onWheel($event)"
 >
   <div class="board-backdrop">
-    <app-board-scenery [preset]="board().style.preset" />
+    @if (celestialOrb(); as orb) {
+      <div class="board-backdrop__sky">
+        <app-board-celestial-orb
+          [orb]="orb"
+          [showRays]="showRays()"
+          [timeLabel]="orbTimeLabel()"
+          [interactive]="false"
+        />
+      </div>
+    }
+    <app-board-scenery
+      [preset]="effectiveStyle().preset"
+      [hideCelestial]="hideCelestial()"
+      [nightFactor]="nightFactor()"
+    />
   </div>
 
   <div class="board-stage__center">
     <div
+      #boardScale
       class="board-scale"
       [style.width.px]="boardWidth()"
       [style.height.px]="boardHeight()"
-      [style.transform]="panTransform()"
     >
       <div
         #boardSurface
@@ -30,11 +38,12 @@
         [style.width.px]="boardWidth()"
         [style.height.px]="boardHeight()"
         [style]="styleVars()"
-        [attr.data-board-dark]="board().style.isDark ? 'true' : 'false'"
+        [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'"
       >
         @for (note of notes(); track note.id) {
           <div
-            class="note-anchor animate-note-in"
+            class="note-anchor"
+            [class.animate-note-in]="recentNoteId() === note.id"
             [class.note-anchor--focused]="focusedNoteId() === note.id"
             [attr.data-note-id]="note.id"
             [style.left.px]="note.x"
@@ -48,12 +57,18 @@
           >
             <app-board-note-card
               [note]="note"
+              variant="canvas"
+              [showPin]="false"
+              [showFavorite]="true"
               [canPin]="canPin()"
+              [canFavorite]="canEdit()"
               [canEdit]="canEdit()"
               [canDelete]="canDelete()"
               (edit)="noteEdit.emit($event)"
               (remove)="noteDelete.emit($event)"
               (pin)="notePin.emit($event)"
+              (favorite)="noteFavorite.emit($event)"
+              (crossRefClick)="crossRefClick.emit($event)"
               (tagClick)="tagClick.emit($event)"
               (todoToggle)="todoToggle.emit($event)"
             />

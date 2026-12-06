@@ -52,11 +52,15 @@ export class NoteEditModalComponent implements OnInit {
   readonly toDatetimeLocalValue = toDatetimeLocalValue;
   readonly priorities: TodoPriority[] = ['LOW', 'MEDIUM', 'HIGH'];
 
+  readonly title = signal('');
   readonly content = signal('');
   readonly style = signal<NoteStyle>('MESSAGE');
   readonly accent = signal<AccentColor>('lavender');
   readonly tagsText = signal('');
   readonly pinned = signal(false);
+  readonly favorite = signal(false);
+  readonly dateKey = signal('');
+  readonly time = signal('');
   readonly linkTitle = signal('');
   readonly linkUrl = signal('');
   readonly eventAt = signal<string | null>(null);
@@ -70,11 +74,15 @@ export class NoteEditModalComponent implements OnInit {
 
   ngOnInit(): void {
     const note = this.note();
+    this.title.set(note.title ?? '');
     this.content.set(note.content);
     this.style.set(note.style);
     this.accent.set(note.accentColor);
     this.tagsText.set(note.tags.join(', '));
     this.pinned.set(note.isPinned);
+    this.favorite.set(note.isFavorite);
+    this.dateKey.set(note.dateKey ?? '');
+    this.time.set(note.time ?? '');
     this.linkTitle.set(note.linkTitle ?? '');
     this.linkUrl.set(note.linkUrl ?? '');
     this.eventAt.set(note.eventAt);
@@ -104,6 +112,18 @@ export class NoteEditModalComponent implements OnInit {
         priority: item.priority,
       })),
     );
+  }
+
+  setTitle(event: Event): void {
+    this.title.set((event.target as HTMLInputElement).value);
+  }
+
+  setDateKey(event: Event): void {
+    this.dateKey.set((event.target as HTMLInputElement).value);
+  }
+
+  setTime(event: Event): void {
+    this.time.set((event.target as HTMLInputElement).value);
   }
 
   setContent(event: Event): void {
@@ -182,11 +202,15 @@ export class NoteEditModalComponent implements OnInit {
 
   submit(): void {
     const patch: UpdateNoteInput = {
+      title: this.title().trim() || null,
       content: this.content().trim(),
       style: this.style(),
       accentColor: this.accent(),
       tags: normalizeTags(this.tagsText()),
       isPinned: this.pinned(),
+      isFavorite: this.favorite(),
+      dateKey: this.dateKey().trim() || undefined,
+      time: this.time().trim() || undefined,
       linkTitle: this.linkTitle().trim() || null,
       linkUrl: this.linkUrl().trim() || null,
       eventAt: this.style() === 'CALENDAR' ? this.eventAt() : null,

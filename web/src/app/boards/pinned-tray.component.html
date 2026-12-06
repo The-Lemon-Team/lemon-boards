@@ -1,8 +1,12 @@
-<aside class="board-island board-tool-panel board-tool-panel--pinned" role="complementary" aria-label="Закреплённые сообщения">
+<aside
+  class="board-island board-tool-panel board-tool-panel--pinned"
+  role="complementary"
+  [attr.aria-label]="mode() === 'favorites' ? 'Избранные заметки' : 'Закреплённые сообщения'"
+>
   <header class="board-tool-panel__head">
-    <span class="board-tool-panel__icon" aria-hidden="true">📌</span>
+    <span class="board-tool-panel__icon" aria-hidden="true">{{ mode() === 'favorites' ? '⭐' : '📌' }}</span>
     <div class="min-w-0 flex-1">
-      <h2 class="board-tool-panel__title">Закреплённые</h2>
+      <h2 class="board-tool-panel__title">{{ mode() === 'favorites' ? 'Избранные' : 'Закреплённые' }}</h2>
       <p class="board-tool-panel__subtitle">
         @if (notes().length > 1) {
           {{ notes().length }} в стеке · листайте
@@ -21,9 +25,15 @@
   <div class="board-tool-panel__body board-tool-panel__body--pinned">
     @if (!notes().length) {
       <div class="board-tool-panel__empty">
-        <p class="text-2xl" aria-hidden="true">📍</p>
-        <p class="mt-2 text-[12px] font-semibold">Пока ничего не закреплено</p>
-        <p class="mt-1 text-[11px]">Нажмите 📌 на карточке — сообщение появится здесь.</p>
+        <p class="text-2xl" aria-hidden="true">{{ mode() === 'favorites' ? '⭐' : '📍' }}</p>
+        <p class="mt-2 text-[12px] font-semibold">
+          {{ mode() === 'favorites' ? 'Пока нет избранных заметок' : 'Пока ничего не закреплено' }}
+        </p>
+        <p class="mt-1 text-[11px]">
+          {{ mode() === 'favorites'
+            ? 'Нажмите ⭐ на заметке на холсте — она появится в стеке.'
+            : 'Нажмите 📌 на карточке — сообщение появится здесь.' }}
+        </p>
       </div>
     } @else {
       @if (activeNote(); as note) {
@@ -84,8 +94,8 @@
                   <button
                     type="button"
                     class="pinned-stack__unpin"
-                    title="Открепить"
-                    aria-label="Открепить сообщение"
+                    [title]="mode() === 'favorites' ? 'Убрать из избранного' : 'Открепить'"
+                    [attr.aria-label]="mode() === 'favorites' ? 'Убрать из избранного' : 'Открепить сообщение'"
                     (click)="$event.stopPropagation(); unpin.emit(note)"
                   >
                     ✕

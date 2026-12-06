@@ -34,6 +34,11 @@
   </div>
 
   <div class="px-2.5 pt-2">
+    @if (replyToNote(); as target) {
+      <div class="mb-1.5 rounded-lg border-l-2 border-amber-400 bg-amber-50/70 px-2 py-1 text-[10px] text-amber-900">
+        Ответ на <span class="font-semibold">{{ target.actorName }}</span>: {{ target.content.slice(0, 60) }}
+      </div>
+    }
     <div class="mb-1.5 flex items-center gap-2">
       <select
         class="min-w-0 flex-1 rounded-md border border-slate-200 bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-text-secondary outline-none focus:border-violet-300"
@@ -47,6 +52,14 @@
       </select>
       <span class="font-mono text-[9px] text-text-dim">{{ board().slug }}</span>
     </div>
+
+    <input
+      type="text"
+      class="mb-1.5 w-full rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1 text-[11px] font-semibold text-text-main outline-none placeholder:text-text-dim focus:border-violet-300"
+      placeholder="Заголовок (необязательно)"
+      [value]="title()"
+      (input)="setTitle($event)"
+    />
 
     <textarea
       #contentInput
@@ -133,7 +146,22 @@
       <input #fileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
       <button
         type="button"
-        class="ml-auto flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-semibold transition"
+        class="ml-auto flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-semibold transition"
+        [class.border-amber-300]="favorite()"
+        [class.bg-amber-50]="favorite()"
+        [class.text-amber-600]="favorite()"
+        [class.border-slate-200]="!favorite()"
+        [class.text-text-muted]="!favorite()"
+        [attr.aria-pressed]="favorite()"
+        [title]="favorite() ? 'Убрать из избранного' : 'В избранное'"
+        [attr.aria-label]="favorite() ? 'Убрать из избранного' : 'В избранное'"
+        (click)="favorite.set(!favorite())"
+      >
+        {{ favorite() ? '⭐' : '☆' }}
+      </button>
+      <button
+        type="button"
+        class="flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-semibold transition"
         [class.border-violet-300]="pinned()"
         [class.bg-violet-50]="pinned()"
         [class.text-violet-700]="pinned()"
@@ -147,6 +175,25 @@
         {{ pinned() ? '📌' : '📍' }}
       </button>
     </div>
+
+    @if (dateKey() || time() || board().boardMode !== 'SIMPLE') {
+      <div class="mt-1.5 grid grid-cols-2 gap-1">
+        <input
+          type="date"
+          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
+          [value]="dateKey()"
+          (input)="setDateKey($event)"
+          aria-label="День"
+        />
+        <input
+          type="time"
+          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
+          [value]="time()"
+          (input)="setTime($event)"
+          aria-label="Время"
+        />
+      </div>
+    }
 
     @if (style() === 'CALENDAR') {
       <label class="mt-1.5 flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1">

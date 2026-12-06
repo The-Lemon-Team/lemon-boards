@@ -17,6 +17,8 @@ import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 export class PinnedTrayComponent {
   readonly notes = input.required<BoardNoteView[]>();
   readonly canPin = input(true);
+  /** 'favorites' highlights starred notes on Simple boards; 'pinned' shows physically pinned ones. */
+  readonly mode = input<'favorites' | 'pinned'>('favorites');
 
   readonly focus = output<BoardNoteView>();
   readonly unpin = output<BoardNoteView>();

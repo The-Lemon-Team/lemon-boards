@@ -10,6 +10,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 export class BoardSearchIslandComponent {
   readonly search = input('');
   readonly resultCount = input<number | null>(null);
+  readonly embedded = input(false);
 
   readonly searchChange = output<string>();
   readonly clear = output<void>();

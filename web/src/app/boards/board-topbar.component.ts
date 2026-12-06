@@ -4,6 +4,7 @@ import { BoardTodoStats, BoardView } from '@lemon/boards-sdk';
 import { BoardSeasonsStatus } from '../core/boards-api.service';
 import { initials } from '../core/board-style.utils';
 import { BoardViewMode } from '../core/board-view-mode';
+import { HorizontalDayTimeSnapshot, createDefaultDayTimeSnapshot } from '../core/horizontal-daytime.service';
 import { BoardViewSwitchComponent } from './board-view-switch.component';
 
 export interface BoardStatsView {
@@ -14,7 +15,7 @@ export interface BoardStatsView {
 }
 
 /** Secondary panel that can be expanded under the header. */
-export type BoardHeaderPanel = 'resources' | 'filters';
+export type BoardHeaderPanel = 'resources' | 'filters' | 'daytime';
 
 @Component({
   selector: 'app-board-topbar',
@@ -33,6 +34,7 @@ export class BoardTopbarComponent {
   readonly resourceCount = input(0);
   readonly activeFilterCount = input(0);
   readonly viewMode = input<BoardViewMode>('board');
+  readonly dayTime = input<HorizontalDayTimeSnapshot | null>(null);
   /** Collapsed single-row header used when the user wants the canvas to breathe. */
   readonly compact = input(false);
 
@@ -58,6 +60,7 @@ export class BoardTopbarComponent {
     () =>
       `${this.board().title} · ${this.privacyLabel()}${this.board().allowAgents ? '' : ' · AI-агенты запрещены'}`,
   );
+  readonly activeDayTime = computed(() => this.dayTime() ?? createDefaultDayTimeSnapshot());
 
   initials = initials;
 }

@@ -1,9 +1,14 @@
-<div class="board-search-island board-island" role="search">
+<div
+  class="board-search-island"
+  [class.board-island]="!embedded()"
+  [class.board-search-island--embedded]="embedded()"
+  role="search"
+>
   <span class="board-search-island__icon" aria-hidden="true">🔎</span>
   <input
     type="search"
     class="board-search-island__input"
-    placeholder="Поиск по сообщениям, тегам и персонажам…"
+    [placeholder]="embedded() ? 'Поиск…' : 'Поиск по сообщениям, тегам и персонажам…'"
     [value]="search()"
     (input)="onInput($event)"
     aria-label="Поиск по доске"

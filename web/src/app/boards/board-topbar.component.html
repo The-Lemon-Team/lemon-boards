@@ -1,42 +1,74 @@
 @if (compact()) {
-  <section class="board-topbar board-topbar--compact flex items-center gap-2" aria-label="Шапка доски (компактная)">
-    <a routerLink="/boards" class="board-topbar__back board-topbar__back--compact" title="Все доски" aria-label="Все доски">←</a>
+  <section class="board-topbar board-topbar--compact" aria-label="Компактная панель инструментов доски">
+    <div class="board-topbar__compact-lead">
+      <a routerLink="/boards" class="board-topbar__back board-topbar__back--compact" title="Все доски" aria-label="Все доски">←</a>
 
-    <div class="min-w-0 flex-1">
-      <h1
-        class="font-display board-topbar__title truncate text-[15px] font-extrabold leading-tight tracking-tight"
-        [title]="compactTitle()"
-      >
-        {{ board().title }}
-      </h1>
-      <p class="board-topbar__compact-meta truncate">
-        {{ board().notesCount }} заметок · 📌 {{ board().pinnedCount }} · {{ seasonsLabel() }}
-      </p>
+      <div class="min-w-0 flex-1">
+        <h1
+          class="font-display board-topbar__title truncate text-[15px] font-extrabold leading-tight tracking-tight"
+          [title]="compactTitle()"
+        >
+          {{ board().title }}
+        </h1>
+        <p class="board-topbar__compact-meta truncate">
+          {{ board().notesCount }} заметок · ⭐ {{ board().favoriteCount }} · {{ seasonsLabel() }}
+        </p>
+      </div>
     </div>
 
-    <app-board-view-switch [mode]="viewMode()" [compact]="true" (modeChange)="viewModeChange.emit($event)" />
+    <ng-content select="[compact-search]" />
 
-    <button type="button" class="board-topbar__icon" (click)="addNote.emit()" title="Добавить заметку" aria-label="Добавить заметку">
-      ＋
-    </button>
-    <button
-      type="button"
-      class="board-topbar__icon"
-      (click)="toggleCompact.emit()"
-      title="Развернуть шапку"
-      aria-label="Развернуть шапку"
-    >
-      ⤢
-    </button>
-    <button
-      type="button"
-      class="board-topbar__icon"
-      (click)="hidePanels.emit()"
-      title="Скрыть все панели и шапку — останется чистый холст"
-      aria-label="Скрыть все панели и шапку"
-    >
-      👁
-    </button>
+    <div class="board-topbar__compact-actions">
+      <app-board-view-switch [mode]="viewMode()" [compact]="true" (modeChange)="viewModeChange.emit($event)" />
+
+      <button
+        type="button"
+        class="board-topbar__icon"
+        [class.board-topbar__icon--active]="activePanel() === 'filters' || activeFilterCount() > 0"
+        [attr.aria-expanded]="activePanel() === 'filters'"
+        (click)="panelToggle.emit('filters')"
+        title="Фильтры доски"
+        aria-label="Фильтры доски"
+      >
+        🎛️
+      </button>
+
+      <button
+        type="button"
+        class="board-topbar__icon"
+        [class.board-topbar__icon--active]="activePanel() === 'daytime' || activeDayTime().mode === 'manual'"
+        [attr.aria-expanded]="activePanel() === 'daytime'"
+        (click)="panelToggle.emit('daytime')"
+        [title]="'Время суток: ' + activeDayTime().timeLabel + ' · ' + activeDayTime().phaseLabel"
+        aria-label="Время суток и тема"
+      >
+        {{ activeDayTime().phaseEmoji }}
+      </button>
+
+      @if (viewMode() !== 'feed') {
+        <button type="button" class="board-topbar__icon" (click)="addNote.emit()" title="Добавить заметку" aria-label="Добавить заметку">
+          ＋
+        </button>
+      }
+      <button
+        type="button"
+        class="board-topbar__icon"
+        (click)="toggleCompact.emit()"
+        title="Развернуть шапку"
+        aria-label="Развернуть шапку"
+      >
+        ⤢
+      </button>
+      <button
+        type="button"
+        class="board-topbar__icon"
+        (click)="hidePanels.emit()"
+        title="Скрыть все панели и шапку — останется чистый холст"
+        aria-label="Скрыть все панели и шапку"
+      >
+        👁
+      </button>
+    </div>
   </section>
 } @else {
   <section class="board-topbar board-topbar--open">
@@ -64,11 +96,11 @@
 
       <div class="board-topbar__actions">
         <app-board-view-switch [mode]="viewMode()" (modeChange)="viewModeChange.emit($event)" />
-        @if (viewMode() !== 'feed') {
-          <button type="button" class="board-topbar__chip" (click)="togglePinned.emit()">
-            📌 Закреплённые
-            <span class="board-topbar__count">{{ board().pinnedCount }}</span>
-          </button>
+        <button type="button" class="board-topbar__chip" (click)="togglePinned.emit()">
+          {{ viewMode() === 'board' ? '⭐ Избранные' : '📌 Стек' }}
+          <span class="board-topbar__count">{{ viewMode() === 'board' ? board().favoriteCount : board().pinnedCount }}</span>
+        </button>
+        @if (viewMode() === 'board') {
           <button
             type="button"
             class="board-topbar__chip"
@@ -111,7 +143,9 @@
           <span aria-hidden="true">👁</span>
           <span class="board-topbar__chip-label">Только холст</span>
         </button>
-        <button type="button" class="board-topbar__cta" (click)="addNote.emit()">＋ Заметка</button>
+        @if (viewMode() !== 'feed') {
+          <button type="button" class="board-topbar__cta" (click)="addNote.emit()">＋ Заметка</button>
+        }
       </div>
     </div>
 
@@ -123,7 +157,10 @@
 
         <div class="board-topbar__stats">
           <span>{{ board().notesCount }} заметок</span>
-          <span>📌 {{ board().pinnedCount }} закреплено</span>
+          <span>⭐ {{ board().favoriteCount }} избранных</span>
+          @if (board().pinnedCount > 0) {
+            <span>📌 {{ board().pinnedCount }} закреплено</span>
+          }
           @if (stats(); as summary) {
             @if (summary.todo.total > 0) {
               <span class="flex items-center gap-1.5">
@@ -170,7 +207,7 @@
           [class.board-topbar__chip--active]="activePanel() === 'resources'"
           [attr.aria-expanded]="activePanel() === 'resources'"
           [attr.aria-controls]="activePanel() === 'resources' ? 'board-panel-section' : null"
-          title="Panel1 · Ресурсы: интеграции Lemon Seasons и TimeLines"
+          title="Panel1 · Ресурсы: интеграция Lemon Seasons"
           (click)="panelToggle.emit('resources')"
         >
           🧩 Ресурсы
@@ -189,6 +226,17 @@
           @if (activeFilterCount() > 0) {
             <span class="board-topbar__count">{{ activeFilterCount() }}</span>
           }
+        </button>
+        <button
+          type="button"
+          class="board-topbar__chip board-topbar__chip--panel"
+          [class.board-topbar__chip--active]="activePanel() === 'daytime'"
+          [attr.aria-expanded]="activePanel() === 'daytime'"
+          [attr.aria-controls]="activePanel() === 'daytime' ? 'board-panel-section' : null"
+          [title]="'Panel3 · Время суток (' + activeDayTime().phaseLabel + ')'"
+          (click)="panelToggle.emit('daytime')"
+        >
+          {{ activeDayTime().phaseEmoji }} {{ activeDayTime().timeLabel }}
         </button>
       </div>
     </div>
