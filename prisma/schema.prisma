@@ -60,8 +60,9 @@ model Board {
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  members BoardMember[]
-  notes   BoardNote[]
+  members   BoardMember[]
+  favorites BoardFavorite[]
+  notes     BoardNote[]
 
   @@index([ownerProfileId])
   @@map("boards")
@@ -83,6 +84,18 @@ model BoardMember {
   @@id([boardId, profileId])
   @@index([profileId])
   @@map("board_members")
+}
+
+model BoardFavorite {
+  boardId   String   @map("board_id")
+  profileId String   @map("profile_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@id([boardId, profileId])
+  @@index([profileId, createdAt])
+  @@map("board_favorites")
 }
 
 model BoardNote {
