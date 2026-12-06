@@ -9,21 +9,32 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { BoardNoteView } from '@lemon/boards-sdk';
+import { BoardCrossRefView, BoardNoteView } from '@lemon/boards-sdk';
 import {
-  FEED_BASE_WIDTH,
-  FEED_GROWTH_SCROLL_STEP,
-  FEED_GROWTH_STEP,
-  FEED_MAX_GROWTH,
-} from '../core/board-view-mode';
+  DiaryDay,
+  diaryTimeLabel,
+  groupDiaryNotes,
+  shiftDateKey,
+  todayMoscowKey,
+} from '../core/timeline-diary.utils';
 import { BoardFeedGuideComponent } from './board-feed-guide.component';
+import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 
+const STACK_DAY_THRESHOLD = 4;
+
+export interface FeedDayView extends DiaryDay {
+  isExpanded: boolean;
+  canStack: boolean;
+  leadNotes: BoardNoteView[];
+  stackNotes: BoardNoteView[];
+  tailNotes: BoardNoteView[];
+}
+
 /**
- * Vertical presentation of the same bounded board. It scrolls independently of
- * the map, widens a little with every scroll step and keeps the dashed timeline
- * spine in the centre. Notes stay server-clamped; this component only reorders
- * them chronologically and never mutates their coordinates.
+ * Air path (Vertical Timeline): centered dashed vertical spine with messages flowing
+ * chronologically through the day. Fixed column width avoids scroll-driven reflow,
+ * busy days auto-fold into browseable stacks, and the bottom chat dock owns creation.
  */
 @Component({
   selector: 'app-board-feed-view',
@@ -34,58 +45,150 @@ import { BoardNoteCardComponent } from './board-note-card.component';
 })
 export class BoardFeedViewComponent {
   private readonly scrollHost = viewChild<ElementRef<HTMLElement>>('feedScroll');
+  private readonly loadMoreAnchor = viewChild<ElementRef<HTMLElement>>('loadMoreAnchor');
   private hasLoaded = false;
-  private lastNoteCount = 0;
+  private lastHeadId: string | null = null;
 
   readonly notes = input.required<BoardNoteView[]>();
   readonly canPost = input(true);
   readonly canPin = input(true);
   readonly canEdit = input(true);
   readonly canDelete = input(true);
+  readonly hasMore = input(false);
+  readonly loadingMore = input(false);
+  readonly totalCount = input<number | null>(null);
 
-  readonly addNote = output<void>();
   readonly switchToBoard = output<void>();
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly favorite = output<BoardNoteView>();
+  readonly reply = output<BoardNoteView>();
   readonly tagClick = output<string>();
+  readonly crossRefClick = output<BoardCrossRefView>();
   readonly todoToggle = output<{ note: BoardNoteView; todoId: string }>();
+  readonly openModal = output<TimelineInspectRequest>();
+  readonly loadMore = output<void>();
+  readonly requestAll = output<void>();
 
-  readonly maxGrowth = FEED_MAX_GROWTH;
-  readonly growthLevel = signal(0);
-  readonly feedWidth = computed(
-    () => FEED_BASE_WIDTH + this.growthLevel() * FEED_GROWTH_STEP,
-  );
+  readonly selectedDay = signal<string | null>(null);
+  readonly expandedDays = signal<Record<string, boolean>>({});
+  readonly stackIndices = signal<Record<string, number>>({});
+  readonly todayKey = todayMoscowKey();
+  readonly yesterdayKey = shiftDateKey(this.todayKey, -1);
+
+  readonly days = computed(() => groupDiaryNotes(this.notes(), new Date(), { newestDays: true }));
+  readonly visibleDays = computed<FeedDayView[]>(() => {
+    const filter = this.selectedDay();
+    const expandedMap = this.expandedDays();
+    const filtered = filter ? this.days().filter((day) => day.key === filter) : this.days();
+    return filtered.map((day) => {
+      const canStack = day.notes.length > STACK_DAY_THRESHOLD;
+      const isExpanded = Boolean(expandedMap[day.key]);
+      if (!canStack || isExpanded) {
+        return {
+          ...day,
+          canStack,
+          isExpanded,
+          leadNotes: day.notes,
+          stackNotes: [],
+          tailNotes: [],
+        };
+      }
+      return {
+        ...day,
+        canStack: true,
+        isExpanded: false,
+        leadNotes: day.notes.slice(0, 2),
+        stackNotes: day.notes.slice(2, -1),
+        tailNotes: day.notes.slice(-1),
+      };
+    });
+  });
 
   constructor() {
     effect(() => {
-      const count = this.notes().length;
+      const days = this.days();
+      const headId = days[0]?.notes[days[0].notes.length - 1]?.id ?? null;
       if (!this.hasLoaded) {
         this.hasLoaded = true;
-        this.lastNoteCount = count;
+        this.lastHeadId = headId;
         return;
       }
-      if (count > this.lastNoteCount) {
-        this.lastNoteCount = count;
-        requestAnimationFrame(() => this.scrollToLatest());
+      if (headId && headId !== this.lastHeadId) {
+        this.lastHeadId = headId;
+        requestAnimationFrame(() => this.resetScroll());
       } else {
-        this.lastNoteCount = count;
+        this.lastHeadId = headId;
       }
+    });
+
+    effect((onCleanup) => {
+      const root = this.scrollHost()?.nativeElement;
+      const anchor = this.loadMoreAnchor()?.nativeElement;
+      if (!root || !anchor || !this.hasMore() || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting) && this.hasMore() && !this.loadingMore()) {
+            this.loadMore.emit();
+          }
+        },
+        { root, rootMargin: '320px 0px' },
+      );
+      observer.observe(anchor);
+      onCleanup(() => observer.disconnect());
     });
   }
 
-  onScroll(event: Event): void {
-    const host = event.target as HTMLElement | null;
-    if (!host) return;
-    const level = Math.min(
-      this.maxGrowth,
-      Math.floor(host.scrollTop / FEED_GROWTH_SCROLL_STEP),
-    );
-    if (level > this.growthLevel()) this.growthLevel.set(level);
+  timeOf(note: BoardNoteView): string {
+    return diaryTimeLabel(note);
   }
 
-  resetGrowth(): void {
-    this.growthLevel.set(0);
+  selectDay(dayKey: string | null): void {
+    this.selectedDay.set(dayKey);
+    if (dayKey && this.hasMore()) {
+      this.requestAll.emit();
+    }
+  }
+
+  selectDateInput(event: Event): void {
+    const val = (event.target as HTMLInputElement).value;
+    this.selectDay(val || null);
+  }
+
+  toggleDayExpanded(dayKey: string): void {
+    this.expandedDays.update((map) => ({ ...map, [dayKey]: !map[dayKey] }));
+  }
+
+  activeStackIndex(day: FeedDayView): number {
+    const saved = this.stackIndices()[day.key] ?? 0;
+    return Math.max(0, Math.min(saved, Math.max(0, day.stackNotes.length - 1)));
+  }
+
+  activeStackNote(day: FeedDayView): BoardNoteView {
+    return day.stackNotes[this.activeStackIndex(day)] ?? day.stackNotes[0];
+  }
+
+  stepStack(day: FeedDayView, delta: number): void {
+    const total = day.stackNotes.length;
+    if (total <= 1) return;
+    const current = this.activeStackIndex(day);
+    const next = (current + delta + total) % total;
+    this.stackIndices.update((map) => ({ ...map, [day.key]: next }));
+  }
+
+  openDayModal(day: FeedDayView, stackOnly = false): void {
+    const list = stackOnly && day.stackNotes.length ? day.stackNotes : day.notes;
+    const initialIndex = stackOnly && day.stackNotes.length ? this.activeStackIndex(day) : 0;
+    this.openModal.emit({
+      notes: list,
+      initialIndex,
+      title: stackOnly ? `Стопка за ${day.label} (${list.length})` : `${day.label} · все сообщения (${list.length})`,
+      subtitle: day.key,
+    });
+  }
+
+  resetScroll(): void {
     this.scrollHost()?.nativeElement.scrollTo({ top: 0, behavior: 'smooth' });
   }
 

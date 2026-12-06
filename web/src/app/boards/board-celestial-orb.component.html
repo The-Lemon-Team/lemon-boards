@@ -1,0 +1,84 @@
+@let state = orb();
+<button
+  type="button"
+  class="hline-celestial"
+  [class.is-night]="state.isNight"
+  [class.is-interactive]="interactive()"
+  [class.is-dragging]="dragging()"
+  [class.is-selected]="controlsOpen()"
+  [style.left.%]="state.leftPct"
+  [style.top.%]="state.topPct"
+  [tabindex]="interactive() ? 0 : -1"
+  [attr.aria-hidden]="interactive() ? null : 'true'"
+  [title]="tooltip()"
+  [attr.aria-label]="tooltip()"
+  [attr.aria-expanded]="interactive() ? controlsOpen() : null"
+  (pointerdown)="onPointerDown($event)"
+  (pointermove)="onPointerMove($event)"
+  (pointerup)="onPointerUp($event)"
+  (pointercancel)="onPointerCancel()"
+>
+  @if (showRays()) {
+    <span
+      class="hline-celestial__rays"
+      [style.background]="'radial-gradient(circle, ' + state.glowColor + '55 0%, ' + state.glowColor + '18 48%, transparent 74%)'"
+    ></span>
+  }
+
+  <svg
+    viewBox="0 0 64 64"
+    class="hline-celestial__svg"
+    [style.filter]="'drop-shadow(0 4px 14px ' + state.glowColor + '90)'"
+    aria-hidden="true"
+  >
+    <defs>
+      <radialGradient [attr.id]="gradId" cx="35%" cy="35%" r="72%">
+        <stop offset="0%" [attr.stop-color]="state.coreColor" />
+        <stop offset="100%" [attr.stop-color]="state.edgeColor" />
+      </radialGradient>
+      <mask [attr.id]="maskId">
+        <rect x="0" y="0" width="64" height="64" fill="black" />
+        <circle cx="32" cy="32" r="17" fill="white" />
+        <circle [attr.cx]="state.maskCx" [attr.cy]="state.maskCy" r="15.2" fill="black" />
+      </mask>
+    </defs>
+
+    @if (showRays() && state.sunRaysOpacity > 0.02) {
+      <g class="hline-celestial__sunrays" [style.opacity]="state.sunRaysOpacity">
+        @for (angle of [0, 45, 90, 135, 180, 225, 270, 315]; track angle) {
+          <rect
+            x="30.2"
+            y="4"
+            width="3.6"
+            height="7"
+            rx="1.8"
+            [attr.fill]="state.edgeColor"
+            [attr.transform]="'rotate(' + angle + ' 32 32)'"
+          />
+        }
+      </g>
+    }
+
+    @if (state.starsOpacity > 0.02) {
+      <g class="hline-celestial__stars" [style.opacity]="state.starsOpacity">
+        <path d="M 10 14 L 11.4 17.6 L 15 19 L 11.4 20.4 L 10 24 L 8.6 20.4 L 5 19 L 8.6 17.6 Z" fill="#FEF08A" />
+        <path d="M 53 12 L 54 14.5 L 56.5 15.5 L 54 16.5 L 53 19 L 52 16.5 L 49.5 15.5 L 52 14.5 Z" fill="#E0E7FF" />
+        <circle cx="52" cy="49" r="1.8" fill="#FEF08A" />
+      </g>
+    }
+
+    <g [attr.mask]="'url(#' + maskId + ')'">
+      <circle cx="32" cy="32" r="17" [attr.fill]="'url(#' + gradId + ')'" />
+      <ellipse cx="25" cy="24" rx="4.6" ry="2.6" fill="#FFFFFF" opacity="0.4" transform="rotate(-24 25 24)" />
+      @if (craterOpacity() > 0.02) {
+        <g [style.opacity]="craterOpacity()">
+          <circle cx="23" cy="36" r="2.6" fill="#94A3B8" />
+          <circle cx="37" cy="39" r="1.9" fill="#94A3B8" />
+          <circle cx="29" cy="22" r="1.5" fill="#94A3B8" />
+        </g>
+      }
+    </g>
+  </svg>
+
+  <span class="hline-celestial__badge">{{ timeLabel() }}</span>
+</button>

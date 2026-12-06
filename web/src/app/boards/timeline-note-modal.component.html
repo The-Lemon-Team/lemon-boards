@@ -1,0 +1,94 @@
+<div class="modal-backdrop tmodal__backdrop" appModalOverlay (closed)="closed.emit()">
+  <div
+    class="modal-panel tmodal__panel max-w-2xl"
+    [class.tmodal__panel--multi]="notes().length > 1"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="tl-note-modal-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="flex flex-none items-center gap-3 border-b border-slate-200/80 px-5 py-3.5">
+      <span
+        class="flex h-9 w-9 flex-none items-center justify-center rounded-2xl bg-gradient-to-br from-pastel-sky to-pastel-lavender text-base"
+        aria-hidden="true"
+        >🗂️</span
+      >
+      <div class="min-w-0 flex-1">
+        <h2 id="tl-note-modal-title" class="font-display truncate text-[16px] font-extrabold text-text-main">
+          {{ title() }}
+        </h2>
+        @if (subtitle()) {
+          <p class="truncate text-[11px] text-text-muted">{{ subtitle() }}</p>
+        }
+      </div>
+
+      @if (notes().length > 1) {
+        <div class="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold">
+          <button type="button" class="px-1.5 hover:text-violet-700" (click)="step(-1)" aria-label="Предыдущее сообщение">
+            ‹ Пред.
+          </button>
+          <span class="font-mono text-[10px] text-text-muted">{{ activeIndex() + 1 }} / {{ notes().length }}</span>
+          <button type="button" class="px-1.5 hover:text-violet-700" (click)="step(1)" aria-label="Следующее сообщение">
+            След. ›
+          </button>
+        </div>
+      }
+
+      <button
+        type="button"
+        class="flex h-8 w-8 flex-none items-center justify-center rounded-lg text-text-muted hover:bg-slate-100"
+        (click)="closed.emit()"
+        aria-label="Закрыть"
+      >
+        ✕
+      </button>
+    </header>
+
+    <div class="tmodal__body">
+      <div class="tmodal__stage scroll-thin">
+        @if (activeNote(); as note) {
+          <app-board-note-card
+            [note]="note"
+            variant="vertical"
+            [fluid]="true"
+            [canPin]="canPin() && note.isEditable !== false"
+            [canFavorite]="canFavorite() && note.isEditable !== false"
+            [canReply]="canPost() && note.isEditable !== false"
+            [canEdit]="canEdit() && note.isEditable !== false"
+            [canDelete]="canDelete() && note.isEditable !== false"
+            (edit)="edit.emit($event); closed.emit()"
+            (remove)="remove.emit($event)"
+            (pin)="pin.emit($event)"
+            (favorite)="favorite.emit($event)"
+            (reply)="reply.emit($event); closed.emit()"
+            (crossRefClick)="crossRefClick.emit($event); closed.emit()"
+            (tagClick)="tagClick.emit($event); closed.emit()"
+            (todoToggle)="todoToggle.emit($event)"
+          />
+        }
+      </div>
+
+      @if (notes().length > 1) {
+        <div class="tmodal__list-wrap">
+          <p class="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-text-dim">
+            Все сообщения в стопке ({{ notes().length }})
+          </p>
+          <div class="tmodal__list scroll-thin">
+            @for (item of listItems(); track item.id) {
+              <button
+                type="button"
+                class="tmodal__row"
+                [class.is-active]="item.idx === activeIndex()"
+                (click)="selectIndex(item.idx)"
+              >
+                <span class="font-mono text-[10px] opacity-80">{{ item.time }}</span>
+                <span class="font-semibold">{{ item.actorName }}:</span>
+                <span class="min-w-0 flex-1 truncate opacity-90">{{ item.snippet }}</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</div>

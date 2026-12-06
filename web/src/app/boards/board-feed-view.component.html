@@ -1,50 +1,198 @@
-<div #feedScroll class="board-feed-view board-scroll" (scroll)="onScroll($event)">
-  <div class="board-feed-view__column" [style.max-width.px]="feedWidth()">
+<div #feedScroll class="board-feed-view board-scroll">
+  <div class="board-feed-view__column board-feed-view__column--stable">
     <app-board-feed-guide
-      [growthLevel]="growthLevel()"
-      [maxGrowth]="maxGrowth"
-      [width]="feedWidth()"
       [noteCount]="notes().length"
       [canPost]="canPost()"
-      (add)="addNote.emit()"
       (toBoard)="switchToBoard.emit()"
-      (reset)="resetGrowth()"
+      (reset)="resetScroll()"
     />
+
+    <div class="board-feed__daybar" aria-label="Фильтр дней в вертикальном таймлайне">
+      <button
+        type="button"
+        class="timeline-daybar__btn"
+        [class.is-active]="!selectedDay()"
+        (click)="selectDay(null)"
+      >
+        Все дни ({{ days().length }})
+      </button>
+      <button
+        type="button"
+        class="timeline-daybar__btn"
+        [class.is-active]="selectedDay() === todayKey"
+        (click)="selectDay(todayKey)"
+      >
+        Сегодня
+      </button>
+      <button
+        type="button"
+        class="timeline-daybar__btn"
+        [class.is-active]="selectedDay() === yesterdayKey"
+        (click)="selectDay(yesterdayKey)"
+      >
+        Вчера
+      </button>
+      <input
+        type="date"
+        class="timeline-daybar__date"
+        [value]="selectedDay() || ''"
+        (input)="selectDateInput($event)"
+        aria-label="Выбрать день"
+      />
+    </div>
 
     <div class="board-feed">
       <span class="board-feed__spine" aria-hidden="true"></span>
 
-      @for (note of notes(); track note.id; let index = $index) {
-        <div class="board-feed__row" [class.board-feed__row--left]="index % 2 === 0">
-          <span class="board-feed__node" aria-hidden="true"></span>
-          <div class="board-feed__card">
-            <app-board-note-card
-              [note]="note"
-              [fluid]="true"
-              [canPin]="canPin()"
-              [canEdit]="canEdit()"
-              [canDelete]="canDelete()"
-              (edit)="edit.emit($event)"
-              (remove)="remove.emit($event)"
-              (pin)="pin.emit($event)"
-              (tagClick)="tagClick.emit($event)"
-              (todoToggle)="todoToggle.emit($event)"
-            />
-          </div>
+      @for (day of visibleDays(); track day.key) {
+        <div class="board-feed__day-pill">
+          <span>{{ day.label }}</span>
+          <span class="board-feed__day-count">{{ day.notes.length }}</span>
+          @if (day.canStack) {
+            <button
+              type="button"
+              class="board-feed__day-toggle"
+              (click)="toggleDayExpanded(day.key)"
+              [title]="day.isExpanded ? 'Свернуть середину дня в стопку' : 'Развернуть все сообщения дня'"
+            >
+              {{ day.isExpanded ? 'Свернуть стопку' : 'Показать все' }}
+            </button>
+            <button
+              type="button"
+              class="board-feed__day-toggle"
+              (click)="openDayModal(day)"
+              title="Открыть день в окне"
+            >
+              ⤢
+            </button>
+          }
         </div>
+
+        @for (note of day.leadNotes; track note.id; let index = $index) {
+          <div class="board-feed__row" [class.board-feed__row--left]="index % 2 === 0">
+            <span class="board-feed__node" aria-hidden="true"></span>
+            @if (timeOf(note); as clock) {
+              <span class="board-feed__clock">{{ clock }}</span>
+            }
+            <div class="board-feed__card">
+              <app-board-note-card
+                [note]="note"
+                variant="vertical"
+                [fluid]="true"
+                [canPin]="canPin() && note.isEditable !== false"
+                [canFavorite]="note.isEditable !== false"
+                [canReply]="canPost() && note.isEditable !== false"
+                [canEdit]="canEdit() && note.isEditable !== false"
+                [canDelete]="canDelete() && note.isEditable !== false"
+                (edit)="edit.emit($event)"
+                (remove)="remove.emit($event)"
+                (pin)="pin.emit($event)"
+                (favorite)="favorite.emit($event)"
+                (reply)="reply.emit($event)"
+                (crossRefClick)="crossRefClick.emit($event)"
+                (tagClick)="tagClick.emit($event)"
+                (todoToggle)="todoToggle.emit($event)"
+              />
+            </div>
+          </div>
+        }
+
+        @if (day.stackNotes.length) {
+          @let stackNote = activeStackNote(day);
+          <div class="board-feed__row board-feed__row--left board-feed__row--stack">
+            <span class="board-feed__node board-feed__node--stack" aria-hidden="true"></span>
+            <span class="board-feed__clock">стопка · {{ day.stackNotes.length }}</span>
+            <div class="board-feed__card">
+              <div class="board-feed__stack-bar">
+                <span class="board-feed__stack-label">📚 Ещё {{ day.stackNotes.length }} за {{ day.label }}</span>
+                <div class="board-feed__stack-pager">
+                  <button type="button" (click)="stepStack(day, -1)" aria-label="Предыдущая в стопке">‹</button>
+                  <span>{{ activeStackIndex(day) + 1 }}/{{ day.stackNotes.length }}</span>
+                  <button type="button" (click)="stepStack(day, 1)" aria-label="Следующая в стопке">›</button>
+                </div>
+                <button type="button" class="board-feed__stack-btn" (click)="openDayModal(day, true)" title="Открыть стопку в окне">⤢</button>
+                <button type="button" class="board-feed__stack-btn" (click)="toggleDayExpanded(day.key)">Развернуть</button>
+              </div>
+              <div class="board-feed__stack-deck">
+                @if (day.stackNotes.length > 2) {
+                  <span class="board-feed__stack-layer board-feed__stack-layer--back" aria-hidden="true"></span>
+                }
+                <span class="board-feed__stack-layer board-feed__stack-layer--mid" aria-hidden="true"></span>
+                <div class="board-feed__stack-front">
+                  <app-board-note-card
+                    [note]="stackNote"
+                    variant="vertical"
+                    [fluid]="true"
+                    [canPin]="canPin() && stackNote.isEditable !== false"
+                    [canFavorite]="stackNote.isEditable !== false"
+                    [canReply]="canPost() && stackNote.isEditable !== false"
+                    [canEdit]="canEdit() && stackNote.isEditable !== false"
+                    [canDelete]="canDelete() && stackNote.isEditable !== false"
+                    (edit)="edit.emit($event)"
+                    (remove)="remove.emit($event)"
+                    (pin)="pin.emit($event)"
+                    (favorite)="favorite.emit($event)"
+                    (reply)="reply.emit($event)"
+                    (crossRefClick)="crossRefClick.emit($event)"
+                    (tagClick)="tagClick.emit($event)"
+                    (todoToggle)="todoToggle.emit($event)"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+
+        @for (note of day.tailNotes; track note.id) {
+          <div class="board-feed__row">
+            <span class="board-feed__node" aria-hidden="true"></span>
+            @if (timeOf(note); as clock) {
+              <span class="board-feed__clock">{{ clock }}</span>
+            }
+            <div class="board-feed__card">
+              <app-board-note-card
+                [note]="note"
+                variant="vertical"
+                [fluid]="true"
+                [canPin]="canPin() && note.isEditable !== false"
+                [canFavorite]="note.isEditable !== false"
+                [canReply]="canPost() && note.isEditable !== false"
+                [canEdit]="canEdit() && note.isEditable !== false"
+                [canDelete]="canDelete() && note.isEditable !== false"
+                (edit)="edit.emit($event)"
+                (remove)="remove.emit($event)"
+                (pin)="pin.emit($event)"
+                (favorite)="favorite.emit($event)"
+                (reply)="reply.emit($event)"
+                (crossRefClick)="crossRefClick.emit($event)"
+                (tagClick)="tagClick.emit($event)"
+                (todoToggle)="todoToggle.emit($event)"
+              />
+            </div>
+          </div>
+        }
       } @empty {
         <div class="board-feed__empty">
           <strong>Лента пока пустая</strong>
-          <span>Добавьте первую заметку — она встанет на пунктирную ось времени.</span>
+          <span>Напишите в чат внизу — сообщение сразу появится на пунктирной оси времени (Воздух).</span>
         </div>
       }
-
-      @if (canPost()) {
-        <button type="button" class="board-feed__add" (click)="addNote.emit()">
-          <span aria-hidden="true">＋</span>
-          <span>Добавить заметку в ленту</span>
-        </button>
-      }
     </div>
+
+    @if (hasMore()) {
+      <div #loadMoreAnchor class="feed-more-sentinel">
+        @if (loadingMore()) {
+          <span class="feed-more-sentinel__spinner" aria-hidden="true"></span>
+          <span>Загружаем ещё сообщения…</span>
+        } @else {
+          <span class="feed-more-sentinel__info">
+            Показано {{ notes().length }} из {{ totalCount() ?? notes().length }}
+          </span>
+          <button type="button" class="feed-more-sentinel__btn" (click)="loadMore.emit()">
+            Загрузить ещё
+          </button>
+        }
+      </div>
+    }
   </div>
 </div>

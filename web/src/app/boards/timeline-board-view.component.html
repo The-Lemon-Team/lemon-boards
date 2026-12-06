@@ -1,130 +1,243 @@
 <div class="timeline-board">
-  <header class="timeline-board__header">
-    <a routerLink="/boards" class="timeline-board__back" title="Все доски" aria-label="Все доски">←</a>
-
-    <div class="timeline-board__intro">
-      <h1 class="font-display timeline-board__title">{{ board().title }}</h1>
-      <p class="timeline-board__description">{{ board().description }}</p>
-      <div class="timeline-board__meta">
-        <span>{{ board().notesCount }} записей</span>
-        <span>{{ board().privacy === 'PUBLIC' ? '🌍 Публичная' : '🔒 Приватная' }}</span>
-        <span>{{ board().allowAgents ? '🤖 Агенты' : '🚫 Без агентов' }}</span>
-        @if (board().timelinesBoardUrl) {
-          <a [href]="board().timelinesBoardUrl" target="_blank" rel="noopener noreferrer">
-            TimeLines · {{ board().timelinesBoardSlug }} ↗
-          </a>
-        }
-      </div>
-    </div>
-
-    <div class="timeline-board__actions">
-      <span class="timeline-board__sync" [class.timeline-board__sync--error]="board().timelinesSyncError">
-        @if (board().timelinesSyncError) {
-          ⚠ {{ board().timelinesSyncError }}
-        } @else {
-          ✓ {{ syncedLabel() }}
-        }
-      </span>
-      <button type="button" class="timeline-board__refresh" [disabled]="busy()" (click)="refresh.emit()">
-        {{ busy() ? 'Синхронизация…' : '⟳ Обновить' }}
+  <main #scroller class="timeline-board__scroll board-scroll">
+    <div class="timeline-diary__toolbar" aria-label="Фильтры дневника">
+      <button
+        type="button"
+        class="timeline-daybar__btn"
+        [class.is-active]="!selectedDay()"
+        (click)="selectDay(null)"
+      >
+        Все дни ({{ visibleNotes().length }})
       </button>
       <button
         type="button"
-        class="timeline-board__rescan"
-        [disabled]="busy()"
-        title="Перечитать всю историю TimeLine: подтянет правки записей старше 30 дней"
-        (click)="refreshFull.emit()"
+        class="timeline-daybar__btn"
+        [class.is-active]="selectedDay() === todayKey"
+        (click)="selectDay(todayKey)"
       >
-        ↺ Вся история
+        Сегодня
       </button>
-    </div>
-  </header>
-
-  <div class="timeline-board__toolbar">
-    <input
-      class="timeline-board__search"
-      type="search"
-      placeholder="Поиск по дневнику"
-      [value]="search()"
-      (input)="onSearch($event)"
-    />
-    @if (activeTag(); as tag) {
-      <button type="button" class="timeline-board__chip timeline-board__chip--active" (click)="activeTag.set(null)">
-        #{{ tag }} ✕
-      </button>
-    }
-    <span class="timeline-board__counter">{{ total() }} / {{ notes().length }}</span>
-    @if (hiddenCount() > 0) {
       <button
         type="button"
-        class="timeline-board__chip"
-        [class.timeline-board__chip--active]="showHidden()"
-        (click)="showHidden.set(!showHidden())"
+        class="timeline-daybar__btn"
+        [class.is-active]="selectedDay() === yesterdayKey"
+        (click)="selectDay(yesterdayKey)"
       >
-        {{ showHidden() ? 'Скрыть скрытые' : 'Скрытые · ' + hiddenCount() }}
+        Вчера
       </button>
+      <input
+        type="date"
+        class="timeline-daybar__date"
+        [value]="selectedDay() || ''"
+        (input)="selectDateInput($event)"
+        aria-label="Выбрать дату"
+      />
+
+      @if (hiddenCount()) {
+        <button
+          type="button"
+          class="timeline-daybar__btn"
+          [class.is-active]="showHidden()"
+          (click)="showHidden.set(!showHidden())"
+        >
+          {{ showHidden() ? 'Скрытые показаны' : 'Скрытые' }} · {{ hiddenCount() }}
+        </button>
+      }
+
+      @if (board().timelinesBoardSlug) {
+        <div class="timeline-diary__sync-group">
+          @if (board().timelinesBoardUrl; as url) {
+            <a class="timeline-daybar__btn" [href]="url" target="_blank" rel="noopener">TimeLines ↗</a>
+          }
+          <button
+            type="button"
+            class="timeline-daybar__btn"
+            [disabled]="busy()"
+            (click)="refresh.emit()"
+            [title]="'Синхронизация: ' + syncedLabel()"
+          >
+            {{ busy() ? '⟳…' : '⟳ Обновить' }}
+          </button>
+        </div>
+      }
+    </div>
+
+    @if (canQuickAdd()) {
+      <app-diary-quick-add
+        #topQuickAdd
+        [board]="board()"
+        [actors]="actors()"
+        [selectedActorId]="selectedActorId()"
+        [busy]="busy()"
+        [defaultDateKey]="selectedDay()"
+        [resetToken]="topResetToken()"
+        (create)="onQuickCreate('top', $event)"
+        (actorChange)="actorChange.emit($event)"
+        (openFull)="openComposer.emit($event)"
+      />
     }
-  </div>
 
-  <div #scroller class="timeline-board__scroll board-scroll">
-    @for (day of days(); track day.key) {
-      <section class="timeline-diary__day">
-        <h2 class="timeline-diary__day-title">
-          {{ day.label }}
-          <span>{{ day.notes.length }}</span>
-        </h2>
-
-        @for (note of day.notes; track note.id) {
-          <article class="timeline-diary__entry" [class.timeline-diary__entry--hidden]="note.hiddenAt">
-            <div class="timeline-diary__entry-meta">
-              <span class="timeline-diary__time">{{ timeLabel(note) }}</span>
-              @if (note.source) {
-                <a
-                  class="timeline-diary__source"
-                  [href]="note.source.url || board().timelinesBoardUrl || '#'"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Открыть TimeLine"
-                >
-                  TimeLines
-                </a>
-              }
-              @if (note.hiddenAt) {
-                <span class="timeline-diary__state">скрыто</span>
-              }
-            </div>
-
-            @if (note.source?.title) {
-              <h3 class="timeline-diary__entry-title">{{ note.source?.title }}</h3>
+    @for (day of visibleNotes(); track day.key) {
+      <section class="timeline-diary__day" [class.timeline-diary__day--entering]="isEnteringDay(day.key)">
+        <div class="timeline-diary__day-head">
+          <h2 class="timeline-diary__day-title">
+            <span class="timeline-diary__day-name">{{ day.label }}</span>
+            <span class="timeline-diary__day-count">{{ day.notes.length }}</span>
+            <button
+              type="button"
+              class="timeline-diary__day-inspect"
+              (click)="openDayModal(day)"
+              title="Открыть день в окне"
+              [attr.aria-label]="'Открыть записи за ' + day.label + ' в окне'"
+            >
+              ⤢
+            </button>
+            @if (canQuickAdd()) {
+              <button
+                type="button"
+                class="timeline-diary__day-add"
+                [class.is-active]="inlineAddDayKey() === day.key"
+                (click)="toggleDayInlineAdd(day.key)"
+                [title]="inlineAddDayKey() === day.key ? 'Скрыть быструю запись' : 'Добавить запись за ' + day.label"
+                [attr.aria-label]="'Добавить запись за ' + day.label"
+              >
+                {{ inlineAddDayKey() === day.key ? '−' : '＋' }}
+              </button>
             }
+          </h2>
+        </div>
 
-            <app-board-note-card
-              [note]="note"
-              [fluid]="true"
-              [canPin]="true"
-              [canEdit]="false"
-              [canDelete]="true"
-              [showTime]="false"
-              [removeTitle]="note.hiddenAt ? 'Вернуть в дневник' : 'Убрать из дневника'"
-              [removeIcon]="note.hiddenAt ? '↩' : '🗑'"
-              (pin)="pin.emit($event)"
-              (remove)="onRemove($event)"
-              (tagClick)="toggleTag($event)"
-            />
-          </article>
-        }
+        <div class="timeline-diary__entries">
+          @if (canQuickAdd() && inlineAddDayKey() === day.key) {
+            <div class="timeline-diary__inline-slot">
+              <app-diary-quick-add
+                [board]="board()"
+                [actors]="actors()"
+                [selectedActorId]="selectedActorId()"
+                [busy]="busy()"
+                [defaultDateKey]="day.key"
+                [inlineDayMode]="true"
+                [resetToken]="inlineResetToken()"
+                (create)="onQuickCreate('day', $event)"
+                (actorChange)="actorChange.emit($event)"
+                (openFull)="openComposer.emit($event); inlineAddDayKey.set(null)"
+                (cancel)="inlineAddDayKey.set(null)"
+              />
+            </div>
+          }
+
+          @for (note of day.notes; track note.id) {
+            <article
+              class="timeline-diary__entry"
+              [attr.data-diary-note-id]="note.id"
+              [class.timeline-diary__entry--hidden]="note.hiddenAt"
+              [class.timeline-diary__entry--entering]="isEnteringNote(note.id)"
+            >
+              <div class="timeline-diary__rail">
+                <span class="timeline-diary__time">{{ timeLabel(note) }}</span>
+                <span class="timeline-diary__rail-dot" aria-hidden="true"></span>
+              </div>
+
+              <div class="timeline-diary__body">
+                @if (note.source || note.hiddenAt) {
+                  <div class="timeline-diary__entry-meta">
+                    @if (note.source) {
+                      <a class="timeline-diary__source" [href]="note.source.url" target="_blank" rel="noopener">TimeLines</a>
+                    }
+                    @if (note.hiddenAt) {
+                      <span class="timeline-diary__state">Скрыта из дневника</span>
+                    }
+                  </div>
+                }
+
+                @if (note.source?.title; as title) {
+                  <h3 class="timeline-diary__entry-title">{{ title }}</h3>
+                }
+
+                <app-board-note-card
+                  [note]="note"
+                  variant="vertical"
+                  [fluid]="true"
+                  [showTime]="false"
+                  [canPin]="canPin() && note.isEditable !== false"
+                  [canFavorite]="note.isEditable !== false"
+                  [canReply]="canPost() && note.isEditable !== false"
+                  [canEdit]="canEdit() && note.isEditable !== false"
+                  [canDelete]="(note.isEditable === false && canPin()) || (canDelete() && note.isEditable !== false)"
+                  [removeTitle]="note.isEditable === false ? (note.hiddenAt ? 'Вернуть в дневник' : 'Скрыть из дневника') : 'Удалить'"
+                  [removeIcon]="note.isEditable === false ? (note.hiddenAt ? '↺' : '🙈') : '✕'"
+                  (edit)="edit.emit($event)"
+                  (remove)="onRemove($event)"
+                  (pin)="pin.emit($event)"
+                  (favorite)="favorite.emit($event)"
+                  (reply)="reply.emit($event)"
+                  (crossRefClick)="crossRefClick.emit($event)"
+                  (tagClick)="tagClick.emit($event)"
+                  (todoToggle)="todoToggle.emit($event)"
+                />
+              </div>
+            </article>
+          }
+        </div>
       </section>
     } @empty {
-      <div class="timeline-diary__empty">
-        @if (notes().length === 0) {
-          <strong>Дневник пуст</strong>
-          <span>В TimeLine пока нет записей. Нажмите «Обновить» после первой сессии.</span>
+      <div class="timeline-board__empty">
+        <p class="timeline-board__empty-title">
+          @if (selectedDay()) {
+            За выбранный день записей не найдено
+          } @else {
+            Дневник пока пуст
+          }
+        </p>
+        <p class="timeline-board__empty-sub">
+          @if (canQuickAdd()) {
+            Напишите первую мысль в поле выше или в чат внизу — запись плавно появится прямо здесь.
+          } @else {
+            Записей пока нет.
+          }
+        </p>
+        <div class="timeline-board__empty-actions">
+          @if (canQuickAdd()) {
+            <button type="button" class="timeline-board__reset" (click)="focusTopQuickAdd()">
+              ＋ Написать запись
+            </button>
+          }
+          @if (selectedDay() || showHidden()) {
+            <button type="button" class="timeline-board__reset" (click)="clearFilters()">
+              Сбросить фильтры дней
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    @if (hasMore()) {
+      <div #loadMoreAnchor class="feed-more-sentinel">
+        @if (loadingMore()) {
+          <span class="feed-more-sentinel__spinner" aria-hidden="true"></span>
+          <span>Загружаем ещё записи…</span>
         } @else {
-          <strong>Ничего не найдено</strong>
-          <span>Под текущий поиск и тег не попало ни одной записи.</span>
-          <button type="button" (click)="clearFilters()">Сбросить фильтры</button>
+          <span class="feed-more-sentinel__info">
+            Показано {{ loadedCount() }} из {{ displayTotal() }}
+          </span>
+          <button type="button" class="feed-more-sentinel__btn" (click)="loadMore.emit()">
+            Загрузить ещё
+          </button>
         }
       </div>
     }
-  </div>
+  </main>
+
+  @if (showScrollTop()) {
+    <button
+      type="button"
+      class="timeline-diary__to-top"
+      (click)="scrollToTop()"
+      aria-label="Вернуться в начало дневника"
+      title="Наверх"
+    >
+      <span aria-hidden="true">↑</span>
+      <span>Наверх</span>
+    </button>
+  }
 </div>

@@ -1,0 +1,122 @@
+@let s = state();
+@if (layout() === 'section') {
+  <aside
+    class="board-island board-tool-panel board-tool-panel--daytime board-tool-panel--section"
+    aria-label="Время суток и атмосфера доски"
+  >
+    <header class="board-tool-panel__head">
+      <span class="board-tool-panel__icon" aria-hidden="true">{{ s.phaseEmoji }}</span>
+      <div class="min-w-0 flex-1">
+        <h2 class="board-tool-panel__title">Panel3 · Время суток</h2>
+        <p class="board-tool-panel__subtitle">
+          {{ s.timeLabel }} · {{ s.phaseLabel }} · {{ s.mode === 'auto' && !s.playing ? 'авто' : 'ручной выбор' }}
+        </p>
+      </div>
+      @if (closable()) {
+        <button
+          type="button"
+          class="board-tool-panel__close"
+          (click)="close.emit()"
+          aria-label="Свернуть панель"
+          title="Свернуть"
+        >
+          ✕
+        </button>
+      }
+    </header>
+    <div class="board-tool-panel__body">
+      <ng-container *ngTemplateOutlet="daytimeControls" />
+    </div>
+  </aside>
+} @else {
+  <ng-container *ngTemplateOutlet="daytimeControls" />
+}
+
+<ng-template #daytimeControls>
+  <div
+    class="hline-daytime-bar board-scroll--compact"
+    [class.hline-daytime-bar--embedded]="layout() === 'section'"
+    role="region"
+    aria-label="Время суток, светило и промежуточные темы"
+  >
+    <div class="hline-daytime-bar__group">
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="s.mode === 'auto' && !s.playing"
+        (click)="action.emit({ type: 'setAuto' })"
+        title="Следовать реальному времени суток"
+      >
+        🕒 Авто
+      </button>
+
+      @for (phase of quickPhases; track phase.id) {
+        <button
+          type="button"
+          class="hline-btn"
+          [class.is-active]="isPhaseActive(phase.minutes)"
+          (click)="action.emit({ type: 'setMinutes', minutes: phase.minutes })"
+          [title]="phase.label"
+        >
+          {{ phase.emoji }} {{ phase.label }}
+        </button>
+      }
+    </div>
+
+    <div class="hline-daytime-bar__scrub">
+      <span class="hline-daytime-bar__clock" [title]="s.phaseLabel">
+        {{ s.phaseEmoji }} {{ s.timeLabel }} · {{ s.phaseLabel }}
+      </span>
+      <input
+        type="range"
+        class="hline-daytime-bar__slider"
+        min="0"
+        max="1439"
+        step="5"
+        [value]="s.visualMinutes"
+        (input)="onSliderInput($event)"
+        aria-label="Время суток на доске"
+      />
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="s.playing"
+        (click)="action.emit({ type: 'togglePlay' })"
+        [title]="s.playing ? 'Остановить цикл дня' : 'Медленно проиграть цикл дня (луна ↔ солнце)'"
+        [attr.aria-label]="s.playing ? 'Пауза' : 'Проиграть цикл дня'"
+      >
+        {{ s.playing ? '⏸ Пауза' : '▶ Цикл' }}
+      </button>
+    </div>
+
+    <div class="hline-daytime-bar__group">
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="s.transitionSpeed === 'smooth'"
+        (click)="action.emit({ type: 'toggleTransitionSpeed' })"
+        title="Скорость смены луны, солнца и темы при переключении"
+      >
+        {{ s.transitionSpeed === 'smooth' ? '🌊 Плавно' : '⚡ Мгновенно' }}
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="s.adaptTheme"
+        (click)="action.emit({ type: 'toggleAdaptTheme' })"
+        title="Адаптировать палитру и промежуточные темы доски ко времени суток"
+      >
+        ☀️День / 🌙Ночь
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="s.showRays"
+        (click)="action.emit({ type: 'toggleRays' })"
+        title="Показать анимации и лучи светила"
+      >
+        Анимации
+      </button>
+    </div>
+  </div>
+</ng-template>

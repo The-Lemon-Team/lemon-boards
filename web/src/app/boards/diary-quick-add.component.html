@@ -1,0 +1,174 @@
+<div
+  class="diary-quick-add"
+  [class.diary-quick-add--inline]="inlineDayMode()"
+  [class.diary-quick-add--expanded]="showExtras()"
+  [class.diary-quick-add--sending]="justSent()"
+>
+  <div class="diary-quick-add__rail">
+    @if (selectedActor(); as actor) {
+      <app-actor-avatar
+        [avatar]="actor.avatarIcon"
+        [imageUrl]="actor.avatarImageUrl"
+        [title]="actor.name"
+        [accent]="actor.accentColor || 'violet'"
+        [size]="34"
+      />
+    } @else {
+      <span class="diary-quick-add__badge" aria-hidden="true">✍️</span>
+    }
+    <span class="diary-quick-add__dot" aria-hidden="true"></span>
+  </div>
+
+  <div class="diary-quick-add__card">
+    <div class="diary-quick-add__main">
+      <textarea
+        #textInput
+        rows="1"
+        class="diary-quick-add__input"
+        [placeholder]="placeholder()"
+        [value]="content()"
+        [disabled]="busy()"
+        (focus)="onFocus()"
+        (input)="onContentInput($event)"
+        (keydown)="onKeydown($event)"
+        aria-label="Быстрая запись в дневник"
+      ></textarea>
+
+      <div class="diary-quick-add__actions">
+        @if (!inlineDayMode() && !showExtras()) {
+          <button
+            type="button"
+            class="diary-quick-add__toggle"
+            (click)="expanded.set(true)"
+            title="Теги, стиль, дата и расширенная форма"
+            aria-label="Показать дополнительные настройки записи"
+          >
+            ⋯
+          </button>
+        }
+        @if (inlineDayMode()) {
+          <button
+            type="button"
+            class="diary-quick-add__close"
+            (click)="cancel.emit()"
+            title="Закрыть"
+            aria-label="Закрыть быстрое добавление"
+          >
+            ✕
+          </button>
+        }
+        <button
+          type="button"
+          class="diary-quick-add__submit"
+          [disabled]="!canSubmit()"
+          (click)="submit()"
+        >
+          @if (busy()) {
+            <span class="diary-quick-add__spinner" aria-hidden="true"></span>
+            <span>Запись…</span>
+          } @else {
+            <span aria-hidden="true">＋</span>
+            <span>Добавить</span>
+          }
+        </button>
+      </div>
+    </div>
+
+    <div class="diary-quick-add__extras" [class.is-open]="showExtras()">
+      <div class="diary-quick-add__extras-inner">
+        <div class="diary-quick-add__row">
+          <div class="diary-quick-add__styles" role="group" aria-label="Тип записи">
+            @for (item of quickStyles; track item) {
+              <button
+                type="button"
+                class="diary-quick-add__chip"
+                [class.is-active]="style() === item"
+                [title]="styleMeta[item].label + ' · ' + styleMeta[item].hint"
+                (click)="style.set(item)"
+              >
+                <span aria-hidden="true">{{ styleMeta[item].icon }}</span>
+                <span>{{ styleMeta[item].label }}</span>
+              </button>
+            }
+          </div>
+
+          @if (actors().length > 1) {
+            <select
+              class="diary-quick-add__select"
+              [value]="selectedActor()?.id || ''"
+              (change)="onActorSelect($event)"
+              aria-label="Автор записи"
+            >
+              @for (actor of actors(); track actor.id) {
+                <option [value]="actor.id">{{ actor.name }}</option>
+              }
+            </select>
+          }
+
+          <button
+            type="button"
+            class="diary-quick-add__chip"
+            [class.is-active]="showDatePicker() || hasCustomSchedule()"
+            (click)="showDatePicker.set(!showDatePicker())"
+            title="Выбрать день или время записи"
+          >
+            <span aria-hidden="true">📅</span>
+            <span>{{ targetDayLabel() }}@if (customTime()) { · {{ customTime() }} }</span>
+          </button>
+
+          <button
+            type="button"
+            class="diary-quick-add__chip diary-quick-add__chip--ghost"
+            (click)="requestFullComposer()"
+            title="Открыть полную форму (медиа, задачи, ссылка, событие)"
+          >
+            <span aria-hidden="true">⤢</span>
+            <span>Полная форма</span>
+          </button>
+        </div>
+
+        @if (showDatePicker()) {
+          <div class="diary-quick-add__schedule">
+            <input
+              type="date"
+              class="diary-quick-add__date"
+              [value]="effectiveDateKey() || ''"
+              (input)="onDateInput($event)"
+              aria-label="День записи"
+            />
+            <input
+              type="time"
+              class="diary-quick-add__date"
+              [value]="customTime()"
+              (input)="onTimeInput($event)"
+              aria-label="Время записи"
+            />
+            @if (customDateKey() || customTime()) {
+              <button
+                type="button"
+                class="diary-quick-add__chip"
+                (click)="clearSchedule()"
+              >
+                Сбросить
+              </button>
+            }
+          </div>
+        }
+
+        <div class="diary-quick-add__foot">
+          <input
+            type="text"
+            class="diary-quick-add__tags"
+            placeholder="#теги через запятую"
+            [value]="tagsText()"
+            [disabled]="busy()"
+            (input)="onTagsInput($event)"
+            (keydown)="onKeydown($event)"
+            aria-label="Теги записи"
+          />
+          <span class="diary-quick-add__hint">Enter — добавить · Shift+Enter — новая строка</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

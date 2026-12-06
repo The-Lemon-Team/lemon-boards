@@ -1,0 +1,234 @@
+<section
+  class="hline-shell"
+  [class.hline-shell--fullscreen]="isFullscreen()"
+  [class.hline-shell--compact]="compact()"
+  [class.hline-shell--no-animations]="!activeDayTime().showRays"
+  aria-label="Горизонтальный таймлайн — Путь Земли"
+>
+  <header class="hline-toolbar board-scroll--compact">
+    <div class="hline-toolbar__group">
+      <button type="button" class="hline-btn" (click)="shiftDay(-1)" title="Предыдущий день">←</button>
+      <input
+        type="date"
+        class="hline-date-input"
+        [value]="selectedDay()"
+        (input)="onDateInput($event)"
+        aria-label="Дата дороги"
+      />
+      <button type="button" class="hline-btn" (click)="shiftDay(1)" title="Следующий день">→</button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="!showAllDays() && selectedDay() === todayKey"
+        (click)="pickDay(todayKey)"
+      >
+        Сегодня
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="!showAllDays() && selectedDay() === yesterdayKey"
+        (click)="pickDay(yesterdayKey)"
+      >
+        Вчера
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="showAllDays()"
+        (click)="showAllDays.set(!showAllDays())"
+      >
+        Все дни ({{ notes().length }})
+      </button>
+    </div>
+
+    <div class="hline-toolbar__title">
+      <span aria-hidden="true">🌍</span>
+      <strong>{{ activeDayTitle() }}</strong>
+      <span class="hline-toolbar__count">{{ dayNotes().length }} за день</span>
+    </div>
+
+    <div class="hline-toolbar__group">
+      <div class="hline-hours-jump" aria-label="Быстрый переход ко времени">
+        @for (h of quickHours(); track h) {
+          <button type="button" class="hline-hour-pill" (click)="jumpToHour(h)">{{ h }}:00</button>
+        }
+      </div>
+
+      <button type="button" class="hline-btn" (click)="compact.set(!compact())" [class.is-active]="compact()">
+        {{ compact() ? 'Компактные' : 'Стандартные' }}
+      </button>
+      <button type="button" class="hline-btn" (click)="cycleScale()">
+        {{ scaleLabel() }}
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="activeDayTime().adaptTheme"
+        (click)="dayTimeAction.emit({ type: 'toggleAdaptTheme' })"
+        title="Автоматическая тема по времени суток"
+      >
+        ☀️День / 🌙Ночь
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="activeDayTime().showRays"
+        (click)="dayTimeAction.emit({ type: 'toggleRays' })"
+        title="Анимации и лучи светила"
+      >
+        Анимации
+      </button>
+      <button type="button" class="hline-btn" (click)="isFullscreen.set(!isFullscreen())" [class.is-active]="isFullscreen()">
+        {{ isFullscreen() ? '⤡ Выход' : '⛶ Экран' }}
+      </button>
+    </div>
+  </header>
+
+  @if (showDayTimeTestingBar()) {
+    <app-board-horizontal-daytime-bar
+      [state]="activeDayTime()"
+      (action)="dayTimeAction.emit($event)"
+    />
+  }
+
+  @if (availableDays().length > 1) {
+    <div class="hline-day-strip board-scroll--compact" aria-label="Дни с записями">
+      @for (day of availableDays(); track day.key) {
+        <button
+          type="button"
+          class="hline-day-chip"
+          [class.is-active]="!showAllDays() && selectedDay() === day.key"
+          (click)="pickDay(day.key)"
+        >
+          <span>{{ day.label }}</span>
+          <span class="hline-day-chip__num">{{ day.count }}</span>
+        </button>
+      }
+    </div>
+  }
+
+  <div #roadScroller class="hline-scroller board-scroll" appHorizontalScrollUx>
+    <div
+      #roadTrack
+      class="hline-track"
+      [style.width.px]="roadWidthPx()"
+      [class.hline-track--fit]="!roadWidthPx()"
+    >
+      <div class="hline-sky" aria-hidden="true">
+        <app-board-celestial-orb
+          [orb]="celestial()"
+          [showRays]="activeDayTime().showRays"
+          [startHour]="startHour()"
+          [endHour]="endHour"
+          [timeLabel]="activeDayTime().timeLabel"
+          [interactive]="showDayTimeTestingBar()"
+          (scrubMinutes)="dayTimeAction.emit({ type: 'setMinutes', minutes: $event, immediate: true })"
+        />
+      </div>
+
+      @if (nowMarkerPct(); as nowPct) {
+        <div class="hline-now-line" [style.left.%]="nowPct" aria-hidden="true">
+          <span class="hline-now-line__tag">Сейчас</span>
+        </div>
+      }
+
+      <div class="hline-clusters">
+        @for (cluster of clusters(); track cluster.key) {
+          <div class="hline-cluster" [style.left.%]="cluster.leftPct">
+            <div class="hline-cluster__deck">
+              <div class="hline-cluster__bar" data-no-drag>
+                @if (cluster.notes.length > 1) {
+                  <div class="hline-cluster__pager">
+                    <button type="button" (click)="stepCluster(cluster, -1)" aria-label="Предыдущая в слоте">‹</button>
+                    <span>{{ activeClusterIndex(cluster) + 1 }}/{{ cluster.notes.length }}</span>
+                    <button type="button" (click)="stepCluster(cluster, 1)" aria-label="Следующая в слоте">›</button>
+                  </div>
+                }
+                <button
+                  type="button"
+                  class="hline-cluster__open"
+                  (click)="openModal.emit({
+                    notes: cluster.notes,
+                    initialIndex: activeClusterIndex(cluster),
+                    title: cluster.notes.length > 1 ? 'Стопка ' + cluster.timeLabel + ' (' + cluster.notes.length + ')' : 'Запись · ' + cluster.timeLabel,
+                    subtitle: showAllDays() ? 'Все дни' : selectedDay()
+                  })"
+                  [title]="cluster.notes.length > 1 ? 'Открыть всю стопку в окне' : 'Открыть сообщение в окне'"
+                  aria-label="Открыть в окне"
+                >
+                  ⤢
+                </button>
+              </div>
+
+              @let cardNote = activeClusterNote(cluster);
+              <div class="hline-cluster__cardbox" (click)="inspectCluster(cluster, $event)">
+                @if (cluster.notes.length > 2) {
+                  <span class="hline-cluster__layer hline-cluster__layer--back" aria-hidden="true"></span>
+                }
+                @if (cluster.notes.length > 1) {
+                  <span class="hline-cluster__layer hline-cluster__layer--mid" aria-hidden="true"></span>
+                }
+                <div class="hline-cluster__cardfront">
+                  <app-board-note-card
+                    [note]="cardNote"
+                    variant="horizontal-bubble"
+                    [fluid]="true"
+                    [canPin]="canPin() && cardNote.isEditable !== false"
+                    [canFavorite]="cardNote.isEditable !== false"
+                    [canReply]="canPost() && cardNote.isEditable !== false"
+                    [canEdit]="canEdit() && cardNote.isEditable !== false"
+                    [canDelete]="canDelete() && cardNote.isEditable !== false"
+                    (edit)="edit.emit($event)"
+                    (remove)="remove.emit($event)"
+                    (pin)="pin.emit($event)"
+                    (favorite)="favorite.emit($event)"
+                    (reply)="reply.emit($event)"
+                    (crossRefClick)="crossRefClick.emit($event)"
+                    (tagClick)="tagClick.emit($event)"
+                    (todoToggle)="todoToggle.emit($event)"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="hline-cluster__stem" [style.height.px]="cluster.stemHeightPx" aria-hidden="true"></div>
+            <button
+              type="button"
+              class="hline-cluster__dot"
+              data-no-drag
+              (click)="inspectCluster(cluster)"
+              [title]="'Открыть в окне · ' + cluster.timeLabel"
+            >
+              <span>{{ cluster.timeLabel }}</span>
+              @if (cluster.notes.length > 1) {
+                <span class="hline-cluster__dot-count">{{ cluster.notes.length }}</span>
+              }
+            </button>
+          </div>
+        } @empty {
+          <div class="hline-empty">
+            <strong>На дороге этого дня пока тихо</strong>
+            <span>Нажмите прямо на полосу времени внизу, чтобы поставить заметку в нужный час.</span>
+          </div>
+        }
+      </div>
+
+      <div
+        class="hline-road"
+        role="button"
+        tabindex="0"
+        [attr.title]="canPost() ? 'Кликните по дороге времени, чтобы добавить заметку в нужный час' : 'Дорога дня'"
+        (click)="onAxisClick($event)"
+      >
+        <div class="hline-road__line"></div>
+        @for (tick of hours(); track tick.hour) {
+          <div class="hline-road__tick" [style.left.%]="tick.leftPct">
+            <span class="hline-road__mark"></span>
+            <span class="hline-road__label">{{ tick.label }}</span>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</section>
