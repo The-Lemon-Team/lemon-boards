@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
+  BoardMode,
   BoardNoteFilters,
   BoardStyleConfig,
   CreateBoardInput,
@@ -19,7 +20,10 @@ export const BOARDS_MCP_TOOLS = [
     description: 'List Lemon Boards visible to the MCP caller (privacy and allowAgents aware).',
     inputSchema: {
       type: 'object',
-      properties: { includeArchived: { type: 'boolean' } },
+      properties: {
+        includeArchived: { type: 'boolean' },
+        favoriteOnly: { type: 'boolean' },
+      },
     },
   },
   {
@@ -39,10 +43,12 @@ export const BOARDS_MCP_TOOLS = [
         description: { type: 'string' },
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
+        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY'] },
         stylePreset: { type: 'string' },
         width: { type: 'number' },
         height: { type: 'number' },
         defaultActorId: { type: 'string' },
+        isFavorite: { type: 'boolean' },
       },
       required: ['title'],
     },
@@ -59,13 +65,24 @@ export const BOARDS_MCP_TOOLS = [
         description: { type: 'string' },
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
+        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY'] },
         stylePreset: { type: 'string' },
         seasonsFeedSlug: { type: 'string' },
         seasonsEnabled: { type: 'boolean' },
         timelinesEnabled: { type: 'boolean' },
         timelinesBoardSlug: { type: 'string' },
         isArchived: { type: 'boolean' },
+        isFavorite: { type: 'boolean' },
       },
+      required: ['slug'],
+    },
+  },
+  {
+    name: 'boards_favorite_board',
+    description: 'Mark or unmark a board as favorite (⭐) for the current profile.',
+    inputSchema: {
+      type: 'object',
+      properties: { slug: { type: 'string' }, favorite: { type: 'boolean' } },
       required: ['slug'],
     },
   },
@@ -105,27 +122,33 @@ export const BOARDS_MCP_TOOLS = [
   {
     name: 'boards_post_note',
     description:
-      'Create a note at an (x, y) anchor. Supports characters, ПК-1/ПК-2/ПК-3 attribution, media, todo lists and pinning.',
+      'Create a note on a Simple, Vertical Timeline, or Horizontal Timeline board. Supports characters, ПК-1/ПК-2/ПК-3, media, todo lists, dateKey/time, pinning and favorites.',
     inputSchema: {
       type: 'object',
       properties: {
         slug: { type: 'string' },
         x: { type: 'number' },
         y: { type: 'number' },
+        title: { type: 'string' },
         content: { type: 'string' },
         style: { type: 'string' },
+        semanticType: { type: 'string', enum: ['thought', 'proposal', 'action'] },
+        dateKey: { type: 'string' },
+        time: { type: 'string' },
         accentColor: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
         actorId: { type: 'string' },
+        subActorId: { type: 'string' },
         workstationUser: { type: 'string' },
         statusEmoji: { type: 'string' },
         linkTitle: { type: 'string' },
         linkUrl: { type: 'string' },
         isPinned: { type: 'boolean' },
+        isFavorite: { type: 'boolean' },
         media: { type: 'array', items: { type: 'object' } },
         todoItems: { type: 'array', items: { type: 'object' } },
       },
-      required: ['slug', 'x', 'y'],
+      required: ['slug'],
     },
   },
   {
@@ -169,6 +192,46 @@ export const BOARDS_MCP_TOOLS = [
     },
   },
   {
+    name: 'boards_favorite_note',
+    description: 'Mark or unmark a note as favorite (⭐).',
+    inputSchema: {
+      type: 'object',
+      properties: { noteId: { type: 'string' }, favorite: { type: 'boolean' } },
+      required: ['noteId'],
+    },
+  },
+  {
+    name: 'boards_create_cross_link',
+    description: 'Create a cross-link between two notes across boards.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourceNoteId: { type: 'string' },
+        targetNoteId: { type: 'string' },
+        relationType: { type: 'string' },
+        relationLabel: { type: 'string' },
+      },
+      required: ['sourceNoteId', 'targetNoteId'],
+    },
+  },
+  {
+    name: 'boards_post_agent_summary',
+    description: 'Post a structured AI agent summary note with an optional cross-linked anchor note.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        boardId: { type: 'string' },
+        title: { type: 'string' },
+        text: { type: 'string' },
+        actorId: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+        anchorBoardId: { type: 'string' },
+        anchorLabel: { type: 'string' },
+      },
+      required: ['boardId', 'text'],
+    },
+  },
+  {
     name: 'boards_toggle_todo',
     description: 'Toggle a todo item in a note and return recomputed progress.',
     inputSchema: {
@@ -183,7 +246,12 @@ export const BOARDS_MCP_TOOLS = [
   },
   {
     name: 'boards_delete_note',
-    description: 'Delete a note and its Lemon Seasons projection.',
+    description: 'Soft-delete a note and its Lemon Seasons/TimeLines projection (can be undone with boards_restore_note).',
+    inputSchema: { type: 'object', properties: { noteId: { type: 'string' } }, required: ['noteId'] },
+  },
+  {
+    name: 'boards_restore_note',
+    description: 'Restore a soft-deleted note (undo delete) and re-sync its projections.',
     inputSchema: { type: 'object', properties: { noteId: { type: 'string' } }, required: ['noteId'] },
   },
   {
@@ -252,7 +320,10 @@ export class BoardsMcpExecutor {
   async executeTool(name: string, args: Record<string, unknown>, identity: RequestIdentity): Promise<unknown> {
     switch (name) {
       case 'boards_list_boards':
-        return this.boards.listBoards(identity, Boolean(args.includeArchived));
+        return this.boards.listBoards(identity, {
+          includeArchived: Boolean(args.includeArchived),
+          favoriteOnly: Boolean(args.favoriteOnly),
+        });
       case 'boards_get_board':
         return this.boards.getBoard(String(args.slug), identity);
       case 'boards_create_board': {
@@ -265,6 +336,7 @@ export class BoardsMcpExecutor {
           title: String(args.title),
           slug: args.slug ? String(args.slug) : undefined,
           description: args.description ? String(args.description) : undefined,
+          boardMode: args.boardMode as BoardMode | undefined,
           privacy: args.privacy as CreateBoardInput['privacy'],
           allowAgents: args.allowAgents !== false,
           width: Number(args.width) || undefined,
@@ -273,6 +345,7 @@ export class BoardsMcpExecutor {
           style: args.stylePreset
             ? ({ preset: String(args.stylePreset) } as Partial<BoardStyleConfig>)
             : undefined,
+          isFavorite: args.isFavorite === undefined ? undefined : Boolean(args.isFavorite),
         };
         return this.boards.createBoard(input, identity);
       }
@@ -287,9 +360,16 @@ export class BoardsMcpExecutor {
         if (args.timelinesEnabled !== undefined) patch.timelinesEnabled = Boolean(args.timelinesEnabled);
         if (args.timelinesBoardSlug !== undefined) patch.timelinesBoardSlug = String(args.timelinesBoardSlug);
         if (args.isArchived !== undefined) patch.isArchived = Boolean(args.isArchived);
+        if (args.isFavorite !== undefined) patch.isFavorite = Boolean(args.isFavorite);
         if (args.stylePreset) patch.style = { preset: String(args.stylePreset) };
         return this.boards.updateBoard(String(args.slug), patch, identity);
       }
+      case 'boards_favorite_board':
+        return this.boards.setFavorite(
+          String(args.slug),
+          args.favorite === undefined ? undefined : Boolean(args.favorite),
+          identity,
+        );
       case 'boards_manage_members': {
         const slug = String(args.slug);
         if (args.action === 'remove') {
@@ -319,18 +399,24 @@ export class BoardsMcpExecutor {
       }
       case 'boards_post_note': {
         const input: CreateNoteInput = {
-          x: Number(args.x),
-          y: Number(args.y),
+          x: args.x !== undefined ? Number(args.x) : undefined,
+          y: args.y !== undefined ? Number(args.y) : undefined,
+          title: args.title ? String(args.title) : undefined,
           content: args.content ? String(args.content) : '',
           style: args.style as NoteStyle | undefined,
+          semanticType: args.semanticType as CreateNoteInput['semanticType'],
+          dateKey: args.dateKey ? String(args.dateKey) : undefined,
+          time: args.time ? String(args.time) : undefined,
           accentColor: args.accentColor as CreateNoteInput['accentColor'],
           tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
           actorId: args.actorId ? String(args.actorId) : undefined,
+          subActorId: args.subActorId ? String(args.subActorId) : undefined,
           workstationUser: normalizeWorkstationUser(args.workstationUser as string) ?? undefined,
           statusEmoji: args.statusEmoji ? String(args.statusEmoji) : undefined,
           linkTitle: args.linkTitle ? String(args.linkTitle) : undefined,
           linkUrl: args.linkUrl ? String(args.linkUrl) : undefined,
           isPinned: Boolean(args.isPinned),
+          isFavorite: Boolean(args.isFavorite),
           media: Array.isArray(args.media) ? (args.media as never) : undefined,
           todoItems: Array.isArray(args.todoItems) ? (args.todoItems as never) : undefined,
         };
@@ -359,6 +445,35 @@ export class BoardsMcpExecutor {
           args.pinned === undefined ? undefined : Boolean(args.pinned),
           identity,
         );
+      case 'boards_favorite_note':
+        return this.notes.setFavorite(
+          String(args.noteId),
+          args.favorite === undefined ? undefined : Boolean(args.favorite),
+          identity,
+        );
+      case 'boards_create_cross_link':
+        return this.notes.createCrossLink(
+          {
+            sourceNoteId: String(args.sourceNoteId),
+            targetNoteId: String(args.targetNoteId),
+            relationType: args.relationType ? String(args.relationType) : undefined,
+            relationLabel: args.relationLabel ? String(args.relationLabel) : undefined,
+          },
+          identity,
+        );
+      case 'boards_post_agent_summary':
+        return this.notes.postAgentSummary(
+          {
+            boardId: String(args.boardId),
+            title: args.title ? String(args.title) : undefined,
+            text: String(args.text),
+            actorId: args.actorId ? String(args.actorId) : undefined,
+            tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+            anchorBoardId: args.anchorBoardId ? String(args.anchorBoardId) : undefined,
+            anchorLabel: args.anchorLabel ? String(args.anchorLabel) : undefined,
+          },
+          identity,
+        );
       case 'boards_toggle_todo':
         return this.notes.toggleTodo(
           String(args.noteId),
@@ -368,6 +483,8 @@ export class BoardsMcpExecutor {
         );
       case 'boards_delete_note':
         return this.notes.deleteNote(String(args.noteId), identity);
+      case 'boards_restore_note':
+        return this.notes.restoreNote(String(args.noteId), identity);
       case 'boards_sync_seasons':
         return this.boards.syncBoardToSeasons(String(args.slug), identity);
       case 'boards_list_actors':
