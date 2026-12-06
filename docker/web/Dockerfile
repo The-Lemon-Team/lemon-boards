@@ -14,7 +14,9 @@ COPY lemon-universal/packages/universe-ui/src ./lemon-universal/packages/univers
 COPY lemon-boards/web/package.json lemon-boards/web/angular.json lemon-boards/web/tsconfig.json lemon-boards/web/tsconfig.app.json lemon-boards/web/tailwind.config.js ./lemon-boards/web/
 COPY lemon-boards/web/src ./lemon-boards/web/src
 
-RUN npm --prefix lemon-boards/web install --no-audit --no-fund --install-links \
+RUN npm --prefix lemon-boards/packages/boards-sdk install --no-audit --no-fund \
+  && npm --prefix lemon-boards/packages/boards-sdk run build \
+  && npm --prefix lemon-boards/web install --no-audit --no-fund --install-links \
   && npm --prefix lemon-boards/web run build
 
 FROM nginx:1.27-alpine

@@ -35,17 +35,22 @@ services:
       NODE_ENV: production
       PORT: 3060
       DATABASE_URL: ${API_DATABASE_URL:-postgresql://lemon:lemon_dev_password@host.docker.internal:5446/lemon_boards_db}
-      LEMON_TIMELINES_API_URL: ${LEMON_TIMELINES_API_URL:-http://host.docker.internal:3010/api}
-      LEMON_HEROES_WEB_URL: ${LEMON_HEROES_WEB_URL:-http://host.docker.internal:4250}
-      LEMON_SEASONS_URL: ${LEMON_SEASONS_URL:-http://host.docker.internal:3001}
+      LEMON_TIMELINES_API_URL: ${API_LEMON_TIMELINES_API_URL:-http://host.docker.internal:3010/api}
+      LEMON_TIMELINES_URL: ${API_LEMON_TIMELINES_URL:-http://host.docker.internal:3010}
+      LEMON_TIMELINES_WEB_URL: ${LEMON_TIMELINES_WEB_URL:-http://127.0.0.1:4210}
+      LEMON_HEROES_WEB_URL: ${LEMON_HEROES_WEB_URL:-http://127.0.0.1:4250}
+      LEMON_SEASONS_URL: ${API_LEMON_SEASONS_URL:-http://host.docker.internal:3001}
+      LEMON_SEASONS_WEB_URL: ${LEMON_SEASONS_WEB_URL:-http://127.0.0.1:5175}
       LEMON_SEASONS_TOKEN: ${LEMON_SEASONS_TOKEN:-lenta_adm_master_permanent_7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c}
-      LEMON_MEDIA_HUB_URL: ${LEMON_MEDIA_HUB_URL:-http://host.docker.internal:3005}
+      LEMON_MEDIA_HUB_URL: ${API_LEMON_MEDIA_HUB_URL:-http://host.docker.internal:3005}
       LEMON_MEDIA_HUB_USERNAME: ${LEMON_MEDIA_HUB_USERNAME:-admin}
       LEMON_MEDIA_HUB_PASSWORD: ${LEMON_MEDIA_HUB_PASSWORD:-lemon_admin_change_me}
       DEFAULT_MCP_AGENT_PROFILE_ID: ${DEFAULT_MCP_AGENT_PROFILE_ID:-a7e49c10-9100-4b22-a811-9000a6e17001}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       NO_PROXY: "localhost,127.0.0.1,postgres,api,host.docker.internal,192.168.1.100"
       no_proxy: "localhost,127.0.0.1,postgres,api,host.docker.internal,192.168.1.100"
+    volumes:
+      - lemon_boards_media:/app/uploads/media
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3060/api/health || exit 1"]
       interval: 10s
@@ -97,3 +102,4 @@ services:
 
 volumes:
   lemon_boards_pgdata:
+  lemon_boards_media:
