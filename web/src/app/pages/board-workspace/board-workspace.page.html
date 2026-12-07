@@ -277,56 +277,60 @@
       }
 
       @if (viewMode() === 'board') {
-      <button
-        type="button"
-        class="board-rail-toggle board-rail-toggle--left"
-        [class.board-rail-toggle--active]="leftOpen()"
-        [attr.aria-expanded]="leftOpen()"
-        [attr.aria-label]="leftOpen() ? 'Скрыть избранные' : 'Показать избранные'"
-        (click)="leftOpen.set(!leftOpen())"
-        title="Избранные заметки"
-      >
-        {{ leftOpen() ? '‹' : '⭐' }}
-      </button>
+        <button
+          type="button"
+          class="board-rail-toggle board-rail-toggle--left"
+          [class.board-rail-toggle--active]="leftOpen()"
+          [attr.aria-expanded]="leftOpen()"
+          [attr.aria-label]="leftOpen() ? 'Скрыть избранные' : 'Показать избранные'"
+          (click)="leftOpen.set(!leftOpen())"
+          title="Избранные заметки"
+        >
+          {{ leftOpen() ? '‹' : '⭐' }}
+        </button>
+      }
 
       @if (leftOpen()) {
         <div class="board-hud-left">
           <app-pinned-tray
-            [notes]="store.favoriteNotes()"
-            mode="favorites"
-            [canPin]="store.canPost()"
+            [notes]="viewMode() === 'board' ? store.favoriteNotes() : store.pinnedNotes()"
+            [mode]="viewMode() === 'board' ? 'favorites' : 'pinned'"
+            [canPin]="viewMode() === 'board' ? store.canPost() : store.canPin()"
             (focus)="focusNote($event)"
-            (unpin)="onFavorite($event)"
+            (unpin)="viewMode() === 'board' ? onFavorite($event) : onPin($event)"
             (close)="leftOpen.set(false)"
           />
 
-          <app-board-message-history
-            [notes]="store.notes()"
-            [boardId]="board.id"
-            (focus)="focusNote($event)"
-            (pin)="onPin($event)"
-            (tagClick)="store.toggleTag($event)"
-          />
+          @if (viewMode() === 'board') {
+            <app-board-message-history
+              [notes]="store.notes()"
+              [boardId]="board.id"
+              (focus)="focusNote($event)"
+              (pin)="onPin($event)"
+              (tagClick)="store.toggleTag($event)"
+            />
+          }
         </div>
       }
 
-      <button
-        type="button"
-        class="board-rail-toggle board-rail-toggle--right"
-        [class.board-rail-toggle--active]="rightOpen()"
-        [attr.aria-expanded]="rightOpen()"
-        [attr.aria-label]="rightOpen() ? 'Скрыть макросы' : 'Показать макросы'"
-        (click)="rightOpen.set(!rightOpen())"
-        title="Макросы"
-      >
-        {{ rightOpen() ? '›' : '⚡' }}
-      </button>
+      @if (viewMode() === 'board') {
+        <button
+          type="button"
+          class="board-rail-toggle board-rail-toggle--right"
+          [class.board-rail-toggle--active]="rightOpen()"
+          [attr.aria-expanded]="rightOpen()"
+          [attr.aria-label]="rightOpen() ? 'Скрыть макросы' : 'Показать макросы'"
+          (click)="rightOpen.set(!rightOpen())"
+          title="Макросы"
+        >
+          {{ rightOpen() ? '›' : '⚡' }}
+        </button>
 
-      @if (rightOpen()) {
-        <div id="board-macros-panel" class="board-hud-right">
-          <app-board-macro-dock (picked)="onMacroPick($event)" />
-        </div>
-      }
+        @if (rightOpen()) {
+          <div id="board-macros-panel" class="board-hud-right">
+            <app-board-macro-dock (picked)="onMacroPick($event)" />
+          </div>
+        }
       }
 
       @if (replyingNote(); as target) {

@@ -99,6 +99,16 @@ export class MediaController {
     }
   }
 
+  @Get(':id/file/:variant')
+  @ApiOperation({ summary: 'Proxy asset binary stream variant from Lemon Media Hub' })
+  async proxyFileVariant(
+    @Param('id') id: string,
+    @Param('variant') variant: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.streamProxyFile(id, variant, res);
+  }
+
   @Get(':id/file')
   @ApiOperation({ summary: 'Proxy asset binary stream from Lemon Media Hub' })
   async proxyFile(
@@ -106,6 +116,10 @@ export class MediaController {
     @Query('variant') variant: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
+    await this.streamProxyFile(id, variant, res);
+  }
+
+  private async streamProxyFile(id: string, variant: string | undefined, res: Response): Promise<void> {
     const result = await this.media.fetchProxyFile(id, { variant });
     if (!result || !result.upstream.body) {
       throw new NotFoundException(`Media asset '${id}' unavailable`);

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { buildHeroAvatarSvgMarkup } from '@lemon/heroes-sdk';
 
@@ -29,8 +29,8 @@ const ACCENT_RING: Record<string, string> = {
       [style.height.px]="size()"
       [attr.title]="title() || null"
     >
-      @if (imageUrl()) {
-        <img [src]="imageUrl()" [alt]="title()" class="h-full w-full object-cover" loading="lazy" />
+      @if (activeImageUrl(); as src) {
+        <img [src]="src" [alt]="title()" class="h-full w-full object-cover" loading="lazy" (error)="onImageError(src)" />
       } @else {
         <span class="flex h-full w-full items-center justify-center" [innerHTML]="svg()"></span>
       }
@@ -39,6 +39,7 @@ const ACCENT_RING: Record<string, string> = {
 })
 export class ActorAvatarComponent {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly failedSrcs = signal<ReadonlySet<string>>(new Set());
 
   readonly avatar = input<string | null>(null);
   readonly imageUrl = input<string | null>(null);
@@ -47,6 +48,21 @@ export class ActorAvatarComponent {
   readonly size = input<number>(36);
 
   readonly ringClass = computed(() => ACCENT_RING[this.accent()] ?? ACCENT_RING['violet']);
+
+  readonly activeImageUrl = computed(() => {
+    const src = this.imageUrl()?.trim() || null;
+    if (!src || this.failedSrcs().has(src)) return null;
+    return src;
+  });
+
+  onImageError(src: string): void {
+    this.failedSrcs.update((prev) => {
+      if (prev.has(src)) return prev;
+      const next = new Set(prev);
+      next.add(src);
+      return next;
+    });
+  }
 
   readonly svg = computed<SafeHtml>(() => {
     const key = (this.avatar() || 'alexey').replace(/^actor-/, '');

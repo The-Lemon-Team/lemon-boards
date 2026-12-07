@@ -45,7 +45,7 @@
     <div class="hline-toolbar__title">
       <span aria-hidden="true">🌍</span>
       <strong>{{ activeDayTitle() }}</strong>
-      <span class="hline-toolbar__count">{{ dayNotes().length }} за день</span>
+      <span class="hline-toolbar__count">{{ dayNotes().length }} {{ showAllDays() ? 'всего' : 'за день' }}</span>
     </div>
 
     <div class="hline-toolbar__group">

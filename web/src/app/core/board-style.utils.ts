@@ -132,9 +132,19 @@ export function presetPeek(preset: BoardThemePreset): string {
 export function initials(name: string | null | undefined, fallback = '·'): string {
   const clean = (name || '').trim();
   if (!clean) return fallback;
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  const wordParts = clean
+    .split(/\s+/)
+    .map((part) => part.replace(/^[^\p{L}\p{N}]+/u, ''))
+    .filter(Boolean);
+  if (wordParts.length === 0) {
+    return Array.from(clean).slice(0, 2).join('') || fallback;
+  }
+  if (wordParts.length === 1) {
+    return Array.from(wordParts[0]).slice(0, 2).join('').toUpperCase();
+  }
+  const first = Array.from(wordParts[0])[0] ?? '';
+  const second = Array.from(wordParts[1])[0] ?? '';
+  return `${first}${second}`.toUpperCase();
 }
 
 export function relativeTime(iso: string | null | undefined): string {

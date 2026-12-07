@@ -102,7 +102,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly canvas = viewChild(BoardCanvasComponent);
   private readonly topIsland = viewChild<ElementRef<HTMLElement>>('topIsland');
-  private readonly chatDock = viewChild<ElementRef<HTMLElement>>('chatDock');
+  private readonly chatDock = viewChild('chatDock', { read: ElementRef });
   private subscription?: Subscription;
   private focusTimer?: ReturnType<typeof setTimeout>;
 
@@ -194,8 +194,14 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   constructor() {
     this.observeElementHeight(() => this.topIsland()?.nativeElement, this.topIslandHeight);
     this.observeElementHeight(
-      () => this.chatDock()?.nativeElement.querySelector<HTMLElement>('.board-chat-dock'),
+      () => (this.chatDock()?.nativeElement as HTMLElement | undefined)?.querySelector<HTMLElement>('.board-chat-dock'),
       this.chatDockHeight,
+    );
+    effect(
+      () => {
+        this.dayTime.setBaseStyle(this.store.board()?.style ?? null);
+      },
+      { allowSignalWrites: true },
     );
   }
 
@@ -228,10 +234,6 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
         observer?.disconnect();
       });
     });
-
-    effect(() => {
-      this.dayTime.setBaseStyle(this.store.board()?.style ?? null);
-    });
   }
 
   ngOnInit(): void {
@@ -249,6 +251,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     if (loaded) {
       const mode = readBoardViewMode(loaded.slug, loaded.boardMode, loaded.boardKind);
       this.viewMode.set(mode);
+      this.applyModeChromeDefaults(mode);
       if (mode === 'board' || mode === 'horizontal') {
         void this.store.ensureAllNotesLoaded();
       }
@@ -407,6 +410,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     const board = this.store.board();
     if (this.viewMode() === mode) return;
     this.viewMode.set(mode);
+    this.applyModeChromeDefaults(mode);
     persistBoardViewMode(mode, board?.slug);
     this.composerPoint.set(null);
     this.replyingNote.set(null);
@@ -507,7 +511,16 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
 
   focusNote(note: BoardNoteView): void {
     this.focusedNoteId.set(note.id);
-    this.canvas()?.centerOnNote(note);
+    if (this.viewMode() !== 'board') {
+      this.openInspectModal({
+        notes: [note],
+        initialIndex: 0,
+        title: note.title || note.actorName,
+        subtitle: `${note.dateKey} · ${note.time}`,
+      });
+    } else {
+      this.canvas()?.centerOnNote(note);
+    }
     if (this.focusTimer) clearTimeout(this.focusTimer);
     this.focusTimer = setTimeout(() => this.focusedNoteId.set(null), 2400);
   }
@@ -535,10 +548,15 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.headerPanel.set(null);
     this.headerCompact.set(readBoardHeaderLayout() === 'compact');
     this.chromeHidden.set(false);
-    this.leftOpen.set(typeof window === 'undefined' ? true : window.innerWidth >= 1200);
-    this.rightOpen.set(typeof window === 'undefined' ? true : window.innerWidth >= 900);
-    this.chatOpen.set(true);
+    this.applyModeChromeDefaults(this.viewMode());
     this.focusedNoteId.set(null);
+  }
+
+  private applyModeChromeDefaults(mode: BoardViewMode): void {
+    const wide = typeof window === 'undefined' ? true : window.innerWidth >= 1200;
+    this.leftOpen.set(mode === 'board' && wide);
+    this.rightOpen.set(mode === 'board' && (typeof window === 'undefined' ? true : window.innerWidth >= 900));
+    this.chatOpen.set(mode !== 'diary');
   }
 }
 

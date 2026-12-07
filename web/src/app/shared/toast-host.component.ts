@@ -6,7 +6,7 @@ import { ToastService } from '../core/toast.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="pointer-events-none fixed bottom-5 left-1/2 z-[95] flex -translate-x-1/2 flex-col items-center gap-2">
+    <div class="pointer-events-none fixed right-4 top-20 z-[95] flex flex-col items-end gap-2">
       @for (toast of toasts(); track toast.id) {
         <div
           class="toast pointer-events-auto max-w-[92vw]"
