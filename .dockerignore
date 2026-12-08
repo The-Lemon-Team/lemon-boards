@@ -1,0 +1,10 @@
+**/node_modules
+**/.angular
+**/dist
+**/.test-dist
+.git
+.env
+.verify
+coverage
+tmp
+server/uploads
