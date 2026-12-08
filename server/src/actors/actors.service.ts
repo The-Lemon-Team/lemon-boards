@@ -38,6 +38,7 @@ function mapActor(raw: LiveActor, fallbackId = 'actor-alexey'): BoardActor {
 export class ActorsService {
   private readonly logger = new Logger(ActorsService.name);
   private readonly baseUrl = (process.env.LEMON_TIMELINES_API_URL || 'http://127.0.0.1:3010/api').replace(/\/+$/, '');
+  private readonly heroesBaseUrl = (process.env.LEMON_HEROES_API_URL || 'http://127.0.0.1:3050/api').replace(/\/+$/, '');
   private cache: { at: number; items: BoardActor[] } | null = null;
 
   /** Canonical Lemon Heroes roster, enriched by live Lemon Universe actors when reachable. */
@@ -99,15 +100,17 @@ export class ActorsService {
   }
 
   private async fetchLiveActors(): Promise<BoardActor[]> {
-    try {
-      const res = await fetch(`${this.baseUrl}/actors`, { signal: AbortSignal.timeout(2500) });
-      if (!res.ok) return [];
-      const data = (await res.json()) as LiveActor[];
-      if (!Array.isArray(data)) return [];
-      return data.filter((actor) => actor && actor.id).map((actor) => mapActor(actor));
-    } catch (err) {
-      this.logger.debug(`Live actors unavailable: ${err instanceof Error ? err.message : String(err)}`);
-      return [];
+    for (const endpoint of [`${this.baseUrl}/actors`, `${this.heroesBaseUrl}/heroes`]) {
+      try {
+        const res = await fetch(endpoint, { signal: AbortSignal.timeout(2500) });
+        if (!res.ok) continue;
+        const data = (await res.json()) as LiveActor[];
+        if (!Array.isArray(data) || data.length === 0) continue;
+        return data.filter((actor) => actor && actor.id).map((actor) => mapActor(actor));
+      } catch (err) {
+        this.logger.debug(`Live actors unavailable at ${endpoint}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
+    return [];
   }
 }

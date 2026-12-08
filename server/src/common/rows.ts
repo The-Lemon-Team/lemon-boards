@@ -25,6 +25,8 @@ import {
   normalizeBoardMode,
   normalizeBoardSemanticKind,
   normalizeBoardStyle,
+  normalizeDesktopConfig,
+  normalizeFilterPresets,
   normalizeNoteSemanticType,
   normalizeNoteStyle,
   normalizePrivacy,
@@ -60,6 +62,8 @@ export interface BoardRow {
   hashtags?: string[] | null;
   vibe_id?: string | null;
   timeline_appearance?: unknown;
+  filter_presets?: unknown;
+  desktop_config?: unknown;
   flow_id?: string | null;
   timelines_enabled: boolean;
   timelines_board_id: string | null;
@@ -205,6 +209,8 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     hashtags: normalizeTags(row.hashtags ?? []),
     vibeId: row.vibe_id?.trim() || 'CHRONO_DAYFLOW',
     timelineAppearance: normalizeTimelineAppearance(row.timeline_appearance),
+    filterPresets: normalizeFilterPresets(row.filter_presets),
+    desktopConfig: normalizeDesktopConfig(row.desktop_config, size.width, size.height),
     flowId: row.flow_id ?? null,
     width: size.width,
     height: size.height,

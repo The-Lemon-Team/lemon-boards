@@ -7,7 +7,7 @@ const BOARD_COLUMNS = new Set([
   'id', 'slug', 'title', 'description', 'width', 'height', 'style', 'privacy', 'allow_agents',
   'owner_profile_id', 'owner_profile_name', 'default_actor_id', 'tower_element',
   'seasons_stream_slug', 'seasons_feed_slug', 'seasons_enabled', 'board_kind',
-  'board_mode', 'semantic_kind', 'hashtags', 'vibe_id', 'timeline_appearance', 'flow_id',
+  'board_mode', 'semantic_kind', 'hashtags', 'vibe_id', 'timeline_appearance', 'filter_presets', 'desktop_config', 'flow_id',
   'timelines_enabled', 'timelines_board_id', 'timelines_board_slug', 'timelines_board_url',
   'timelines_link', 'timelines_synced_at', 'timelines_backfilled_at', 'timelines_sync_error',
   'is_archived', 'is_default', 'created_at', 'updated_at',
@@ -37,6 +37,8 @@ function serialize(key: string, value: unknown): unknown {
     key === 'style' ||
     key === 'source_payload' ||
     key === 'timeline_appearance' ||
+    key === 'filter_presets' ||
+    key === 'desktop_config' ||
     key === 'weather' ||
     key === 'world_moment'
   ) {

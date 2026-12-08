@@ -15,6 +15,8 @@ import {
   normalizeBoardSemanticKind,
   normalizeBoardSlug,
   normalizeBoardStyle,
+  normalizeDesktopConfig,
+  normalizeFilterPresets,
   normalizePrivacy,
   normalizeTags,
   normalizeTimelineAppearance,
@@ -114,6 +116,8 @@ export class BoardsService {
       hashtags: normalizeTags(dto.hashtags ?? []),
       vibe_id: dto.vibeId?.trim() || 'CHRONO_DAYFLOW',
       timeline_appearance: normalizeTimelineAppearance(dto.timelineAppearance),
+      filter_presets: normalizeFilterPresets(dto.filterPresets),
+      desktop_config: normalizeDesktopConfig(dto.desktopConfig, size.width, size.height),
       flow_id: dto.flowId?.trim() || null,
       timelines_enabled: Boolean(dto.timelinesEnabled),
       timelines_board_id: dto.timelinesBoardId?.trim() || null,
@@ -285,6 +289,18 @@ export class BoardsService {
         ...context.view.timelineAppearance,
         ...dto.timelineAppearance,
       });
+    }
+    if (dto.filterPresets !== undefined) {
+      fields.filter_presets = normalizeFilterPresets(dto.filterPresets);
+    }
+    if (dto.desktopConfig !== undefined) {
+      const targetWidth = Number(fields.width ?? context.view.width);
+      const targetHeight = Number(fields.height ?? context.view.height);
+      fields.desktop_config = normalizeDesktopConfig(
+        { ...context.view.desktopConfig, ...dto.desktopConfig },
+        targetWidth,
+        targetHeight,
+      );
     }
     if (dto.flowId !== undefined) fields.flow_id = dto.flowId?.trim() || null;
     if (dto.width !== undefined || dto.height !== undefined) {
