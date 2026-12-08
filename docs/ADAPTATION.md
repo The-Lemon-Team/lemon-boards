@@ -25,7 +25,7 @@
 | Локальный Postgres + `docker-compose` | Stand `:3060/:4260/:4340/:5446`, Projectarium manifest | Port Shield: свободные порты, регистрация stand, совместимость с `192.168.1.100` |
 | Нет привязки к Seasons | Stream `lemon-boards`, feed `boards-<slug>`, best-effort `ingestNote`; интеграция включается/выключается per-board | Требование «привязка lemon-seasons-neurons»; проекция идемпотентна по `externalId`, автономная доска остаётся пустой |
 | Нет привязки к TimeLines | `TimelinesIntegrationService`: зеркало `boards-<slug>` в TimeLine board, `timelinesNoteId`, удаление; режим `TIMELINES_SEASONS` без дублей | Запрос на интеграции lemon-seasons + lemon-universe timelines и сквозной режим |
-| Нет MCP | 14 MCP-инструментов с guardrails | Внутренний стек управляется агентами; флаг `allowAgents` должен реально закрывать MCP |
+| Нет MCP | 19 MCP-инструментов с guardrails | Внутренний стек управляется агентами; флаг `allowAgents` должен реально закрывать MCP |
 | Дизайн-система Pastel Board | Сохранена, но на токенах `@lemon/themes`; добавлены 5 пресетов и тёмная тема | Нужна «доска в произвольном стиле» и совместимость с темой приложения |
 | `authorAvatar` — URL/emoji | SVG-аватары `@lemon/heroes-sdk` | Единый визуальный язык персонажей |
 | Модель `Note` | `BoardNote` с расширениями TimeLines-нот | Совместимость полей (actor snapshot, media, seasons id, pinned) |

@@ -124,12 +124,21 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 `id`, `slug`, `title`, `description`, `width`, `height`, `style JSONB`, `privacy`,
 `allow_agents`, `owner_profile_id/name`, `default_actor_id`, `tower_element`,
 `seasons_stream_slug`, `seasons_feed_slug`, `seasons_enabled`,
+`board_kind` (`CANVAS|TIMELINE`), `board_mode` (`SIMPLE|VERTICAL_TIMELINE|HORIZONTAL_TIMELINE|DIARY|DESKTOP`),
+`semantic_kind`, `hashtags[]`, `vibe_id`, `timeline_appearance JSONB`,
+`filter_presets JSONB` (глобальные пресеты фильтров), `desktop_config JSONB` (виджеты рабочего стола и флаг `hideDesktopNotes`), `flow_id`,
 `timelines_enabled`, `timelines_board_id`, `timelines_board_slug`, `timelines_board_url`,
+`timelines_link`, `timelines_synced_at`, `timelines_backfilled_at`, `timelines_sync_error`,
 `is_archived`, `is_default`, timestamps. Режим интеграции вычисляется как
 `NONE | SEASONS | TIMELINES | TIMELINES_SEASONS`.
 
 `style` — `BoardStyleConfig`: `preset`, `gradient[3]`, `pattern`, `accent`, `cardTint`,
 `cardOpacity`, `isDark`, `decorations`.
+
+Дополнительные таблицы:
+- `board_favorites` — избранные доски профиля (`board_id`, `profile_id`);
+- `board_cross_links` — двусторонние ссылки между заметками разных досок;
+- `board_projectarium_links` / `board_projectarium_link_boards` — токенизированный read-доступ Projectarium.
 
 ### `board_members`
 
@@ -140,11 +149,15 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 
 Позиция (`x`, `y`, `z_index`, `width`),
 стиль (`MESSAGE|CLUSTER|STICKY|PHOTO|AUDIO|VIDEO|TODO|IDEA|CALENDAR`),
-снимок персонажа (`actor_id/name/avatar/accent/title`), `workstation_user`,
+заголовок (`title`), семантический тип (`semantic_type`: `thought|proposal|action`),
+`mood_emoji`, дата/время дня (`date_key`, `time`, `time_minutes`, `occurred_at`),
+снимок персонажа (`actor_id/name/avatar/accent/title` + `sub_actor_id/name/avatar`), `workstation_user`,
 автор (`author_profile_id/name`), контент, `status_emoji`, `accent_color`, `has_pin`,
-`is_pinned` + `pinned_at`, `tags[]`, ссылка (`link_title/url`), `media JSONB`,
-`todo_items JSONB`, `event_at` (дата события для `CALENDAR`), `seasons_note_id`,
-`seasons_synced_at`, `timelines_note_id`, `timelines_synced_at`.
+`is_pinned` + `pinned_at`, `is_favorite` + `favorited_at`, `is_pinned_to_hero`,
+ответ (`reply_to_note_id/author_name/text_snippet`), снимки погоды и момента мира (`weather`, `world_moment`),
+`tags[]`, ссылка (`link_title/url`), `media JSONB`, `todo_items JSONB`, `event_at` (дата события для `CALENDAR`),
+`seasons_note_id/synced_at`, `timelines_note_id/synced_at`,
+`source_note_id/synced_at/payload`, `hidden_at`, `deleted_at` (soft-delete).
 
 Снимок персонажа хранится в заметке, чтобы доска рендерилась без живого Lemon Universe.
 
@@ -157,22 +170,30 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 | `GET` | `/boards` | доступные доски (privacy-aware) |
 | `POST` | `/boards` | создать доску (стиль, privacy, allowAgents) |
 | `GET` | `/boards/:slug` | доска + участники + счётчики |
-| `PATCH` | `/boards/:slug` | стиль/приватность/агенты/размер/feed |
+| `PATCH` | `/boards/:slug` | стиль/приватность/агенты/размер/`boardMode`/`filterPresets`/`desktopConfig` |
+| `PATCH` | `/boards/:slug/favorite` | переключить избранное для доски |
 | `DELETE` | `/boards/:slug` | архивировать |
 | `POST` | `/boards/:slug/members` | добавить/обновить участника |
 | `DELETE` | `/boards/:slug/members/:profileId` | удалить участника |
 | `GET` | `/boards/:slug/notes` | фильтры `tag/actorId/style/pinned/search/workstationUser` |
 | `POST` | `/boards/:slug/notes` | создать заметку (clamp + персонаж + seasons) |
+| `POST` | `/boards/cross-links` / `DELETE /boards/cross-links/:id` | кросс-ссылки между заметками |
+| `POST` | `/boards/agent/summary` | агентная сводка / итоги сессии |
 | `GET` | `/boards/:slug/summary` | pinned/media/todo-сводка |
 | `GET` | `/boards/:slug/seasons` | статус привязки |
 | `POST` | `/boards/:slug/seasons/sync` | выгрузить все заметки в фид |
+| `POST` | `/boards/:slug/timelines/sync` | синхронизация с TimeLines |
 | `GET` | `/boards/:slug/integrations` | режим, ссылки и статусы Seasons/TimeLines для Panel1 |
 | `GET` | `/notes/:id` | заметка |
 | `PATCH` | `/notes/:id` | контент/стиль/теги/медиа/todo/пин/персонаж |
 | `PATCH` | `/notes/:id/position` | drag & drop (clamp, `bringToFront`) |
 | `PATCH` | `/notes/:id/pin` | закрепить/открепить |
+| `PATCH` | `/notes/:id/favorite` | добавить/убрать из избранного |
 | `PATCH` | `/notes/:id/todo/:todoId` | переключить пункт |
-| `DELETE` | `/notes/:id` | удалить + удалить Seasons-проекцию |
+| `PATCH` | `/notes/:id/hidden` | скрыть/вернуть заметку |
+| `DELETE` | `/notes/:id` | soft-delete + удалить Seasons/TimeLines-проекцию |
+| `POST` | `/notes/:id/restore` | восстановить удалённую заметку (Undo) |
+| `*` | `/timelines/*` | совместимый REST-контур TimeLines (`boards`, `notes`, `cross-links`, `agent/summary`) |
 | `POST` | `/media/upload` | multipart → Media Hub (local fallback) |
 | `GET` | `/media/:id/file` | прокси бинарника Media Hub |
 | `GET` | `/media/local/:filename` | локальный/seed-файл |
@@ -184,10 +205,12 @@ Swagger: `http://localhost:3060/api/docs`.
 
 ## 7. MCP (`:4340/mcp`)
 
-14 инструментов: `boards_list_boards`, `boards_get_board`, `boards_create_board`,
-`boards_update_board`, `boards_manage_members`, `boards_list_notes`, `boards_post_note`,
-`boards_patch_note`, `boards_move_note`, `boards_pin_note`, `boards_toggle_todo`,
-`boards_delete_note`, `boards_sync_seasons`, `boards_list_actors`.
+19 инструментов: `boards_list_boards`, `boards_get_board`, `boards_create_board`,
+`boards_update_board`, `boards_favorite_board`, `boards_manage_members`,
+`boards_list_notes`, `boards_post_note`, `boards_patch_note`, `boards_move_note`,
+`boards_pin_note`, `boards_favorite_note`, `boards_create_cross_link`,
+`boards_post_agent_summary`, `boards_toggle_todo`, `boards_delete_note`,
+`boards_restore_note`, `boards_sync_seasons`, `boards_list_actors`.
 
 Транспорты: HTTP JSON-RPC (`server/src/mcp/boards-mcp.http.ts`), stdio
 (`boards-mcp.stdio.ts`) и Nest-эндпоинт `/api/mcp`. MCP всегда идёт в контуре `isMcp = true`
@@ -252,15 +275,26 @@ Swagger: `http://localhost:3060/api/docs`.
   страница доски не скроллится. `BoardCanvas` рендерит карту в масштабе **1:1** без
   `fitScale`/zoom; `.board-scale` только панорамируется. Сцена вынесена в
   `.board-backdrop` и не участвует в transform слоя сообщений.
-- **Два режима просмотра:** `BoardViewMode = 'board' | 'feed'` хранится в
-  `localStorage` (`lemon-boards:view-mode`) и переключается в шапке
-  (`BoardViewSwitch`). `board` — статичная карта по умолчанию, без скролла страницы.
-  `feed` — отдельная вертикальная лента: заметки идут хронологически по пунктирной оси,
-  на широком экране чередуются слева/справа, а при скролле вниз лента ступенчато
-  расширяется (`620 → 776 px`, шаг 26 px, до 6 ступеней). Хелпер `BoardFeedGuide`
-  объясняет скролл, показывает шкалу роста и кнопки «Добавить»/«На карту».
-  Лента использует те же `BoardNoteView` и серверный clamp координат — новых
-  координат/полей в БД нет.
+- **Пять режимов просмотра (`BoardViewMode`):**
+  `board` (`SIMPLE`) | `feed` (`VERTICAL_TIMELINE`) | `horizontal` (`HORIZONTAL_TIMELINE`) |
+  `diary` (`DIARY`) | `desktop` (`DESKTOP`), синхронизируются с `board.boardMode` и `localStorage`.
+  - **Простая (`board` / `BoardCanvas`):** стеклянный 4-колоночный контейнер `.board-frame`
+    (мысли/заметки, задачи, идеи/кластеры, медиа/события) поверх 1:1 холста, drag между
+    колонками, компактные пузырь-карточки, инспект-модал (`⤢`) и кнопка «Выровнять».
+  - **Вертикальный (`feed` / `BoardFeedView`):** хронологическая лента с toggle плотности
+    (`Компактные/Полные`), направлением сортировки, полосой чипов дней и sticky-заголовками.
+  - **Горизонтальный (`horizontal` / `BoardHorizontalTimeline`):** суточная шкала 24ч со
+    светилом, сменой дня/ночи (`HorizontalDayTimeService`) и дорожками заметок.
+  - **Дневник (`diary` / `TimelineBoardView`):** структурированный режим чтения/ввода по дням.
+  - **Рабочий стол (`desktop` / `BoardDesktopView`):** интерактивные виджеты
+    (`ALL_NOTES_STACK`, `FILTER_STACK`, `MEDIA_GALLERY`, `WEATHER_SATELLITE`), режим скрытия
+    свободных заметок (`hideDesktopNotes`) и возврат карточки в стопку.
+- **Глобальные пресеты фильтров:** `BoardFilterPresetsBar` поверх всех режимов сохраняет
+  пользовательские выборки в `board.filterPresets`.
+- **Оптимизация бандла:** `BoardWorkspacePage` делегирует сцену (`BoardWorkspaceStage`),
+  оверлеи (`BoardWorkspaceModals`) и интерфейс (`BoardWorkspaceHud`), а неактивные режимы,
+  боковые рельсы и модалки грузятся лениво через `@defer`. Карточка `BoardNoteCard` делит
+  экшн-бар (`BoardNoteActions`) и компактный вид (`BoardNoteBubble`).
 - **Board settings modal:** использует CSS-переменные борды (`--board-card`,
   `--board-ink`, `--board-accent`), поэтому автоматически подхватывает светлую и
   тёмную тему. Диалог ограничен областью доски под шапкой (backdrop `absolute`, не
@@ -291,15 +325,17 @@ Swagger: `http://localhost:3060/api/docs`.
   `ChatMessage`; TimeLines — `CloudDayNote` → `ChatMessage`.
 - **Медиа-макросы:** `BoardMacroDock` — вертикальное меню из шести карточек
   (музыка/фото/видео/календарь/todolist/idea) справа, верхний край прижат к верху холста
-  с отступом ~30 px от шапки. Список растёт сверху вниз.
-  Клик отдаёт `kind`; `BoardWorkspacePage` открывает `QuickNoteComposer` по центру с
-  предзаполненными `style`, `content`, `tags`, а для календаря — `eventAt`.
-- Компоненты: `BoardTopbar`, `BoardViewSwitch`, `BoardSearchIsland`, `BoardToolbar` (Panel2),
-  `BoardResourcesPanel` (Panel1), `BoardCanvas`, `BoardFeedView`, `BoardFeedGuide`,
-  `BoardMacroDock`, `BoardChatDock`, `BoardChromeRestore`, `BoardNoteCard`, `BoardScenery`,
-  `QuickNoteComposer`, `NoteEditModal`, `BoardCreateModal`, `BoardSettingsModal`,
-  `PinnedTray`, `MediaPlayer`, `TodoProgress`, `ActorAvatar`, `ToastHost`,
-  `@lemon/universe-ui` chat.
+  с отступом ~30 px от шапки; в компактном нижнем доке также доступны 6 быстрых кнопок.
+  Клик открывает `QuickNoteComposer` по центру с предзаполненными `style`, `content`,
+  `tags` и `eventAt`.
+- Компоненты: `BoardTopbar`, `BoardViewSwitch`, `BoardSearchIsland`, `BoardFilterPresetsBar`,
+  `BoardToolbar`, `BoardResourcesPanel`, `BoardWorkspaceStage`, `BoardWorkspaceHud`,
+  `BoardWorkspaceModals`, `BoardCanvas`, `BoardFeedView`, `BoardFeedGuide`,
+  `BoardHorizontalTimeline`, `BoardDesktopView`, `BoardDesktopWidget`, `TimelineBoardView`,
+  `BoardMacroDock`, `BoardChatDock`, `BoardChromeRestore`, `BoardNoteCard`, `BoardNoteActions`,
+  `BoardNoteBubble`, `BoardScenery`, `QuickNoteComposer`, `TimelineNoteModal`, `NoteEditModal`,
+  `BoardCreateModal`, `BoardSettingsModal`, `PinnedTray`, `MediaPlayer`, `TodoProgress`,
+  `ActorAvatar`, `ToastHost`, `@lemon/universe-ui` chat.
 - **Карикатурные сцены:** `BoardScenery` рисует нижнюю сцену по пресету — город
   (pastel-day), сад с теплицей (mint-garden), горы с обсерваторией (lavender-dusk),
   пляж с океаном (sunset-peach), космическую станцию с планетой (midnight-ink).
@@ -324,6 +360,8 @@ npm run web:build
   приватность, участники, allowAgents, MCP guardrails, offline-интеграции;
   `server/test/timelines-import.test.ts` — Timeline Board, бэкфилл, идемпотентный sync,
   read-only гарды и наследование приватности (файлы гоняются последовательно).
+- `server/test/unified-boards.test.ts` — режимы (`SIMPLE`/`DESKTOP` и др.), `filterPresets`,
+  `desktopConfig`, кросс-ссылки, избранное, soft-delete + restore и `/api/timelines/*`.
 - API-тесты используют `DATABASE_URL` (по умолчанию локальная БД `:5446`) и
   создают/удаляют собственные доски.
 
