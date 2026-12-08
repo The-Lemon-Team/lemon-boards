@@ -13,7 +13,43 @@ export type BoardPrivacy = 'PUBLIC' | 'PRIVATE';
  */
 export type BoardKind = 'CANVAS' | 'TIMELINE';
 /** Unified presentation & interaction mode of a Lemon Board. */
-export type BoardMode = 'SIMPLE' | 'VERTICAL_TIMELINE' | 'HORIZONTAL_TIMELINE' | 'DIARY';
+export type BoardMode = 'SIMPLE' | 'VERTICAL_TIMELINE' | 'HORIZONTAL_TIMELINE' | 'DIARY' | 'DESKTOP';
+
+export interface BoardFilterPresetCriteria {
+  tag?: string | null;
+  actorId?: string | null;
+  style?: NoteStyle | null;
+  pinnedOnly?: boolean;
+  favoriteOnly?: boolean;
+  search?: string | null;
+}
+
+export interface BoardFilterPreset {
+  id: string;
+  name: string;
+  icon: string;
+  criteria: BoardFilterPresetCriteria;
+}
+
+export type BoardDesktopWidgetKind = 'ALL_NOTES_STACK' | 'FILTER_STACK' | 'MEDIA_GALLERY' | 'WEATHER_SATELLITE';
+
+export interface BoardDesktopWidget {
+  id: string;
+  kind: BoardDesktopWidgetKind;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  presetId?: string | null;
+  criteria?: BoardFilterPresetCriteria | null;
+  location?: string | null;
+}
+
+export interface BoardDesktopConfig {
+  hideNotes: boolean;
+  pinnedNoteIds: string[];
+  widgets: BoardDesktopWidget[];
+}
 /** Semantic category of a board (compatible with TimeLines board taxonomy). */
 export type BoardSemanticKind = 'BOARD' | 'GLOBAL_DAY' | 'AGENT_SUMMARY' | 'DIARY' | 'TOWER';
 /** Semantic entry type used in timeline modes (compatible with TimeLines `CloudItemType`). */
@@ -153,6 +189,8 @@ export interface BoardView {
   hashtags: string[];
   vibeId: string;
   timelineAppearance: TimelineAppearanceConfig;
+  filterPresets: BoardFilterPreset[];
+  desktopConfig: BoardDesktopConfig;
   flowId: string | null;
   width: number;
   height: number;
@@ -318,6 +356,8 @@ export interface CreateBoardInput {
   hashtags?: string[];
   vibeId?: string;
   timelineAppearance?: TimelineAppearanceConfig;
+  filterPresets?: BoardFilterPreset[];
+  desktopConfig?: BoardDesktopConfig;
   flowId?: string | null;
   width?: number;
   height?: number;

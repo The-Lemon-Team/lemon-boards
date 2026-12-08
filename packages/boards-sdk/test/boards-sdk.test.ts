@@ -35,6 +35,9 @@ import {
   interpolateDayMinutes,
   resolveDayTimeStyle,
   wrapDayMinutes,
+  normalizeBoardMode,
+  normalizeFilterPresets,
+  normalizeDesktopConfig,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -298,4 +301,40 @@ test('celestial orb morphs smoothly between moon and sun without axis boundary j
   // Continuous across 08:00 boundary when startHour=8
   assert.ok(Math.abs(preDawn.leftPct - axisStart.leftPct) < 0.2);
   assert.ok(Math.abs(preDawn.topPct - axisStart.topPct) < 0.5);
+});
+
+test('desktop mode, filter presets and desktop widgets normalize cleanly', () => {
+  assert.equal(normalizeBoardMode('desktop'), 'DESKTOP');
+  assert.equal(normalizeBoardMode('workspace'), 'DESKTOP');
+
+  const presets = normalizeFilterPresets([
+    { id: 'drafts', name: 'Черновики', icon: '📝', criteria: { tag: '#draft', favoriteOnly: true } },
+    { id: 'drafts', name: 'Duplicate id', criteria: {} },
+    { name: '   ' },
+  ]);
+  assert.equal(presets.length, 1);
+  assert.equal(presets[0].criteria.tag, 'draft');
+  assert.equal(presets[0].criteria.favoriteOnly, true);
+
+  const defaults = normalizeDesktopConfig(null, 1920, 1080);
+  assert.equal(defaults.hideNotes, false);
+  assert.equal(defaults.widgets.length, 1);
+  assert.equal(defaults.widgets[0].kind, 'ALL_NOTES_STACK');
+
+  const custom = normalizeDesktopConfig(
+    {
+      hideNotes: true,
+      pinnedNoteIds: ['n1', 'n1', ''],
+      widgets: [
+        { id: 'w1', kind: 'MEDIA_GALLERY', title: 'Медиа', x: 5000, y: 10, width: 300 },
+        { id: 'w2', kind: 'UNKNOWN_KIND' },
+      ],
+    },
+    1920,
+    1080,
+  );
+  assert.equal(custom.hideNotes, true);
+  assert.deepEqual(custom.pinnedNoteIds, ['n1']);
+  assert.equal(custom.widgets.length, 1);
+  assert.ok(custom.widgets[0].x <= 1920 && custom.widgets[0].y >= 108);
 });

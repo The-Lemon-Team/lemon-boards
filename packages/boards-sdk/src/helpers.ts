@@ -1,6 +1,11 @@
 import {
   AccentColor,
   BoardAccessContext,
+  BoardDesktopConfig,
+  BoardDesktopWidget,
+  BoardDesktopWidgetKind,
+  BoardFilterPreset,
+  BoardFilterPresetCriteria,
   BoardIntegrationMode,
   BoardKind,
   BoardMemberPermission,
@@ -513,6 +518,7 @@ export function normalizeBoardKind(value: unknown): BoardKind {
 export function normalizeBoardMode(value: unknown, fallbackKind?: BoardKind | string | null): BoardMode {
   const upper = String(value ?? '').toUpperCase();
   if (upper === 'SIMPLE' || upper === 'CANVAS') return 'SIMPLE';
+  if (upper === 'DESKTOP' || upper === 'WORKSPACE') return 'DESKTOP';
   if (upper === 'DIARY') return 'DIARY';
   if (upper === 'VERTICAL_TIMELINE' || upper === 'VERTICAL' || upper === 'FEED') {
     return 'VERTICAL_TIMELINE';
@@ -558,6 +564,151 @@ export function normalizeTimelineAppearance(raw: unknown): TimelineAppearanceCon
     dayTimeThemeEnabled,
     dayTimeTransition,
   };
+}
+
+const VALID_WIDGET_KINDS = new Set<BoardDesktopWidgetKind>([
+  'ALL_NOTES_STACK',
+  'FILTER_STACK',
+  'MEDIA_GALLERY',
+  'WEATHER_SATELLITE',
+]);
+
+function normalizeFilterCriteria(raw: unknown): BoardFilterPresetCriteria {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const rawTag = typeof src.tag === 'string' ? src.tag.trim().replace(/^#+/, '') : '';
+  const rawActor = typeof src.actorId === 'string' ? src.actorId.trim() : '';
+  const rawStyle = typeof src.style === 'string' && NOTE_STYLES.includes(src.style as NoteStyle) ? (src.style as NoteStyle) : null;
+  const rawSearch = typeof src.search === 'string' ? src.search.trim().slice(0, 80) : '';
+  return {
+    tag: rawTag || null,
+    actorId: rawActor || null,
+    style: rawStyle,
+    pinnedOnly: Boolean(src.pinnedOnly),
+    favoriteOnly: Boolean(src.favoriteOnly),
+    search: rawSearch || null,
+  };
+}
+
+export function normalizeFilterPresets(raw: unknown): BoardFilterPreset[] {
+  const items = parseJsonArray<Record<string, unknown>>(raw, []);
+  const out: BoardFilterPreset[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 48) : '';
+    if (!name) continue;
+    const rawId = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : `preset-${out.length + 1}`;
+    if (seen.has(rawId)) continue;
+    seen.add(rawId);
+    const icon = typeof item.icon === 'string' && item.icon.trim() ? item.icon.trim().slice(0, 8) : '📁';
+    out.push({
+      id: rawId,
+      name,
+      icon,
+      criteria: normalizeFilterCriteria(item.criteria),
+    });
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+
+export function defaultDesktopWidgets(boardWidth: number = BOARD_LIMITS.defaultWidth, boardHeight: number = BOARD_LIMITS.defaultHeight): BoardDesktopWidget[] {
+  const width = clamp(boardWidth, BOARD_LIMITS.minWidth, BOARD_LIMITS.maxWidth);
+  const height = clamp(boardHeight, BOARD_LIMITS.minHeight, BOARD_LIMITS.maxHeight);
+  const pos = clampNotePosition({
+    x: Math.round(width / 2),
+    y: Math.round(Math.min(height - 90, Math.max(540, height * 0.68))),
+    boardWidth: width,
+    boardHeight: height,
+    noteWidth: 320,
+  });
+  return [
+    {
+      id: 'widget-all-notes-stack',
+      kind: 'ALL_NOTES_STACK',
+      title: 'Все Notes',
+      x: pos.x,
+      y: pos.y,
+      width: 320,
+      presetId: null,
+      criteria: null,
+      location: null,
+    },
+  ];
+}
+
+export function normalizeDesktopConfig(
+  raw: unknown,
+  boardWidth: number = BOARD_LIMITS.defaultWidth,
+  boardHeight: number = BOARD_LIMITS.defaultHeight,
+): BoardDesktopConfig {
+  const src = (
+    typeof raw === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(raw);
+          } catch {
+            return {};
+          }
+        })()
+      : raw && typeof raw === 'object' && !Array.isArray(raw)
+        ? raw
+        : {}
+  ) as Record<string, unknown>;
+
+  const hideNotes = typeof src.hideNotes === 'boolean' ? src.hideNotes : false;
+  const pinnedNoteIds = Array.isArray(src.pinnedNoteIds)
+    ? Array.from(new Set(src.pinnedNoteIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim()))).slice(0, 200)
+    : [];
+
+  const rawWidgets = Array.isArray(src.widgets) ? src.widgets : null;
+  const widgets: BoardDesktopWidget[] = [];
+  if (rawWidgets) {
+    const seen = new Set<string>();
+    for (const entry of rawWidgets) {
+      if (!entry || typeof entry !== 'object') continue;
+      const w = entry as Record<string, unknown>;
+      const kind = VALID_WIDGET_KINDS.has(w.kind as BoardDesktopWidgetKind)
+        ? (w.kind as BoardDesktopWidgetKind)
+        : null;
+      if (!kind) continue;
+      const id = typeof w.id === 'string' && w.id.trim() ? w.id.trim().slice(0, 64) : `widget-${widgets.length + 1}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const widgetWidth = clamp(Number(w.width) || 320, 240, 460);
+      const pos = clampNotePosition({
+        x: Number(w.x ?? boardWidth / 2),
+        y: Number(w.y ?? boardHeight / 2),
+        boardWidth,
+        boardHeight,
+        noteWidth: widgetWidth,
+      });
+      const defaultTitle =
+        kind === 'ALL_NOTES_STACK'
+          ? 'Все Notes'
+          : kind === 'FILTER_STACK'
+            ? 'Стек по фильтру'
+            : kind === 'MEDIA_GALLERY'
+              ? 'Галерея медиа'
+              : 'Спутник погоды';
+      widgets.push({
+        id,
+        kind,
+        title: typeof w.title === 'string' && w.title.trim() ? w.title.trim().slice(0, 64) : defaultTitle,
+        x: pos.x,
+        y: pos.y,
+        width: widgetWidth,
+        presetId: typeof w.presetId === 'string' && w.presetId.trim() ? w.presetId.trim().slice(0, 64) : null,
+        criteria: w.criteria ? normalizeFilterCriteria(w.criteria) : null,
+        location: typeof w.location === 'string' && w.location.trim() ? w.location.trim().slice(0, 80) : null,
+      });
+      if (widgets.length >= 24) break;
+    }
+  } else {
+    widgets.push(...defaultDesktopWidgets(boardWidth, boardHeight));
+  }
+
+  return { hideNotes, pinnedNoteIds, widgets };
 }
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
