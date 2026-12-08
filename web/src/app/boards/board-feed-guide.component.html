@@ -1,32 +1,43 @@
-<section class="board-feed-guide" aria-label="Как работает режим ленты">
-  <div class="board-feed-guide__head">
+<section class="board-feed-guide board-feed-guide--slim" aria-label="Панель вертикальной ленты">
+  <div class="board-feed-guide__lead">
     <span class="board-feed-guide__icon" aria-hidden="true">🌬️</span>
-    <div class="min-w-0 flex-1">
-      <p class="board-feed-guide__title">Вертикальный таймлайн · Путь Воздуха</p>
-      <p class="board-feed-guide__hint">
-        Пунктирная ось времени по центру ведёт поток мыслей через день. Новые сообщения отправляются через чат внизу, а длинные дни складываются в компактные стопки.
-      </p>
-    </div>
-  </div>
-  <div class="board-feed-guide__meter">
+    <span class="board-feed-guide__title">Вертикальный</span>
     <span class="board-feed-guide__meta">{{ notesLabel() }}</span>
-    <div class="board-feed-guide__actions">
-      <button
-        type="button"
-        class="bs-btn bs-btn--ghost bs-btn--xs"
-        (click)="reset.emit()"
-        title="Вернуться в начало ленты"
-      >
-        ↺ В начало
-      </button>
-      <button
-        type="button"
-        class="bs-btn bs-btn--ghost bs-btn--xs"
-        (click)="toBoard.emit()"
-        title="Переключить на простую доску"
-      >
-        🗺 Простая доска
-      </button>
-    </div>
+  </div>
+
+  <div class="board-feed-guide__actions">
+    <button
+      type="button"
+      class="board-canvas-ctrl"
+      [class.is-active]="compact()"
+      (click)="toggleCompact.emit()"
+      title="Переключить плотность: компактные bubble-карточки или полные карточки"
+    >
+      {{ compact() ? 'Компактные' : 'Полные' }}
+    </button>
+    <button
+      type="button"
+      class="board-canvas-ctrl"
+      (click)="toggleOrder.emit()"
+      title="Переключить порядок: сначала новые или хронология"
+    >
+      {{ newestFirst() ? '↕ Сначала новые' : '↕ Хронология' }}
+    </button>
+    <button
+      type="button"
+      class="board-canvas-ctrl"
+      (click)="reset.emit()"
+      title="Вернуться в начало ленты"
+    >
+      ↺ В начало
+    </button>
+    <button
+      type="button"
+      class="board-canvas-ctrl"
+      (click)="toBoard.emit()"
+      title="Переключить на простую доску"
+    >
+      🗺 Простая
+    </button>
   </div>
 </section>

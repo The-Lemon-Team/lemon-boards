@@ -14,11 +14,25 @@
   >
     <span class="board-chat-dock__icon" aria-hidden="true">✍️</span>
     <div class="min-w-0 flex-1">
-      <h2 class="board-chat-dock__title">Отправить сообщение</h2>
-      <p class="board-chat-dock__subtitle">{{ board().notesCount }} сообщений · {{ modeLabel() }}</p>
+      <h2 class="board-chat-dock__title">{{ collapsed() ? 'Написать на доску…' : 'Отправить сообщение' }}</h2>
+      @if (!collapsed()) {
+        <p class="board-chat-dock__subtitle">{{ board().notesCount }} сообщений · {{ modeLabel() }}</p>
+      }
     </div>
-    @if (collapsed()) {
-      <span class="board-chat-dock__hint">Написать…</span>
+    @if (collapsed() && canPost()) {
+      <div class="board-chat-dock__macros" role="group" aria-label="Быстрые макросы">
+        @for (macro of miniMacros; track macro.kind) {
+          <button
+            type="button"
+            class="board-chat-dock__macro"
+            [title]="'Создать: ' + macro.title"
+            [attr.aria-label]="'Создать: ' + macro.title"
+            (click)="onMiniMacroClick($event, macro.kind)"
+          >
+            {{ macro.icon }}
+          </button>
+        }
+      </div>
     }
     <button
       type="button"

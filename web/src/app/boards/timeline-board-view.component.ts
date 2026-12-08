@@ -50,6 +50,7 @@ export class TimelineBoardViewComponent implements OnDestroy {
   readonly actors = input<BoardActor[]>([]);
   readonly selectedActorId = input<string | null>(null);
   readonly recentNoteId = input<string | null>(null);
+  readonly replyToNote = input<BoardNoteView | null>(null);
   readonly busy = input(false);
   readonly canPost = input(true);
   readonly canPin = input(true);
@@ -68,6 +69,7 @@ export class TimelineBoardViewComponent implements OnDestroy {
   readonly pin = output<BoardNoteView>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
+  readonly clearReply = output<void>();
   readonly tagClick = output<string>();
   readonly crossRefClick = output<BoardCrossRefView>();
   readonly todoToggle = output<{ note: BoardNoteView; todoId: string }>();

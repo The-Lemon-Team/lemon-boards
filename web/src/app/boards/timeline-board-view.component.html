@@ -70,9 +70,11 @@
         [selectedActorId]="selectedActorId()"
         [busy]="busy()"
         [defaultDateKey]="selectedDay()"
+        [replyToNote]="replyToNote()"
         [resetToken]="topResetToken()"
         (create)="onQuickCreate('top', $event)"
         (actorChange)="actorChange.emit($event)"
+        (clearReply)="clearReply.emit()"
         (openFull)="openComposer.emit($event)"
       />
     }
@@ -164,8 +166,9 @@
                   [canReply]="canPost() && note.isEditable !== false"
                   [canEdit]="canEdit() && note.isEditable !== false"
                   [canDelete]="(note.isEditable === false && canPin()) || (canDelete() && note.isEditable !== false)"
-                  [removeTitle]="note.isEditable === false ? (note.hiddenAt ? 'Вернуть в дневник' : 'Скрыть из дневника') : 'Удалить'"
-                  [removeIcon]="note.isEditable === false ? (note.hiddenAt ? '↺' : '🙈') : '✕'"
+                  [confirmRemove]="note.isEditable !== false"
+                  [removeTitle]="note.isEditable === false ? (note.hiddenAt ? 'Вернуть в дневник' : 'Скрыть из дневника') : 'Удалить заметку'"
+                  [removeIcon]="note.isEditable === false ? (note.hiddenAt ? '↺' : '🙈') : '🗑️'"
                   (edit)="edit.emit($event)"
                   (remove)="onRemove($event)"
                   (pin)="pin.emit($event)"
@@ -191,7 +194,7 @@
         </p>
         <p class="timeline-board__empty-sub">
           @if (canQuickAdd()) {
-            Напишите первую мысль в поле выше или в чат внизу — запись плавно появится прямо здесь.
+            Напишите первую мысль в поле выше — запись плавно появится прямо здесь.
           } @else {
             Записей пока нет.
           }

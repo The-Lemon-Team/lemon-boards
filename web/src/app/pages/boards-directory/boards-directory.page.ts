@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { BoardActor, BoardStyleConfig, BoardView, computeCelestialOrb } from '@lemon/boards-sdk';
+import { registerRealActorAvatars } from '@lemon/universe-ui';
 import { BoardsApiService, toErrorMessage } from '../../core/boards-api.service';
 import {
   boardPreviewGradient,
@@ -172,6 +173,7 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
         this.api.listActors().catch(() => [] as BoardActor[]),
       ]);
       this.boards.set(boards);
+      registerRealActorAvatars(actors);
       this.actors.set(actors);
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : String(err));

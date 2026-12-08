@@ -3,6 +3,16 @@ import { BoardActor, BoardView } from '@lemon/boards-sdk';
 import { ChatComposerActor, ChatComposerComponent, ChatSendEvent } from '@lemon/universe-ui';
 import { boardActorToComposerActor } from '../core/board-chat.utils';
 import { BoardViewMode } from '../core/board-view-mode';
+import { BoardMacroKind } from './board-macro-dock.component';
+
+const MINI_MACROS: ReadonlyArray<{ kind: BoardMacroKind; icon: string; title: string }> = [
+  { kind: 'AUDIO', icon: '🎧', title: 'Музыка' },
+  { kind: 'PHOTO', icon: '🖼️', title: 'Фото' },
+  { kind: 'VIDEO', icon: '🎬', title: 'Видео' },
+  { kind: 'CALENDAR', icon: '📅', title: 'Календарь' },
+  { kind: 'TODO', icon: '✅', title: 'Todolist' },
+  { kind: 'IDEA', icon: '💡', title: 'Идея' },
+];
 
 /**
  * Bottom send island. Message history lives in the pinned/history column on the
@@ -27,6 +37,9 @@ export class BoardChatDockComponent {
   readonly send = output<ChatSendEvent>();
   readonly toggle = output<void>();
   readonly actorChange = output<string | null>();
+  readonly pickMacro = output<BoardMacroKind>();
+
+  readonly miniMacros = MINI_MACROS;
 
   readonly chatActors = computed<ChatComposerActor[]>(() =>
     this.actors().map(boardActorToComposerActor),
@@ -42,7 +55,9 @@ export class BoardChatDockComponent {
           ? 'Земля'
           : active === 'diary' || (!active && board.boardMode === 'DIARY')
             ? 'Дневник'
-            : 'Простая';
+            : active === 'desktop' || (!active && board.boardMode === 'DESKTOP')
+              ? 'Рабочий стол'
+              : 'Простая';
     return board.seasonsEnabled ? `${spaceMode} · Seasons` : spaceMode;
   });
 
@@ -57,5 +72,10 @@ export class BoardChatDockComponent {
 
   onComposerSend(event: ChatSendEvent): void {
     this.send.emit(event);
+  }
+
+  onMiniMacroClick(event: Event, kind: BoardMacroKind): void {
+    event.stopPropagation();
+    this.pickMacro.emit(kind);
   }
 }

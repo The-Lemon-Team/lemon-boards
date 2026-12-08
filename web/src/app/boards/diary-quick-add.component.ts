@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import {
   BoardActor,
+  BoardNoteView,
   BoardView,
   CreateNoteInput,
   NoteStyle,
@@ -54,10 +55,12 @@ export class DiaryQuickAddComponent implements OnDestroy {
   readonly busy = input(false);
   readonly defaultDateKey = input<string | null>(null);
   readonly inlineDayMode = input(false);
+  readonly replyToNote = input<BoardNoteView | null>(null);
   readonly resetToken = input(0);
 
   readonly create = output<CreateNoteInput>();
   readonly actorChange = output<string | null>();
+  readonly clearReply = output<void>();
   readonly openFull = output<DiaryOpenComposerEvent>();
   readonly cancel = output<void>();
 
@@ -211,6 +214,7 @@ export class DiaryQuickAddComponent implements OnDestroy {
       actorId: this.selectedActor()?.id ?? undefined,
       dateKey,
       time,
+      replyToNoteId: this.replyToNote()?.id,
       hasPin: true,
     });
   }

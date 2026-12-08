@@ -146,13 +146,13 @@
     }
 
     @if (loading()) {
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        @for (item of [1, 2, 3, 4]; track item) {
-          <div class="board-island overflow-hidden rounded-3xl">
-            <div class="skeleton h-32 w-full"></div>
-            <div class="space-y-2 p-3.5">
-              <div class="skeleton h-4 w-2/3 rounded"></div>
-              <div class="skeleton h-3 w-full rounded"></div>
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        @for (item of [1, 2, 3, 4, 5, 6, 7, 8]; track item) {
+          <div class="board-island overflow-hidden rounded-xl">
+            <div class="skeleton h-[72px] w-full"></div>
+            <div class="space-y-1.5 px-2.5 py-2">
+              <div class="skeleton h-3.5 w-2/3 rounded"></div>
+              <div class="skeleton h-2.5 w-full rounded"></div>
             </div>
           </div>
         }
@@ -201,7 +201,7 @@
         </button>
       </div>
     } @else {
-      <div #boardGrid class="board-dir-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      <div #boardGrid class="board-dir-grid grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         @for (board of filteredBoards(); track board.id) {
           <app-board-directory-card
             [board]="board"

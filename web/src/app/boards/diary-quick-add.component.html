@@ -20,6 +20,23 @@
   </div>
 
   <div class="diary-quick-add__card">
+    @if (replyToNote(); as target) {
+      <div class="diary-quick-add__reply">
+        <span class="diary-quick-add__reply-text">
+          ↩ Ответ на <strong>{{ target.actorName }}</strong>: {{ target.content.slice(0, 56) }}
+        </span>
+        <button
+          type="button"
+          class="diary-quick-add__reply-clear"
+          (click)="clearReply.emit()"
+          title="Отменить ответ"
+          aria-label="Отменить ответ"
+        >
+          ✕
+        </button>
+      </div>
+    }
+
     <div class="diary-quick-add__main">
       <textarea
         #textInput

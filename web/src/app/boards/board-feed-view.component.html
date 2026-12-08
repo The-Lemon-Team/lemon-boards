@@ -1,10 +1,14 @@
-<div #feedScroll class="board-feed-view board-scroll">
-  <div class="board-feed-view__column board-feed-view__column--stable">
+<div #feedScroll class="board-feed-view board-scroll" (scroll)="onFeedScroll()">
+  <div class="board-feed-view__column board-feed-view__column--stable board-feed-frame">
     <app-board-feed-guide
       [noteCount]="notes().length"
       [canPost]="canPost()"
+      [compact]="compact()"
+      [newestFirst]="newestFirst()"
       (toBoard)="switchToBoard.emit()"
       (reset)="resetScroll()"
+      (toggleCompact)="toggleCompact()"
+      (toggleOrder)="toggleOrder()"
     />
 
     <div class="board-feed__daybar" aria-label="Фильтр дней в вертикальном таймлайне">
@@ -41,13 +45,40 @@
       />
     </div>
 
-    <div class="board-feed">
+    @if (days().length > 1) {
+      <div class="board-feed__daystrip board-scroll--compact" aria-label="Быстрый переход ко дню">
+        @for (day of days(); track day.key) {
+          <button
+            type="button"
+            class="hline-day-chip"
+            [class.is-active]="selectedDay() === day.key"
+            (click)="selectDay(selectedDay() === day.key ? null : day.key)"
+          >
+            <span>{{ day.label }}</span>
+            <span class="hline-day-chip__num">{{ day.notes.length }}</span>
+          </button>
+        }
+      </div>
+    }
+
+    <div class="board-feed" [class.board-feed--compact]="compact()">
       <span class="board-feed__spine" aria-hidden="true"></span>
 
       @for (day of visibleDays(); track day.key) {
-        <div class="board-feed__day-pill">
+        <div class="board-feed__day-pill board-feed__day-pill--sticky">
           <span>{{ day.label }}</span>
           <span class="board-feed__day-count">{{ day.notes.length }}</span>
+          @if (canPost()) {
+            <button
+              type="button"
+              class="board-feed__day-toggle"
+              (click)="addInDay.emit(day.key)"
+              [title]="'Добавить сообщение за ' + day.label"
+              aria-label="Добавить сообщение за этот день"
+            >
+              ＋
+            </button>
+          }
           @if (day.canStack) {
             <button
               type="button"
@@ -57,15 +88,16 @@
             >
               {{ day.isExpanded ? 'Свернуть стопку' : 'Показать все' }}
             </button>
-            <button
-              type="button"
-              class="board-feed__day-toggle"
-              (click)="openDayModal(day)"
-              title="Открыть день в окне"
-            >
-              ⤢
-            </button>
           }
+          <button
+            type="button"
+            class="board-feed__day-toggle"
+            (click)="openDayModal(day)"
+            title="Открыть день в окне"
+            aria-label="Открыть день в окне"
+          >
+            ⤢
+          </button>
         </div>
 
         @for (note of day.leadNotes; track note.id; let index = $index) {
@@ -74,16 +106,18 @@
             @if (timeOf(note); as clock) {
               <span class="board-feed__clock">{{ clock }}</span>
             }
-            <div class="board-feed__card">
+            <div class="board-feed__card" [class.is-compact]="compact()" (click)="onCardClick(day, note, $event)">
               <app-board-note-card
                 [note]="note"
-                variant="vertical"
+                [variant]="compact() ? 'horizontal-bubble' : 'vertical'"
                 [fluid]="true"
+                [canInspect]="compact()"
                 [canPin]="canPin() && note.isEditable !== false"
                 [canFavorite]="note.isEditable !== false"
                 [canReply]="canPost() && note.isEditable !== false"
                 [canEdit]="canEdit() && note.isEditable !== false"
                 [canDelete]="canDelete() && note.isEditable !== false"
+                (inspect)="openNoteInDayModal(day, $event)"
                 (edit)="edit.emit($event)"
                 (remove)="remove.emit($event)"
                 (pin)="pin.emit($event)"
@@ -102,7 +136,7 @@
           <div class="board-feed__row board-feed__row--left board-feed__row--stack">
             <span class="board-feed__node board-feed__node--stack" aria-hidden="true"></span>
             <span class="board-feed__clock">стопка · {{ day.stackNotes.length }}</span>
-            <div class="board-feed__card">
+            <div class="board-feed__card" [class.is-compact]="compact()">
               <div class="board-feed__stack-bar">
                 <span class="board-feed__stack-label">📚 Ещё {{ day.stackNotes.length }} за {{ day.label }}</span>
                 <div class="board-feed__stack-pager">
@@ -118,16 +152,18 @@
                   <span class="board-feed__stack-layer board-feed__stack-layer--back" aria-hidden="true"></span>
                 }
                 <span class="board-feed__stack-layer board-feed__stack-layer--mid" aria-hidden="true"></span>
-                <div class="board-feed__stack-front">
+                <div class="board-feed__stack-front" (click)="onCardClick(day, stackNote, $event)">
                   <app-board-note-card
                     [note]="stackNote"
-                    variant="vertical"
+                    [variant]="compact() ? 'horizontal-bubble' : 'vertical'"
                     [fluid]="true"
+                    [canInspect]="compact()"
                     [canPin]="canPin() && stackNote.isEditable !== false"
                     [canFavorite]="stackNote.isEditable !== false"
                     [canReply]="canPost() && stackNote.isEditable !== false"
                     [canEdit]="canEdit() && stackNote.isEditable !== false"
                     [canDelete]="canDelete() && stackNote.isEditable !== false"
+                    (inspect)="openNoteInDayModal(day, $event)"
                     (edit)="edit.emit($event)"
                     (remove)="remove.emit($event)"
                     (pin)="pin.emit($event)"
@@ -149,16 +185,18 @@
             @if (timeOf(note); as clock) {
               <span class="board-feed__clock">{{ clock }}</span>
             }
-            <div class="board-feed__card">
+            <div class="board-feed__card" [class.is-compact]="compact()" (click)="onCardClick(day, note, $event)">
               <app-board-note-card
                 [note]="note"
-                variant="vertical"
+                [variant]="compact() ? 'horizontal-bubble' : 'vertical'"
                 [fluid]="true"
+                [canInspect]="compact()"
                 [canPin]="canPin() && note.isEditable !== false"
                 [canFavorite]="note.isEditable !== false"
                 [canReply]="canPost() && note.isEditable !== false"
                 [canEdit]="canEdit() && note.isEditable !== false"
                 [canDelete]="canDelete() && note.isEditable !== false"
+                (inspect)="openNoteInDayModal(day, $event)"
                 (edit)="edit.emit($event)"
                 (remove)="remove.emit($event)"
                 (pin)="pin.emit($event)"
@@ -174,7 +212,7 @@
       } @empty {
         <div class="board-feed__empty">
           <strong>Лента пока пустая</strong>
-          <span>Напишите в чат внизу — сообщение сразу появится на пунктирной оси времени (Воздух).</span>
+          <span>Напишите в быстрый ввод внизу — сообщение сразу появится на пунктирной оси времени (Воздух).</span>
         </div>
       }
     </div>
@@ -183,7 +221,7 @@
       <div #loadMoreAnchor class="feed-more-sentinel">
         @if (loadingMore()) {
           <span class="feed-more-sentinel__spinner" aria-hidden="true"></span>
-          <span>Загружаем ещё сообщения…</span>
+          <span>Загружаем ещё записи…</span>
         } @else {
           <span class="feed-more-sentinel__info">
             Показано {{ notes().length }} из {{ totalCount() ?? notes().length }}
@@ -195,4 +233,17 @@
       </div>
     }
   </div>
+
+  @if (showScrollTop()) {
+    <button
+      type="button"
+      class="board-feed__to-top"
+      (click)="resetScroll()"
+      aria-label="Вернуться в начало ленты"
+      title="Наверх"
+    >
+      <span aria-hidden="true">↑</span>
+      <span>Наверх</span>
+    </button>
+  }
 </div>

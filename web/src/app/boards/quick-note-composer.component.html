@@ -1,12 +1,12 @@
 <div
-  class="composer-popover composer-popover--fixed glass-float overflow-hidden"
+  class="composer-popover composer-popover--fixed composer-popover--board board-scroll--compact overflow-hidden"
   [style.left.px]="point().clientX"
   [style.top.px]="point().clientY"
   [class.composer-popover--flip-x]="flipX()"
   [class.composer-popover--flip-y]="flipY()"
   (keydown)="onKeydown($event)"
 >
-  <div class="flex items-center gap-2 border-b border-slate-200/70 px-2.5 py-2">
+  <div class="nm-divider flex items-center gap-2 border-b px-2.5 py-2">
     <app-actor-avatar
       [avatar]="selectedActor()?.avatarIcon || 'alexey'"
       [imageUrl]="selectedActor()?.avatarImageUrl || null"
@@ -16,16 +16,16 @@
     />
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5">
-        <span class="font-display truncate text-[12px] font-bold text-text-main">
+        <span class="font-display truncate text-[12px] font-bold" [style.color]="'var(--board-ink)'">
           {{ selectedActor()?.name || 'Новая заметка' }}
         </span>
-        <span class="rounded-full bg-violet-100 px-1.5 py-0.5 text-[8px] font-semibold text-violet-700">заметка</span>
+        <span class="nm-pill px-1.5 py-0 text-[8px]">заметка</span>
       </div>
-      <p class="truncate text-[9px] text-text-muted">{{ selectedActor()?.title || board().title }}</p>
+      <p class="truncate text-[9px]" [style.color]="'var(--board-ink-muted)'">{{ selectedActor()?.title || board().title }}</p>
     </div>
     <button
       type="button"
-      class="flex h-6 w-6 flex-none items-center justify-center rounded-lg text-text-muted transition hover:bg-slate-100 hover:text-text-main"
+      class="board-settings__close h-6 w-6 text-[11px]"
       (click)="cancel.emit()"
       aria-label="Закрыть"
     >
@@ -35,13 +35,13 @@
 
   <div class="px-2.5 pt-2">
     @if (replyToNote(); as target) {
-      <div class="mb-1.5 rounded-lg border-l-2 border-amber-400 bg-amber-50/70 px-2 py-1 text-[10px] text-amber-900">
+      <div class="nm-reply-preview mb-1.5 px-2 py-1 text-[10px]">
         Ответ на <span class="font-semibold">{{ target.actorName }}</span>: {{ target.content.slice(0, 60) }}
       </div>
     }
     <div class="mb-1.5 flex items-center gap-2">
       <select
-        class="min-w-0 flex-1 rounded-md border border-slate-200 bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-text-secondary outline-none focus:border-violet-300"
+        class="bs-select min-w-0 flex-1 px-1.5 py-0.5 text-[10px] font-medium"
         [value]="actorId() || ''"
         (change)="onActor($event)"
         aria-label="Персонаж"
@@ -50,12 +50,12 @@
           <option [value]="actor.id">{{ actor.name }}</option>
         }
       </select>
-      <span class="font-mono text-[9px] text-text-dim">{{ board().slug }}</span>
+      <span class="bs-mono">{{ board().slug }}</span>
     </div>
 
     <input
       type="text"
-      class="mb-1.5 w-full rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1 text-[11px] font-semibold text-text-main outline-none placeholder:text-text-dim focus:border-violet-300"
+      class="bs-input mb-1.5 px-2 py-1 text-[11px] font-semibold"
       placeholder="Заголовок (необязательно)"
       [value]="title()"
       (input)="setTitle($event)"
@@ -64,7 +64,7 @@
     <textarea
       #contentInput
       rows="2"
-      class="w-full resize-none rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1.5 text-[12px] leading-snug text-text-main outline-none placeholder:text-text-dim focus:border-violet-300"
+      class="bs-textarea min-h-0 px-2 py-1.5 text-[12px] leading-snug"
       placeholder="Что закрепим на доске? **важное**, `код`, ссылки…"
       [value]="content()"
       (input)="setContent($event)"
@@ -74,12 +74,8 @@
       @for (item of styles; track item) {
         <button
           type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-md border text-[11px] transition hover:bg-slate-100"
-          [class.border-violet-300]="style() === item"
-          [class.bg-violet-50]="style() === item"
-          [class.text-violet-700]="style() === item"
-          [class.border-transparent]="style() !== item"
-          [class.text-text-muted]="style() !== item"
+          class="nm-pill h-6 w-6 justify-center rounded-md p-0 text-[11px]"
+          [class.is-active]="style() === item"
           [title]="styleMeta[item].label + ' · ' + styleMeta[item].hint"
           [attr.aria-label]="styleMeta[item].label"
           (click)="style.set(item)"
@@ -103,7 +99,7 @@
       }
       <input
         type="text"
-        class="ml-1 min-w-0 flex-1 rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[10px] outline-none placeholder:text-text-dim focus:border-violet-300"
+        class="bs-input ml-1 min-w-0 flex-1 px-1.5 py-0.5 text-[10px]"
         placeholder="#теги через запятую"
         [value]="tagsText()"
         (input)="setTags($event)"
@@ -113,31 +109,23 @@
     <div class="mt-1.5 flex flex-wrap items-center gap-1">
       <button
         type="button"
-        class="flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold transition hover:bg-slate-100"
-        [class.border-violet-300]="showTodos()"
-        [class.bg-violet-50]="showTodos()"
-        [class.text-violet-700]="showTodos()"
-        [class.border-slate-200]="!showTodos()"
-        [class.text-text-muted]="!showTodos()"
+        class="nm-pill px-1.5 py-0.5 text-[9px]"
+        [class.is-active]="showTodos()"
         (click)="showTodos.set(!showTodos())"
       >
         ✅ Задачи
       </button>
       <button
         type="button"
-        class="flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold transition hover:bg-slate-100"
-        [class.border-violet-300]="showLink()"
-        [class.bg-violet-50]="showLink()"
-        [class.text-violet-700]="showLink()"
-        [class.border-slate-200]="!showLink()"
-        [class.text-text-muted]="!showLink()"
+        class="nm-pill px-1.5 py-0.5 text-[9px]"
+        [class.is-active]="showLink()"
         (click)="showLink.set(!showLink())"
       >
         🔗 Ссылка
       </button>
       <button
         type="button"
-        class="flex items-center gap-1 rounded-full border border-slate-200 px-1.5 py-0.5 text-[9px] font-semibold text-text-muted transition hover:bg-slate-100 disabled:opacity-50"
+        class="nm-pill px-1.5 py-0.5 text-[9px]"
         [disabled]="uploading()"
         (click)="fileInput.click()"
       >
@@ -146,12 +134,8 @@
       <input #fileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
       <button
         type="button"
-        class="ml-auto flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-semibold transition"
-        [class.border-amber-300]="favorite()"
-        [class.bg-amber-50]="favorite()"
-        [class.text-amber-600]="favorite()"
-        [class.border-slate-200]="!favorite()"
-        [class.text-text-muted]="!favorite()"
+        class="nm-pill ml-auto h-6 w-6 justify-center p-0 text-[10px]"
+        [class.is-active]="favorite()"
         [attr.aria-pressed]="favorite()"
         [title]="favorite() ? 'Убрать из избранного' : 'В избранное'"
         [attr.aria-label]="favorite() ? 'Убрать из избранного' : 'В избранное'"
@@ -161,12 +145,8 @@
       </button>
       <button
         type="button"
-        class="flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-semibold transition"
-        [class.border-violet-300]="pinned()"
-        [class.bg-violet-50]="pinned()"
-        [class.text-violet-700]="pinned()"
-        [class.border-slate-200]="!pinned()"
-        [class.text-text-muted]="!pinned()"
+        class="nm-pill h-6 w-6 justify-center p-0 text-[9px]"
+        [class.is-active]="pinned()"
         [attr.aria-pressed]="pinned()"
         [title]="pinned() ? 'Открепить' : 'Закрепить'"
         [attr.aria-label]="pinned() ? 'Открепить' : 'Закрепить'"
@@ -180,14 +160,14 @@
       <div class="mt-1.5 grid grid-cols-2 gap-1">
         <input
           type="date"
-          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
+          class="bs-input px-1.5 py-0.5 text-[9px]"
           [value]="dateKey()"
           (input)="setDateKey($event)"
           aria-label="День"
         />
         <input
           type="time"
-          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
+          class="bs-input px-1.5 py-0.5 text-[9px]"
           [value]="time()"
           (input)="setTime($event)"
           aria-label="Время"
@@ -196,12 +176,12 @@
     }
 
     @if (style() === 'CALENDAR') {
-      <label class="mt-1.5 flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1">
+      <label class="nm-check nm-check--warm mt-1.5 px-2 py-1">
         <span class="text-[10px]" aria-hidden="true">📅</span>
-        <span class="text-[9px] font-semibold text-amber-900">Когда</span>
+        <span class="text-[9px] font-semibold">Когда</span>
         <input
           type="datetime-local"
-          class="ml-auto rounded-md border border-amber-200 bg-white/80 px-1.5 py-0.5 text-[9px] text-amber-900 outline-none focus:border-amber-400"
+          class="bs-input ml-auto w-auto px-1.5 py-0.5 text-[9px]"
           [value]="toDatetimeLocalValue(eventAt())"
           (input)="setEventAt($event)"
           aria-label="Дата и время события"
@@ -212,7 +192,7 @@
     @if (showTodos()) {
       <textarea
         rows="2"
-        class="mt-1.5 w-full resize-none rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1.5 text-[10px] leading-snug outline-none placeholder:text-text-dim focus:border-violet-300"
+        class="bs-textarea mt-1.5 min-h-0 px-2 py-1.5 text-[10px] leading-snug"
         placeholder="Каждая строка — задача. Прогресс посчитается сам."
         [value]="todoText()"
         (input)="setTodoText($event)"
@@ -223,14 +203,14 @@
       <div class="mt-1.5 grid grid-cols-2 gap-1">
         <input
           type="text"
-          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
+          class="bs-input px-1.5 py-0.5 text-[9px]"
           placeholder="Название ссылки"
           [value]="linkTitle()"
           (input)="setLinkTitle($event)"
         />
         <input
           type="url"
-          class="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 text-[9px] outline-none focus:border-violet-300"
+          class="bs-input px-1.5 py-0.5 text-[9px]"
           placeholder="https://…"
           [value]="linkUrl()"
           (input)="setLinkUrl($event)"
@@ -241,29 +221,29 @@
     @if (media().length) {
       <div class="mt-1.5 flex flex-wrap gap-1">
         @for (item of media(); track $index; let index = $index) {
-          <span class="flex max-w-full items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] text-text-secondary">
+          <span class="nm-media-chip px-1.5 py-0.5 text-[9px]">
             <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : '🖼️' }}</span>
             <span class="truncate">{{ item.filename || item.caption || 'медиа' }}</span>
-            <button type="button" class="text-text-muted hover:text-rose-600" (click)="removeMedia(index)" aria-label="Убрать">✕</button>
+            <button type="button" class="bs-icon-btn" (click)="removeMedia(index)" aria-label="Убрать">✕</button>
           </span>
         }
       </div>
     }
   </div>
 
-  <div class="mt-1.5 flex items-center justify-between border-t border-slate-200/70 px-2.5 py-1.5">
-    <span class="text-[9px] text-text-dim">Ctrl+Enter</span>
+  <div class="nm-divider mt-1.5 flex items-center justify-between border-t px-2.5 py-1.5">
+    <span class="bs-hint text-[9px]">Ctrl+Enter</span>
     <div class="flex items-center gap-1">
       <button
         type="button"
-        class="rounded-full px-2.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-slate-100"
+        class="bs-btn bs-btn--ghost px-2.5 py-1 text-[10px]"
         (click)="cancel.emit()"
       >
         Отмена
       </button>
       <button
         type="button"
-        class="rounded-full bg-violet-700 px-3 py-1 text-[10px] font-semibold text-white shadow-sm transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-45"
+        class="bs-btn bs-btn--primary px-3 py-1 text-[10px]"
         [disabled]="!canSubmit()"
         (click)="submit()"
       >

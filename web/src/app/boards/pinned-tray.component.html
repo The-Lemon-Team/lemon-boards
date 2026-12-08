@@ -56,7 +56,7 @@
             >
               <header class="pinned-stack__head">
                 <app-actor-avatar
-                  [avatar]="note.actorAvatar"
+                  [avatar]="note.actorAvatar || note.actorId"
                   [title]="note.actorName"
                   [accent]="note.actorAccent || 'violet'"
                   [size]="28"

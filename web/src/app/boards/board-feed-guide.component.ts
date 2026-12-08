@@ -14,10 +14,14 @@ export class BoardFeedGuideComponent {
   readonly width = input(0);
   readonly noteCount = input(0);
   readonly canPost = input(true);
+  readonly compact = input(true);
+  readonly newestFirst = input(true);
 
   readonly add = output<void>();
   readonly toBoard = output<void>();
   readonly reset = output<void>();
+  readonly toggleCompact = output<void>();
+  readonly toggleOrder = output<void>();
 
   readonly steps = computed(() =>
     Array.from({ length: this.maxGrowth() + 1 }, (_, index) => index),

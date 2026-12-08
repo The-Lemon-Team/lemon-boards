@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { BoardView } from '@lemon/boards-sdk';
-import { initials, relativeTime } from '../core/board-style.utils';
+import { relativeTime } from '../core/board-style.utils';
 
 export function boardModeBadge(board: BoardView): { icon: string; label: string } {
   if (board.boardKind === 'TIMELINE') return { icon: '🕘', label: 'Mirror' };
@@ -11,6 +11,8 @@ export function boardModeBadge(board: BoardView): { icon: string; label: string 
       return { icon: '🌍', label: 'Земля' };
     case 'DIARY':
       return { icon: '📓', label: 'Дневник' };
+    case 'DESKTOP':
+      return { icon: '🖥️', label: 'Рабочий стол' };
     default:
       return { icon: '📌', label: 'Простая' };
   }
@@ -34,8 +36,6 @@ export class BoardDirectoryCardComponent {
 
   readonly badge = computed(() => boardModeBadge(this.board()));
   readonly updatedLabel = computed(() => relativeTime(this.board().updatedAt));
-
-  initials = initials;
 
   onCardKeydown(event: KeyboardEvent): void {
     if (event.key === 'Enter' || event.key === ' ') {

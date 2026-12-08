@@ -1,34 +1,30 @@
 <div class="modal-backdrop tmodal__backdrop" appModalOverlay (closed)="closed.emit()">
   <div
-    class="modal-panel tmodal__panel max-w-2xl"
+    class="modal-panel modal-panel--board tmodal__panel max-w-2xl"
     [class.tmodal__panel--multi]="notes().length > 1"
     role="dialog"
     aria-modal="true"
     aria-labelledby="tl-note-modal-title"
     (click)="$event.stopPropagation()"
   >
-    <header class="flex flex-none items-center gap-3 border-b border-slate-200/80 px-5 py-3.5">
-      <span
-        class="flex h-9 w-9 flex-none items-center justify-center rounded-2xl bg-gradient-to-br from-pastel-sky to-pastel-lavender text-base"
-        aria-hidden="true"
-        >🗂️</span
-      >
+    <header class="board-settings__head items-center">
+      <span class="board-settings__icon" aria-hidden="true">🗂️</span>
       <div class="min-w-0 flex-1">
-        <h2 id="tl-note-modal-title" class="font-display truncate text-[16px] font-extrabold text-text-main">
+        <h2 id="tl-note-modal-title" class="font-display board-settings__title truncate">
           {{ title() }}
         </h2>
         @if (subtitle()) {
-          <p class="truncate text-[11px] text-text-muted">{{ subtitle() }}</p>
+          <p class="board-settings__subtitle truncate">{{ subtitle() }}</p>
         }
       </div>
 
       @if (notes().length > 1) {
-        <div class="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold">
-          <button type="button" class="px-1.5 hover:text-violet-700" (click)="step(-1)" aria-label="Предыдущее сообщение">
+        <div class="nm-pill gap-1.5 px-2.5 py-1 text-[11px] font-bold">
+          <button type="button" class="px-1 transition hover:opacity-75" (click)="step(-1)" aria-label="Предыдущее сообщение">
             ‹ Пред.
           </button>
-          <span class="font-mono text-[10px] text-text-muted">{{ activeIndex() + 1 }} / {{ notes().length }}</span>
-          <button type="button" class="px-1.5 hover:text-violet-700" (click)="step(1)" aria-label="Следующее сообщение">
+          <span class="font-mono text-[10px] opacity-80">{{ activeIndex() + 1 }} / {{ notes().length }}</span>
+          <button type="button" class="px-1 transition hover:opacity-75" (click)="step(1)" aria-label="Следующее сообщение">
             След. ›
           </button>
         </div>
@@ -36,7 +32,7 @@
 
       <button
         type="button"
-        class="flex h-8 w-8 flex-none items-center justify-center rounded-lg text-text-muted hover:bg-slate-100"
+        class="board-settings__close"
         (click)="closed.emit()"
         aria-label="Закрыть"
       >
@@ -45,7 +41,7 @@
     </header>
 
     <div class="tmodal__body">
-      <div class="tmodal__stage scroll-thin">
+      <div class="tmodal__stage board-scroll">
         @if (activeNote(); as note) {
           <app-board-note-card
             [note]="note"
@@ -70,10 +66,10 @@
 
       @if (notes().length > 1) {
         <div class="tmodal__list-wrap">
-          <p class="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-text-dim">
+          <p class="bs-section-title mb-1.5">
             Все сообщения в стопке ({{ notes().length }})
           </p>
-          <div class="tmodal__list scroll-thin">
+          <div class="tmodal__list board-scroll--compact">
             @for (item of listItems(); track item.id) {
               <button
                 type="button"

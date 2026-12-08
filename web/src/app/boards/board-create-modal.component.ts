@@ -10,7 +10,8 @@ const BOARD_MODES: Array<{ id: BoardMode; icon: string; label: string; hint: str
   { id: 'SIMPLE', icon: '📌', label: 'Простая', hint: 'Холст + ⭐ избранные' },
   { id: 'VERTICAL_TIMELINE', icon: '🌬️', label: 'Воздух', hint: 'Вертикальная ось + чат' },
   { id: 'HORIZONTAL_TIMELINE', icon: '🌍', label: 'Земля', hint: 'Горизонтальный путь дня' },
-  { id: 'DIARY', icon: '📓', label: 'Дневник', hint: 'Лента по дням и чат' },
+  { id: 'DIARY', icon: '📓', label: 'Дневник', hint: 'Лента по дням и быстрая запись' },
+  { id: 'DESKTOP', icon: '🖥️', label: 'Рабочий стол', hint: 'Виджеты, стопки и скрытие заметок' },
 ];
 
 type BoardSize = 'compact' | 'standard' | 'wide';

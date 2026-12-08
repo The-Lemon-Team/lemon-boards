@@ -1,5 +1,4 @@
 <div
-  #boardStage
   class="board-stage"
   [style]="styleVars()"
   [class.pattern-grid]="pattern() === 'grid'"
@@ -25,66 +24,169 @@
     />
   </div>
 
-  <div class="board-stage__center">
-    <div
-      #boardScale
-      class="board-scale"
-      [style.width.px]="boardWidth()"
-      [style.height.px]="boardHeight()"
-    >
-      <div
-        #boardSurface
-        class="board-surface board-surface--full"
-        [style.width.px]="boardWidth()"
-        [style.height.px]="boardHeight()"
-        [style]="styleVars()"
-        [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'"
-      >
-        @for (note of notes(); track note.id) {
-          <div
-            class="note-anchor"
-            [class.animate-note-in]="recentNoteId() === note.id"
-            [class.note-anchor--focused]="focusedNoteId() === note.id"
-            [attr.data-note-id]="note.id"
-            [style.left.px]="note.x"
-            [style.top.px]="note.y"
-            [style.zIndex]="note.zIndex"
-            [appBoardDrag]="note"
-            [boardWidth]="boardWidth()"
-            [boardHeight]="boardHeight()"
-            (moved)="noteMoved.emit({ note: note, x: $event.x, y: $event.y })"
-            (activated)="noteActivated.emit($event)"
-          >
-            <app-board-note-card
-              [note]="note"
-              variant="canvas"
-              [showPin]="false"
-              [showFavorite]="true"
-              [canPin]="canPin()"
-              [canFavorite]="canEdit()"
-              [canEdit]="canEdit()"
-              [canDelete]="canDelete()"
-              (edit)="noteEdit.emit($event)"
-              (remove)="noteDelete.emit($event)"
-              (pin)="notePin.emit($event)"
-              (favorite)="noteFavorite.emit($event)"
-              (crossRefClick)="crossRefClick.emit($event)"
-              (tagClick)="tagClick.emit($event)"
-              (todoToggle)="todoToggle.emit($event)"
-            />
-          </div>
-        }
+  <div class="board-frame-wrap" [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'">
+    <section class="board-frame" aria-label="Рабочая рамка доски">
+      <header class="board-frame__bar">
+        <div class="board-frame__summary">
+          <span>{{ notes().length }} карточек</span>
+          @if (density() === 'columns') {
+            <span class="opacity-50">·</span>
+            <span>{{ sortByType() ? 'Группировка по Type' : columns().length + ' колонки' }}</span>
+          } @else {
+            <span class="opacity-50">·</span>
+            <span>Список</span>
+          }
+          <span class="hidden opacity-60 sm:inline">· клик открывает полностью, перетаскивание меняет колонку</span>
+        </div>
 
+        <div class="board-frame__actions">
+          <button
+            type="button"
+            class="board-canvas-ctrl"
+            [class.is-active]="sortByType()"
+            (click)="toggleSortByType()"
+            title="Сортировать и группировать колонки по типу (Type)"
+          >
+            🧩 По Type
+          </button>
+          <button
+            type="button"
+            class="board-canvas-ctrl"
+            [class.is-active]="density() === 'list'"
+            (click)="toggleDensity()"
+            title="Переключить плотность: колонки или единый список"
+          >
+            {{ density() === 'list' ? '▥ Колонки' : '☰ Список' }}
+          </button>
+          @if (density() === 'columns' && !sortByType()) {
+            <button
+              type="button"
+              class="board-canvas-ctrl"
+              (click)="arrangeCurrent()"
+              title="Равномерно распределить карточки по колонкам"
+            >
+              📐 Выровнять
+            </button>
+          }
+        </div>
+      </header>
+
+      <div #frameScroll class="board-frame__scroll board-scroll">
         @if (!notes().length) {
-          <div class="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center gap-3 text-center">
-            <span class="flex h-14 w-14 items-center justify-center rounded-3xl bg-white/60 text-2xl shadow-glass backdrop-blur">📝</span>
-            <p class="font-display text-[18px] font-bold" [style.color]="'var(--board-ink)'">Доска пока пустая</p>
-            <p class="max-w-sm text-[13px]" [style.color]="'var(--board-ink-muted)'">
-              Кликните, чтобы добавить заметку, перетащите фон, чтобы сместить карту, или выберите макрос справа.
+          <div class="board-frame__empty">
+            <span class="flex h-14 w-14 items-center justify-center rounded-3xl bg-white/60 text-2xl shadow-glass">📝</span>
+            <p class="font-display text-[17px] font-bold">Здесь пока пусто</p>
+            <p class="max-w-sm text-[12px] opacity-75">
+              Нажмите «＋» в любой колонке или воспользуйтесь быстрым вводом внизу, чтобы добавить карточку.
             </p>
+          </div>
+        } @else if (density() === 'list') {
+          <div class="board-frame-list">
+            @for (note of listNotes(); track note.id) {
+              <div
+                class="board-frame-card"
+                [class.animate-note-in]="recentNoteId() === note.id"
+                [class.is-focused]="focusedNoteId() === note.id"
+                [attr.data-note-id]="note.id"
+                (pointerdown)="onCardPointerDown($event, note)"
+              >
+                <app-board-note-card
+                  [note]="note"
+                  variant="horizontal-bubble"
+                  [fluid]="true"
+                  [showPin]="false"
+                  [showFavorite]="true"
+                  [canPin]="canPin()"
+                  [canFavorite]="canEdit()"
+                  [canReply]="canReply()"
+                  [canInspect]="true"
+                  [canEdit]="canEdit()"
+                  [canDelete]="canDelete()"
+                  (inspect)="noteInspect.emit($event)"
+                  (reply)="noteReply.emit($event)"
+                  (edit)="noteEdit.emit($event)"
+                  (remove)="noteDelete.emit($event)"
+                  (pin)="notePin.emit($event)"
+                  (favorite)="noteFavorite.emit($event)"
+                  (crossRefClick)="crossRefClick.emit($event)"
+                  (tagClick)="tagClick.emit($event)"
+                  (todoToggle)="todoToggle.emit($event)"
+                />
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="board-frame-grid" [style.--frame-cols]="columns().length">
+            @for (col of columns(); track col.id) {
+              <section
+                class="board-frame-col"
+                [class.is-drop-target]="dropTargetColId() === col.id"
+                [attr.data-frame-col-id]="col.id"
+                [attr.aria-label]="col.title"
+              >
+                <header class="board-frame-col__head">
+                  <span class="board-frame-col__title">
+                    <span aria-hidden="true">{{ col.icon }}</span>
+                    <span>{{ col.title }}</span>
+                    <span class="board-frame-col__count">{{ col.notes.length }}</span>
+                  </span>
+                  @if (canEdit()) {
+                    <button
+                      type="button"
+                      class="board-frame-col__add"
+                      (click)="onAddInColumn(col, $event)"
+                      [title]="'Добавить карточку в «' + col.title + '»'"
+                      aria-label="Добавить в колонку"
+                    >
+                      ＋
+                    </button>
+                  }
+                </header>
+
+                <div class="board-frame-col__cards">
+                  @for (note of col.notes; track note.id) {
+                    <div
+                      class="board-frame-card"
+                      [class.animate-note-in]="recentNoteId() === note.id"
+                      [class.is-focused]="focusedNoteId() === note.id"
+                      [class.is-dragging-source]="draggingNoteId() === note.id"
+                      [attr.data-note-id]="note.id"
+                      (pointerdown)="onCardPointerDown($event, note)"
+                    >
+                      <app-board-note-card
+                        [note]="note"
+                        variant="canvas"
+                        [fluid]="true"
+                        [showPin]="false"
+                        [showFavorite]="true"
+                        [canPin]="canPin()"
+                        [canFavorite]="canEdit()"
+                        [canReply]="canReply()"
+                        [canInspect]="true"
+                        [canEdit]="canEdit()"
+                        [canDelete]="canDelete()"
+                        (inspect)="noteInspect.emit($event)"
+                        (reply)="noteReply.emit($event)"
+                        (edit)="noteEdit.emit($event)"
+                        (remove)="noteDelete.emit($event)"
+                        (pin)="notePin.emit($event)"
+                        (favorite)="noteFavorite.emit($event)"
+                        (crossRefClick)="crossRefClick.emit($event)"
+                        (tagClick)="tagClick.emit($event)"
+                        (todoToggle)="todoToggle.emit($event)"
+                      />
+                    </div>
+                  } @empty {
+                    <div class="board-frame-col__empty">
+                      <span>Пусто</span>
+                    </div>
+                  }
+                </div>
+              </section>
+            }
           </div>
         }
       </div>
-    </div>
+    </section>
   </div>
 </div>

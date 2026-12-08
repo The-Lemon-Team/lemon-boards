@@ -1,5 +1,12 @@
 import { Directive, ElementRef, EventEmitter, Input, NgZone, OnDestroy, OnInit, Output, inject } from '@angular/core';
-import { BoardNoteView, clampNotePosition } from '@lemon/boards-sdk';
+import { clampNotePosition } from '@lemon/boards-sdk';
+
+export interface DraggableCanvasItem {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+}
 
 const DRAG_THRESHOLD_PX = 4;
 const INTERACTIVE_SELECTOR = 'button, a, input, textarea, select, video, audio, [data-no-drag]';
@@ -16,12 +23,15 @@ export class BoardDragDirective implements OnInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly ngZone = inject(NgZone);
 
-  @Input('appBoardDrag') note!: BoardNoteView;
+  @Input('appBoardDrag') note!: DraggableCanvasItem;
   @Input() boardWidth = 1920;
   @Input() boardHeight = 1080;
+  @Input() snapColumns: number[] = [];
 
   @Output() moved = new EventEmitter<{ x: number; y: number }>();
+  @Output() dragHover = new EventEmitter<{ x: number; y: number } | null>();
   @Output() activated = new EventEmitter<string>();
+  @Output() snapColumnHover = new EventEmitter<number | null>();
 
   private activeCleanup: (() => void) | null = null;
 
@@ -45,6 +55,21 @@ export class BoardDragDirective implements OnInit, OnDestroy {
     let latestDx = 0;
     let latestDy = 0;
     let rafId = 0;
+    let activeSnapCol: number | null = null;
+
+    const nearestCol = (candidateX: number): number | null => {
+      if (!this.snapColumns.length) return null;
+      let best = this.snapColumns[0];
+      let minDist = Math.abs(candidateX - best);
+      for (let i = 1; i < this.snapColumns.length; i += 1) {
+        const dist = Math.abs(candidateX - this.snapColumns[i]);
+        if (dist < minDist) {
+          minDist = dist;
+          best = this.snapColumns[i];
+        }
+      }
+      return best;
+    };
 
     try {
       element.setPointerCapture(pointerId);
@@ -55,6 +80,18 @@ export class BoardDragDirective implements OnInit, OnDestroy {
     const applyPreviewTransform = () => {
       rafId = 0;
       element.style.transform = `translate3d(${latestDx}px, ${latestDy}px, 0) translate(-50%, -100%)`;
+      if (this.dragHover.observers.length) {
+        this.ngZone.run(() =>
+          this.dragHover.emit({ x: startLeft + latestDx, y: startTop + latestDy }),
+        );
+      }
+      if (this.snapColumns.length) {
+        const nextCol = nearestCol(startLeft + latestDx);
+        if (nextCol !== activeSnapCol) {
+          activeSnapCol = nextCol;
+          this.ngZone.run(() => this.snapColumnHover.emit(nextCol));
+        }
+      }
     };
 
     const onMove = (moveEvent: PointerEvent) => {
@@ -83,8 +120,10 @@ export class BoardDragDirective implements OnInit, OnDestroy {
 
       const dx = upEvent.clientX - startX;
       const dy = upEvent.clientY - startY;
+      const rawX = startLeft + dx;
+      const snappedX = this.snapColumns.length ? nearestCol(rawX) ?? rawX : rawX;
       const position = clampNotePosition({
-        x: startLeft + dx,
+        x: snappedX,
         y: startTop + dy,
         boardWidth: this.boardWidth,
         boardHeight: this.boardHeight,
@@ -102,6 +141,13 @@ export class BoardDragDirective implements OnInit, OnDestroy {
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
+      }
+      if (activeSnapCol !== null) {
+        activeSnapCol = null;
+        this.ngZone.run(() => this.snapColumnHover.emit(null));
+      }
+      if (this.dragHover.observers.length) {
+        this.ngZone.run(() => this.dragHover.emit(null));
       }
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);

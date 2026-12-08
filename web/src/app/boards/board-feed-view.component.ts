@@ -68,16 +68,25 @@ export class BoardFeedViewComponent {
   readonly crossRefClick = output<BoardCrossRefView>();
   readonly todoToggle = output<{ note: BoardNoteView; todoId: string }>();
   readonly openModal = output<TimelineInspectRequest>();
+  readonly addInDay = output<string>();
   readonly loadMore = output<void>();
   readonly requestAll = output<void>();
 
+  readonly compact = signal(true);
+  readonly newestFirst = signal(true);
+  readonly showScrollTop = signal(false);
   readonly selectedDay = signal<string | null>(null);
   readonly expandedDays = signal<Record<string, boolean>>({});
   readonly stackIndices = signal<Record<string, number>>({});
   readonly todayKey = todayMoscowKey();
   readonly yesterdayKey = shiftDateKey(this.todayKey, -1);
 
-  readonly days = computed(() => groupDiaryNotes(this.notes(), new Date(), { newestDays: true }));
+  readonly days = computed(() =>
+    groupDiaryNotes(this.notes(), new Date(), {
+      newestDays: this.newestFirst(),
+      newestNotesInDay: this.newestFirst(),
+    }),
+  );
   readonly visibleDays = computed<FeedDayView[]>(() => {
     const filter = this.selectedDay();
     const expandedMap = this.expandedDays();
@@ -186,6 +195,40 @@ export class BoardFeedViewComponent {
       title: stackOnly ? `Стопка за ${day.label} (${list.length})` : `${day.label} · все сообщения (${list.length})`,
       subtitle: day.key,
     });
+  }
+
+  openNoteInDayModal(day: FeedDayView, note: BoardNoteView): void {
+    const idx = Math.max(0, day.notes.findIndex((item) => item.id === note.id));
+    this.openModal.emit({
+      notes: day.notes,
+      initialIndex: idx,
+      title: `${day.label} · запись`,
+      subtitle: `${day.key}${note.time ? ` · ${note.time.slice(0, 5)}` : ''}`,
+    });
+  }
+
+  onCardClick(day: FeedDayView, note: BoardNoteView, event: MouseEvent): void {
+    if (!this.compact()) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, video, audio, [data-no-drag]')) return;
+    this.openNoteInDayModal(day, note);
+  }
+
+  onFeedScroll(): void {
+    const host = this.scrollHost()?.nativeElement;
+    if (!host) return;
+    const next = host.scrollTop > 320;
+    if (next !== this.showScrollTop()) {
+      this.showScrollTop.set(next);
+    }
+  }
+
+  toggleCompact(): void {
+    this.compact.update((v) => !v);
+  }
+
+  toggleOrder(): void {
+    this.newestFirst.update((v) => !v);
   }
 
   resetScroll(): void {
