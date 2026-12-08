@@ -24,7 +24,8 @@ export class BoardResourcesPanelComponent {
   readonly board = input.required<BoardView>();
   readonly integrations = input<BoardIntegrations | null>(null);
   readonly canManage = input(false);
-  readonly layout = input<BoardPanelLayout>('dock');
+  readonly busy = input(false);
+  readonly layout = input<BoardPanelLayout>('popup');
   readonly closable = input(false);
 
   readonly configure = output<void>();

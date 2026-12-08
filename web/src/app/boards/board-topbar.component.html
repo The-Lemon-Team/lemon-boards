@@ -37,6 +37,18 @@
       <button
         type="button"
         class="board-topbar__icon"
+        [class.board-topbar__icon--active]="stackOpen()"
+        [attr.aria-pressed]="stackOpen()"
+        (click)="togglePinned.emit()"
+        [title]="viewMode() === 'board' ? 'Избранные и история (' + board().favoriteCount + ')' : 'Стек закреплённых (' + board().pinnedCount + ')'"
+        aria-label="Избранные и история"
+      >
+        {{ viewMode() === 'board' ? '⭐' : '📌' }}
+      </button>
+
+      <button
+        type="button"
+        class="board-topbar__icon"
         [class.board-topbar__icon--active]="activePanel() === 'filters' || activeFilterCount() > 0"
         [attr.aria-expanded]="activePanel() === 'filters'"
         (click)="panelToggle.emit('filters')"
@@ -44,6 +56,16 @@
         aria-label="Фильтры доски"
       >
         🎛️
+      </button>
+
+      <button
+        type="button"
+        class="board-topbar__icon"
+        (click)="settings.emit()"
+        title="Настройки доски"
+        aria-label="Настройки доски"
+      >
+        ⚙
       </button>
 
       <button
@@ -88,85 +110,88 @@
     <div class="board-topbar__row board-topbar__row--primary">
       <div class="board-topbar__identity">
         <a routerLink="/boards" class="board-topbar__back" title="Все доски" aria-label="Все доски">←</a>
-        <div class="board-topbar__heading">
-          <h1 class="font-display board-topbar__title" [title]="board().title">{{ board().title }}</h1>
-          <button
-            type="button"
-            class="board-topbar__fav"
-            [class.board-topbar__fav--active]="board().isFavorite"
-            [attr.aria-pressed]="board().isFavorite"
-            [attr.aria-label]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
-            [title]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
-            (click)="toggleBoardFavorite.emit()"
-          >
-            {{ board().isFavorite ? '⭐' : '☆' }}
-          </button>
-          <span
-            class="board-topbar__badge"
-            [class.board-topbar__badge--public]="board().privacy === 'PUBLIC'"
-            [class.board-topbar__badge--private]="board().privacy !== 'PUBLIC'"
-          >
-            {{ board().privacy === 'PUBLIC' ? '🌍' : '🔒' }} {{ privacyLabel() }}
-          </span>
-          <span
-            class="board-topbar__badge"
-            [class.board-topbar__badge--agents-on]="board().allowAgents"
-            [class.board-topbar__badge--agents-off]="!board().allowAgents"
-          >
-            {{ board().allowAgents ? '🤖 Агенты: доступ' : '🚫 AI-агенты запрещены' }}
-          </span>
+        <div class="board-topbar__identity-body">
+          <div class="board-topbar__heading">
+            <h1 class="font-display board-topbar__title" [title]="board().title">{{ board().title }}</h1>
+            <button
+              type="button"
+              class="board-topbar__fav"
+              [class.board-topbar__fav--active]="board().isFavorite"
+              [attr.aria-pressed]="board().isFavorite"
+              [attr.aria-label]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+              [title]="board().isFavorite ? 'Убрать доску из избранного' : 'Добавить доску в избранное'"
+              (click)="toggleBoardFavorite.emit()"
+            >
+              {{ board().isFavorite ? '⭐' : '☆' }}
+            </button>
+            <span
+              class="board-topbar__badge"
+              [class.board-topbar__badge--public]="board().privacy === 'PUBLIC'"
+              [class.board-topbar__badge--private]="board().privacy !== 'PUBLIC'"
+            >
+              {{ board().privacy === 'PUBLIC' ? '🌍' : '🔒' }} {{ privacyLabel() }}
+            </span>
+            <span
+              class="board-topbar__badge"
+              [class.board-topbar__badge--agents-on]="board().allowAgents"
+              [class.board-topbar__badge--agents-off]="!board().allowAgents"
+              [title]="
+                board().allowAgents
+                  ? 'AI-агенты и MCP имеют доступ к доске'
+                  : 'AI-агенты и MCP заблокированы для этой доски'
+              "
+            >
+              {{ board().allowAgents ? '🤖 Агенты' : '🚫 AI-агенты запрещены' }}
+            </span>
+          </div>
+          @if (boardDescription(); as desc) {
+            <p class="board-topbar__summary" [title]="desc">{{ desc }}</p>
+          }
         </div>
       </div>
 
       <div class="board-topbar__actions">
         <app-board-view-switch [mode]="viewMode()" (modeChange)="viewModeChange.emit($event)" />
-        <button type="button" class="board-topbar__chip" (click)="togglePinned.emit()">
+        <button
+          type="button"
+          class="board-topbar__chip"
+          [class.board-topbar__chip--active]="stackOpen()"
+          [attr.aria-pressed]="stackOpen()"
+          [title]="viewMode() === 'board' ? 'Избранные заметки и история' : 'Стек закреплённых заметок'"
+          (click)="togglePinned.emit()"
+        >
           {{ viewMode() === 'board' ? '⭐ Избранные' : '📌 Стек' }}
           <span class="board-topbar__count">{{ viewMode() === 'board' ? board().favoriteCount : board().pinnedCount }}</span>
         </button>
-        @if (viewMode() === 'board') {
+        <div class="board-topbar__tool-icons" role="group" aria-label="Управление доской">
           <button
             type="button"
-            class="board-topbar__chip"
-            [class.board-topbar__chip--active]="macrosOpen()"
-            [attr.aria-expanded]="macrosOpen()"
-            [attr.aria-controls]="macrosOpen() ? 'board-macros-panel' : null"
-            title="Макросы: музыка, фото, видео, календарь, todolist и идея"
-            (click)="toggleMacros.emit()"
+            class="board-topbar__icon board-topbar__icon--sm"
+            (click)="settings.emit()"
+            title="Настройки доски"
+            aria-label="Настройки доски"
           >
-            ⚡ Макросы
+            ⚙
           </button>
-        }
-        <button
-          type="button"
-          class="board-topbar__chip"
-          [disabled]="busy()"
-          (click)="syncSeasons.emit()"
-          title="Выгрузить все заметки в привязанный фид Lemon Seasons"
-        >
-          🍋 {{ busy() ? 'Синхронизация…' : 'Seasons' }}
-        </button>
-        <button type="button" class="board-topbar__chip" (click)="settings.emit()">⚙ Настройки</button>
-        <button
-          type="button"
-          class="board-topbar__chip"
-          aria-label="Свернуть шапку в компактную строку"
-          title="Свернуть шапку в компактную строку"
-          (click)="toggleCompact.emit()"
-        >
-          <span aria-hidden="true">⤡</span>
-          <span class="board-topbar__chip-label">Компактно</span>
-        </button>
-        <button
-          type="button"
-          class="board-topbar__chip"
-          aria-label="Скрыть все панели и шапку — останется чистый холст"
-          title="Скрыть все панели и шапку — останется чистый холст"
-          (click)="hidePanels.emit()"
-        >
-          <span aria-hidden="true">👁</span>
-          <span class="board-topbar__chip-label">Только холст</span>
-        </button>
+          <button
+            type="button"
+            class="board-topbar__icon board-topbar__icon--sm"
+            aria-label="Свернуть шапку в компактную строку"
+            title="Свернуть шапку в компактную строку"
+            (click)="toggleCompact.emit()"
+          >
+            ⤡
+          </button>
+          <button
+            type="button"
+            class="board-topbar__icon board-topbar__icon--sm"
+            aria-label="Скрыть все панели и шапку — останется чистый холст"
+            title="Только холст — скрыть все панели и шапку"
+            (click)="hidePanels.emit()"
+          >
+            👁
+          </button>
+        </div>
         @if (viewMode() !== 'feed') {
           <button type="button" class="board-topbar__cta" (click)="addNote.emit()">＋ Заметка</button>
         }
@@ -174,54 +199,39 @@
     </div>
 
     <div class="board-topbar__row board-topbar__row--meta">
-      <div class="board-topbar__meta">
-        <p class="board-topbar__summary" [title]="board().description">
-          {{ board().description || 'Ограниченный холст для идей, медиа и чек-листов' }}
-        </p>
-
-        <div class="board-topbar__stats">
-          <span>{{ board().notesCount }} заметок</span>
-          <span>⭐ {{ board().favoriteCount }} избранных</span>
-          @if (board().pinnedCount > 0) {
-            <span>📌 {{ board().pinnedCount }} закреплено</span>
-          }
-          @if (stats(); as summary) {
-            @if (summary.todo.total > 0) {
-              <span class="flex items-center gap-1.5">
-                <span class="board-topbar__track">
-                  <span class="board-topbar__track-fill" [style.width.%]="summary.todo.percent"></span>
-                </span>
-                <span class="font-mono">{{ summary.todo.completed }}/{{ summary.todo.total }} задач</span>
+      <div class="board-topbar__stats">
+        <span>{{ board().notesCount }} заметок</span>
+        <span>⭐ {{ board().favoriteCount }} избранных</span>
+        @if (board().pinnedCount > 0) {
+          <span>📌 {{ board().pinnedCount }} закреплено</span>
+        }
+        @if (stats(); as summary) {
+          @if (summary.todo.total > 0) {
+            <span class="flex items-center gap-1.5">
+              <span class="board-topbar__track">
+                <span class="board-topbar__track-fill" [style.width.%]="summary.todo.percent"></span>
               </span>
-            }
-          }
-          @if (members().length) {
-            <span class="flex items-center gap-1">
-              <span class="flex -space-x-1">
-                @for (member of members(); track member.profileId) {
-                  <span
-                    class="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-white bg-gradient-to-br from-pastel-lavender to-pastel-sky text-[7px] font-bold text-on-pastel-lavender"
-                    [title]="member.profileName || member.profileId"
-                    >{{ initials(member.profileName || member.profileId) }}</span
-                  >
-                }
-                @if (extraMembers() > 0) {
-                  <span class="board-topbar__more">+{{ extraMembers() }}</span>
-                }
-              </span>
-              <span>{{ board().members.length }} участн.</span>
+              <span class="font-mono">{{ summary.todo.completed }}/{{ summary.todo.total }} задач</span>
             </span>
           }
-          <span class="flex items-center gap-1" [title]="seasons()?.error || 'Lemon Seasons feed'">
-            <span
-              class="h-1.5 w-1.5 rounded-full"
-              [class.bg-emerald-500]="seasonsOnline()"
-              [class.bg-amber-400]="seasons() === null"
-              [class.bg-slate-300]="seasons() !== null && !seasonsOnline()"
-            ></span>
-            {{ seasonsLabel() }}
+        }
+        @if (members().length) {
+          <span class="flex items-center gap-1">
+            <span class="flex -space-x-1">
+              @for (member of members(); track member.profileId) {
+                <span
+                  class="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-white bg-gradient-to-br from-pastel-lavender to-pastel-sky text-[7px] font-bold text-on-pastel-lavender"
+                  [title]="member.profileName || member.profileId"
+                  >{{ initials(member.profileName || member.profileId) }}</span
+                >
+              }
+              @if (extraMembers() > 0) {
+                <span class="board-topbar__more">+{{ extraMembers() }}</span>
+              }
+            </span>
+            <span>{{ board().members.length }} участн.</span>
           </span>
-        </div>
+        }
       </div>
 
       <div class="board-topbar__panels" role="group" aria-label="Панели доски">
@@ -230,12 +240,23 @@
           class="board-topbar__chip board-topbar__chip--panel"
           [class.board-topbar__chip--active]="activePanel() === 'resources'"
           [attr.aria-expanded]="activePanel() === 'resources'"
-          [attr.aria-controls]="activePanel() === 'resources' ? 'board-panel-section' : null"
-          title="Panel1 · Ресурсы: интеграция Lemon Seasons"
+          [attr.aria-controls]="activePanel() === 'resources' ? 'board-resources-popup' : null"
+          [title]="'Ресурсы и интеграции · ' + seasonsLabel()"
           (click)="panelToggle.emit('resources')"
         >
           🧩 Ресурсы
-          <span class="board-topbar__count">{{ resourceCount() }}</span>
+          @if (board().seasonsEnabled) {
+            <span
+              class="h-1.5 w-1.5 rounded-full"
+              [class.bg-emerald-500]="seasonsOnline()"
+              [class.bg-amber-400]="seasons() === null"
+              [class.bg-slate-400]="seasons() !== null && !seasonsOnline()"
+              aria-hidden="true"
+            ></span>
+          }
+          @if (resourceCount() > 0) {
+            <span class="board-topbar__count">{{ resourceCount() }}</span>
+          }
         </button>
         <button
           type="button"
@@ -243,7 +264,7 @@
           [class.board-topbar__chip--active]="activePanel() === 'filters'"
           [attr.aria-expanded]="activePanel() === 'filters'"
           [attr.aria-controls]="activePanel() === 'filters' ? 'board-panel-section' : null"
-          title="Panel2 · Фильтры: персонаж, стиль, теги и закреплённые"
+          title="Фильтры: персонаж, стиль, теги и закреплённые"
           (click)="panelToggle.emit('filters')"
         >
           🎛️ Фильтры
@@ -257,7 +278,7 @@
           [class.board-topbar__chip--active]="activePanel() === 'daytime'"
           [attr.aria-expanded]="activePanel() === 'daytime'"
           [attr.aria-controls]="activePanel() === 'daytime' ? 'board-panel-section' : null"
-          [title]="'Panel3 · Время суток (' + activeDayTime().phaseLabel + ')'"
+          [title]="'Время суток (' + activeDayTime().phaseLabel + ')'"
           (click)="panelToggle.emit('daytime')"
         >
           {{ activeDayTime().phaseEmoji }} {{ activeDayTime().timeLabel }}

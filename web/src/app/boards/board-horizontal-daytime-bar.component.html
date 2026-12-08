@@ -79,7 +79,7 @@
       />
       <button
         type="button"
-        class="hline-btn"
+        class="hline-btn hline-daytime-bar__play"
         [class.is-active]="s.playing"
         (click)="action.emit({ type: 'togglePlay' })"
         [title]="s.playing ? 'Остановить цикл дня' : 'Медленно проиграть цикл дня (луна ↔ солнце)'"

@@ -1,2 +1,2 @@
-/** A tool panel is either pinned to a side rail or expanded as a section under the header. */
-export type BoardPanelLayout = 'dock' | 'section';
+/** A tool panel is pinned to a side rail, expanded under the header, or shown as a floating popup. */
+export type BoardPanelLayout = 'dock' | 'section' | 'popup';

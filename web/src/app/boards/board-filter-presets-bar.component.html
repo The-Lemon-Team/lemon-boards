@@ -1,0 +1,84 @@
+<nav class="board-presets-bar board-scroll--compact" aria-label="Умные папки и пресеты фильтров">
+  <button
+    type="button"
+    class="board-preset-chip"
+    [class.is-active]="!hasActiveFilters()"
+    (click)="selectPreset.emit(null)"
+    title="Показать все сообщения"
+  >
+    <span>🗂️</span>
+    <span>Все</span>
+    <span class="board-preset-chip__count">{{ totalCount() }}</span>
+  </button>
+
+  @for (preset of presets(); track preset.id) {
+    <div class="board-preset-chip-wrap" [class.is-active]="activePresetId() === preset.id">
+      <button
+        type="button"
+        class="board-preset-chip"
+        [class.is-active]="activePresetId() === preset.id"
+        (click)="selectPreset.emit(activePresetId() === preset.id ? null : preset)"
+        [title]="'Пресет: ' + preset.name"
+      >
+        <span>{{ preset.icon }}</span>
+        <span>{{ preset.name }}</span>
+        <span class="board-preset-chip__count">{{ presetCounts()[preset.id] }}</span>
+      </button>
+      @if (canManage()) {
+        <button
+          type="button"
+          class="board-preset-chip__del"
+          (click)="$event.stopPropagation(); removePreset.emit(preset.id)"
+          [title]="'Удалить пресет «' + preset.name + '»'"
+          aria-label="Удалить пресет"
+        >
+          ✕
+        </button>
+      }
+    </div>
+  }
+
+  @if (canManage() && !creating()) {
+    <button
+      type="button"
+      class="board-preset-chip board-preset-chip--add"
+      (click)="openCreate()"
+      [title]="hasActiveFilters() ? 'Сохранить текущий фильтр как глобальную папку доски' : 'Создать новую папку-тег для всей доски'"
+    >
+      ＋ Папка
+    </button>
+  }
+
+  @if (creating()) {
+    <form class="board-preset-create" (submit)="$event.preventDefault(); submitCreate()">
+      <div class="board-preset-create__icons">
+        @for (ic of icons; track ic) {
+          <button
+            type="button"
+            class="board-preset-create__icon"
+            [class.is-active]="draftIcon() === ic"
+            (click)="draftIcon.set(ic)"
+          >
+            {{ ic }}
+          </button>
+        }
+      </div>
+      <input
+        type="text"
+        class="board-preset-create__input"
+        placeholder="Название папки (или #тег)..."
+        [value]="draftName()"
+        (input)="onNameInput($event)"
+        (keydown.escape)="cancelCreate()"
+        maxlength="48"
+        autofocus
+      />
+      <button type="submit" class="board-preset-create__save" [disabled]="!draftName().trim()">
+        Сохранить
+      </button>
+      <button type="button" class="board-preset-create__cancel" (click)="cancelCreate()" aria-label="Отмена">
+        ✕
+      </button>
+    </form>
+  }
+</nav>

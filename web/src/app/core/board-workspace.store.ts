@@ -1,6 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { registerRealActorAvatars } from '@lemon/universe-ui';
 import {
   BoardActor,
+  BoardDesktopConfig,
+  BoardFilterPreset,
+  BoardFilterPresetCriteria,
   BoardMemberInput,
   BoardNoteView,
   BoardView,
@@ -38,6 +42,37 @@ interface DeletedNoteUndoEntry {
   index: number;
   boardSlug: string;
   toastId: number;
+}
+
+export function filterNotesByCriteria(
+  notes: readonly BoardNoteView[],
+  criteria: WorkspaceFilters | BoardFilterPresetCriteria,
+): BoardNoteView[] {
+  const needle = (criteria.search ?? '').trim().toLowerCase();
+  const hasAny = Boolean(
+    criteria.tag ||
+      criteria.actorId ||
+      criteria.style ||
+      criteria.pinnedOnly ||
+      criteria.favoriteOnly ||
+      needle,
+  );
+  if (!hasAny) {
+    return notes.filter((note) => !note.hiddenAt);
+  }
+  return notes.filter((note) => {
+    if (note.hiddenAt) return false;
+    if (criteria.tag && !note.tags.some((tag) => isSameTag(tag, criteria.tag!))) return false;
+    if (criteria.actorId && note.actorId !== criteria.actorId) return false;
+    if (criteria.style && note.style !== criteria.style) return false;
+    if (criteria.pinnedOnly && !note.isPinned) return false;
+    if (criteria.favoriteOnly && !note.isFavorite) return false;
+    if (needle) {
+      const haystack = `${note.title ?? ''} ${note.content} ${note.tags.join(' ')} ${note.actorName}`.toLowerCase();
+      if (!haystack.includes(needle)) return false;
+    }
+    return true;
+  });
 }
 
 const DEFAULT_FILTERS: WorkspaceFilters = {
@@ -113,26 +148,25 @@ export class BoardWorkspaceStore {
       .sort((a, b) => (b.favoritedAt || '').localeCompare(a.favoritedAt || '')),
   );
 
-  readonly visibleNotes = computed(() => {
-    const notes = this.notes();
-    if (!this.hasActiveFilters()) {
-      return notes.filter((note) => !note.hiddenAt);
-    }
-    const filters = this.filters();
-    const needle = filters.search.trim().toLowerCase();
-    return notes.filter((note) => {
-      if (note.hiddenAt) return false;
-      if (filters.tag && !note.tags.some((tag) => isSameTag(tag, filters.tag!))) return false;
-      if (filters.actorId && note.actorId !== filters.actorId) return false;
-      if (filters.style && note.style !== filters.style) return false;
-      if (filters.pinnedOnly && !note.isPinned) return false;
-      if (filters.favoriteOnly && !note.isFavorite) return false;
-      if (needle) {
-        const haystack = `${note.title ?? ''} ${note.content} ${note.tags.join(' ')} ${note.actorName}`.toLowerCase();
-        if (!haystack.includes(needle)) return false;
+  readonly visibleNotes = computed(() => filterNotesByCriteria(this.notes(), this.filters()));
+
+  readonly activePresetId = computed(() => {
+    const presets = this.board()?.filterPresets ?? [];
+    const cur = this.filters();
+    for (const preset of presets) {
+      const c = preset.criteria;
+      if (
+        (c.tag ?? null) === cur.tag &&
+        (c.actorId ?? null) === cur.actorId &&
+        (c.style ?? null) === cur.style &&
+        Boolean(c.pinnedOnly) === cur.pinnedOnly &&
+        Boolean(c.favoriteOnly) === cur.favoriteOnly &&
+        (c.search ?? '').trim() === cur.search.trim()
+      ) {
+        return preset.id;
       }
-      return true;
-    });
+    }
+    return null;
   });
 
   readonly tags = computed(() => {
@@ -201,6 +235,7 @@ export class BoardWorkspaceStore {
         this.totalNotes.set(notes.length);
         this.hasMoreNotes.set(false);
         this.fullLoaded = true;
+        registerRealActorAvatars(actors);
         this.actors.set(actors);
         this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
       } else {
@@ -214,6 +249,7 @@ export class BoardWorkspaceStore {
         this.totalNotes.set(page.total);
         this.hasMoreNotes.set(page.hasMore);
         this.fullLoaded = !page.hasMore;
+        registerRealActorAvatars(actors);
         this.actors.set(actors);
         this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
       }
@@ -321,6 +357,54 @@ export class BoardWorkspaceStore {
 
   resetFilters(): void {
     this.filters.set({ ...DEFAULT_FILTERS });
+  }
+
+  applyFilterPreset(preset: BoardFilterPreset | null): void {
+    if (!preset) {
+      this.resetFilters();
+      return;
+    }
+    this.setFilter({
+      tag: preset.criteria.tag ?? null,
+      actorId: preset.criteria.actorId ?? null,
+      style: preset.criteria.style ?? null,
+      pinnedOnly: Boolean(preset.criteria.pinnedOnly),
+      favoriteOnly: Boolean(preset.criteria.favoriteOnly),
+      search: preset.criteria.search ?? '',
+    });
+  }
+
+  async saveFilterPresets(filterPresets: BoardFilterPreset[]): Promise<boolean> {
+    return this.saveBoard({ filterPresets });
+  }
+
+  async saveDesktopConfig(patch: Partial<BoardDesktopConfig>): Promise<boolean> {
+    const board = this.board();
+    if (!board) return false;
+    const next: BoardDesktopConfig = {
+      ...board.desktopConfig,
+      ...patch,
+    };
+    this.board.update((b) => (b ? { ...b, desktopConfig: next } : b));
+    return this.saveBoard({ desktopConfig: next });
+  }
+
+  async arrangeNotes(moves: Array<{ note: BoardNoteView; x: number; y: number }>): Promise<void> {
+    if (!moves.length) return;
+    const byId = new Map(moves.map((m) => [m.note.id, m]));
+    this.notes.update((list) =>
+      list.map((item) => {
+        const target = byId.get(item.id);
+        return target ? { ...item, x: target.x, y: target.y } : item;
+      }),
+    );
+    const results = await Promise.allSettled(
+      moves.map((m) => this.api.moveNote(m.note.id, { x: m.x, y: m.y, bringToFront: false })),
+    );
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed > 0) {
+      this.toast.error(`Не удалось сохранить координаты для ${failed} карточек`);
+    }
   }
 
   selectActor(actorId: string | null): void {

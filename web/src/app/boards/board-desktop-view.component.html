@@ -1,0 +1,154 @@
+<div
+  #desktopStage
+  class="board-stage"
+  [style]="styleVars()"
+  [class.pattern-grid]="pattern() === 'grid'"
+  [class.pattern-dots]="pattern() === 'dots'"
+  [class.pattern-waves]="pattern() === 'waves'"
+  [class.pattern-stars]="pattern() === 'stars'"
+>
+  <div class="board-backdrop">
+    @if (celestialOrb(); as orb) {
+      <div class="board-backdrop__sky">
+        <app-board-celestial-orb
+          [orb]="orb"
+          [showRays]="showRays()"
+          [timeLabel]="dayTime()?.timeLabel || '12:00'"
+          [interactive]="false"
+        />
+      </div>
+    }
+    <app-board-scenery
+      [preset]="effectiveStyle().preset"
+      [hideCelestial]="true"
+      [nightFactor]="nightFactor()"
+    />
+  </div>
+
+  <div class="board-stage__center">
+    <div
+      #desktopScale
+      class="board-scale"
+      [style.width.px]="boardWidth()"
+      [style.height.px]="boardHeight()"
+    >
+      <div
+        #desktopSurface
+        class="board-surface board-surface--full"
+        [style.width.px]="boardWidth()"
+        [style.height.px]="boardHeight()"
+        [style]="styleVars()"
+        [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'"
+      >
+        @for (widget of widgets(); track widget.id) {
+          <div
+            class="note-anchor desktop-widget-anchor"
+            [style.left.px]="widget.x"
+            [style.top.px]="widget.y"
+            [style.zIndex]="30"
+            [appBoardDrag]="widget"
+            [boardWidth]="boardWidth()"
+            [boardHeight]="boardHeight()"
+            (moved)="moveWidget(widget, $event)"
+          >
+            <app-board-desktop-widget
+              [widget]="widget"
+              [notes]="widget.kind === 'ALL_NOTES_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
+              [presets]="board().filterPresets"
+              [pinnedNoteIds]="config().pinnedNoteIds"
+              [hideNotes]="hideNotes()"
+              [dayTime]="dayTime()"
+              [weatherLocation]="board().timelineAppearance.weatherLocation ?? null"
+              [canManage]="canManage()"
+              [canPost]="canPost()"
+              [canPin]="canPin()"
+              [dropHighlight]="dropTargetWidgetId() === widget.id"
+              (removeWidget)="removeWidget($event)"
+              (updateWidget)="updateWidget($event)"
+              (toggleNoteOnDesktop)="toggleNoteOnDesktop($event)"
+              (openModal)="openModal.emit($event)"
+              (edit)="noteEdit.emit($event)"
+              (removeNote)="noteDelete.emit($event)"
+              (pin)="notePin.emit($event)"
+              (favorite)="noteFavorite.emit($event)"
+              (reply)="noteReply.emit($event)"
+              (crossRefClick)="crossRefClick.emit($event)"
+              (tagClick)="tagClick.emit($event)"
+              (todoToggle)="todoToggle.emit($event)"
+            />
+          </div>
+        }
+
+        @for (note of visibleDesktopNotes(); track note.id) {
+          <div
+            class="note-anchor"
+            [class.animate-note-in]="recentNoteId() === note.id"
+            [class.note-anchor--focused]="focusedNoteId() === note.id"
+            [attr.data-note-id]="note.id"
+            [style.left.px]="note.x"
+            [style.top.px]="note.y"
+            [style.zIndex]="note.zIndex"
+            [appBoardDrag]="note"
+            [boardWidth]="boardWidth()"
+            [boardHeight]="boardHeight()"
+            (dragHover)="onNoteDragHover($event)"
+            (moved)="onNoteMoved(note, $event)"
+            (activated)="noteActivated.emit($event)"
+          >
+            <app-board-note-card
+              [note]="note"
+              variant="canvas"
+              [showPin]="false"
+              [showFavorite]="true"
+              [canPin]="canPin()"
+              [canFavorite]="canPost()"
+              [canReply]="canPost()"
+              [canInspect]="true"
+              [canStash]="canManage()"
+              [canEdit]="canPost()"
+              [canDelete]="canPost()"
+              (inspect)="noteInspect.emit($event)"
+              (stash)="stashNoteToStack($event)"
+              (reply)="noteReply.emit($event)"
+              (edit)="noteEdit.emit($event)"
+              (remove)="noteDelete.emit($event)"
+              (pin)="notePin.emit($event)"
+              (favorite)="noteFavorite.emit($event)"
+              (crossRefClick)="crossRefClick.emit($event)"
+              (tagClick)="tagClick.emit($event)"
+              (todoToggle)="todoToggle.emit($event)"
+            />
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+
+  <div class="board-canvas-controls" data-no-drag>
+    @if (canManage()) {
+      <button
+        type="button"
+        class="board-canvas-ctrl"
+        [class.is-active]="hideNotes()"
+        (click)="toggleHideNotes()"
+        title="Скрыть отдельные сообщения с рабочего стола (они останутся в стопке «Все Notes»)"
+      >
+        {{ hideNotes() ? '🙈 Сообщения скрыты' : '👁️ Скрыть сообщения' }}
+      </button>
+      <button type="button" class="board-canvas-ctrl" (click)="addWidget('ALL_NOTES_STACK')" title="Добавить стопку «Все Notes»">
+        ＋ 📚 Все Notes
+      </button>
+      <button type="button" class="board-canvas-ctrl" (click)="addWidget('FILTER_STACK')" title="Добавить стопку по пресету фильтра">
+        ＋ 🗂️ Стек фильтра
+      </button>
+      <button type="button" class="board-canvas-ctrl" (click)="addWidget('MEDIA_GALLERY')" title="Добавить галерею медиа">
+        ＋ 🖼️ Галерея
+      </button>
+      <button type="button" class="board-canvas-ctrl" (click)="addWidget('WEATHER_SATELLITE')" title="Добавить спутник погоды">
+        ＋ 🌤️ Погода
+      </button>
+    } @else {
+      <span class="board-canvas-ctrl">🖥️ Рабочий стол · {{ hideNotes() ? 'Сообщения в стопке' : 'Виджеты и заметки' }}</span>
+    }
+  </div>
+</div>

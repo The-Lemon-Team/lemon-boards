@@ -1,16 +1,17 @@
 <aside
   class="board-island board-tool-panel board-tool-panel--resources"
   [class.board-tool-panel--section]="layout() === 'section'"
+  [class.board-tool-panel--popup]="layout() === 'popup'"
   aria-label="Ресурсы доски"
 >
   <header class="board-tool-panel__head">
     <span class="board-tool-panel__icon" aria-hidden="true">🧩</span>
     <div class="min-w-0 flex-1">
-      <h2 class="board-tool-panel__title">Panel1 · Ресурсы</h2>
+      <h2 id="board-resources-title" class="board-tool-panel__title">Ресурсы</h2>
       <p class="board-tool-panel__subtitle">{{ activeCount() }} подключено · {{ modeLabel() }}</p>
     </div>
     @if (closable()) {
-      <button type="button" class="board-tool-panel__close" (click)="close.emit()" aria-label="Свернуть панель" title="Свернуть">
+      <button type="button" class="board-tool-panel__close" (click)="close.emit()" aria-label="Закрыть" title="Закрыть">
         ✕
       </button>
     }
@@ -54,14 +55,16 @@
     }
 
     @if (canManage()) {
-      <button type="button" class="board-tool-panel__action" (click)="configure.emit()">
-        ⚙ Настроить интеграции
-      </button>
-      @if (board().seasonsEnabled) {
-        <button type="button" class="board-tool-panel__action" (click)="syncSeasons.emit()">
-          🍋 Синхронизировать Seasons
+      <div class="board-tool-panel__actions-stack">
+        @if (board().seasonsEnabled) {
+          <button type="button" class="board-tool-panel__action" [disabled]="busy()" (click)="syncSeasons.emit()">
+            🍋 {{ busy() ? 'Синхронизация…' : 'Синхронизировать Seasons' }}
+          </button>
+        }
+        <button type="button" class="board-tool-panel__action" (click)="configure.emit()">
+          ⚙ Настроить интеграции
         </button>
-      }
+      </div>
     } @else {
       <p class="board-tool-panel__hint">Интеграциями управляет владелец или редактор доски.</p>
     }

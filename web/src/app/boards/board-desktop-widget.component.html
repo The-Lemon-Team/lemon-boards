@@ -1,0 +1,178 @@
+<article class="dwidget" [class.is-drop-target]="dropHighlight()" [style.width.px]="widget().width">
+  @if (dropHighlight()) {
+    <div class="dwidget__drop-hint" aria-hidden="true">
+      📥 Отпустите, чтобы убрать в стопку
+    </div>
+  }
+  <header class="dwidget__head">
+    <span class="dwidget__icon" aria-hidden="true">
+      @switch (widget().kind) {
+        @case ('ALL_NOTES_STACK') { 📚 }
+        @case ('FILTER_STACK') { 🗂️ }
+        @case ('MEDIA_GALLERY') { 🖼️ }
+        @case ('WEATHER_SATELLITE') { 🌤️ }
+      }
+    </span>
+    <div class="min-w-0 flex-1">
+      <h3 class="font-display truncate text-[12px] font-bold leading-tight">{{ widget().title }}</h3>
+      @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') {
+        <p class="text-[10px] opacity-70">{{ stackNotes().length }} сообщений в стопке</p>
+      } @else if (widget().kind === 'MEDIA_GALLERY') {
+        <p class="text-[10px] opacity-70">{{ galleryEntries().length }} медиа-элементов</p>
+      } @else {
+        <p class="text-[10px] opacity-70">{{ weatherLocation() || widget().location || 'Орбита доски' }}</p>
+      }
+    </div>
+
+    @if (canManage()) {
+      <button
+        type="button"
+        class="dwidget__close"
+        data-no-drag
+        (click)="$event.stopPropagation(); removeWidget.emit(widget().id)"
+        title="Убрать виджет с рабочего стола"
+        aria-label="Убрать виджет"
+      >
+        ✕
+      </button>
+    }
+  </header>
+
+  @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') {
+    <div class="dwidget__body">
+      @if (widget().kind === 'FILTER_STACK' && presets().length) {
+        <div class="mb-2" data-no-drag>
+          <select class="dwidget__select" [value]="widget().presetId || ''" (change)="onPresetSelect($event)">
+            <option value="">Все видимые сообщения</option>
+            @for (preset of presets(); track preset.id) {
+              <option [value]="preset.id">{{ preset.icon }} {{ preset.name }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      @if (activeNote(); as note) {
+        <div class="dwidget__stack">
+          @if (stackNotes().length > 2) {
+            <span class="hline-cluster__layer hline-cluster__layer--back" aria-hidden="true"></span>
+          }
+          @if (stackNotes().length > 1) {
+            <span class="hline-cluster__layer hline-cluster__layer--mid" aria-hidden="true"></span>
+          }
+          <div class="dwidget__stack-front">
+            <app-board-note-card
+              [note]="note"
+              variant="horizontal-bubble"
+              [fluid]="true"
+              [canPin]="canPin() && note.isEditable !== false"
+              [canFavorite]="note.isEditable !== false"
+              [canReply]="canPost() && note.isEditable !== false"
+              [canInspect]="true"
+              [canEdit]="canPost() && note.isEditable !== false"
+              [canDelete]="canPost() && note.isEditable !== false"
+              (inspect)="inspectStack()"
+              (edit)="edit.emit($event)"
+              (remove)="removeNote.emit($event)"
+              (pin)="pin.emit($event)"
+              (favorite)="favorite.emit($event)"
+              (reply)="reply.emit($event)"
+              (crossRefClick)="crossRefClick.emit($event)"
+              (tagClick)="tagClick.emit($event)"
+              (todoToggle)="todoToggle.emit($event)"
+            />
+          </div>
+        </div>
+
+        <footer class="dwidget__stack-bar" data-no-drag>
+          @if (stackNotes().length > 1) {
+            <div class="hline-cluster__pager">
+              <button type="button" (click)="stepStack(-1)" aria-label="Предыдущая в стопке">‹</button>
+              <span>{{ clampedIndex() + 1 }}/{{ stackNotes().length }}</span>
+              <button type="button" (click)="stepStack(1)" aria-label="Следующая в стопке">›</button>
+            </div>
+          }
+          <button
+            type="button"
+            class="dwidget__btn"
+            (click)="inspectStack()"
+            title="Открыть всю стопку для просмотра и поиска"
+          >
+            ⤢ Стопка
+          </button>
+          @if (hideNotes()) {
+            <button
+              type="button"
+              class="dwidget__btn dwidget__btn--accent"
+              [class.is-active]="pinnedNoteIds().includes(note.id)"
+              (click)="toggleNoteOnDesktop.emit(note)"
+              [title]="pinnedNoteIds().includes(note.id) ? 'Убрать карточку обратно в стопку' : 'Достать эту карточку на рабочий стол'"
+            >
+              {{ pinnedNoteIds().includes(note.id) ? '📥 В стопку' : '📤 На стол' }}
+            </button>
+          }
+        </footer>
+      } @else {
+        <p class="dwidget__empty">В этой стопке пока пусто</p>
+      }
+    </div>
+  } @else if (widget().kind === 'MEDIA_GALLERY') {
+    <div class="dwidget__body" data-no-drag>
+      @if (visibleGalleryEntries().length) {
+        <div class="dwidget__gallery-grid">
+          @for (item of visibleGalleryEntries(); track item.media.id + item.note.id) {
+            <button
+              type="button"
+              class="dwidget__media-tile"
+              (click)="inspectMediaNote(item.note)"
+              [title]="item.media.caption || item.media.filename || item.note.title || item.note.actorName"
+            >
+              @if (item.media.kind === 'IMAGE') {
+                <img [src]="item.media.thumbnailUrl || item.media.url" [alt]="item.media.filename || 'media'" class="h-full w-full object-cover" />
+              } @else {
+                <span class="text-lg">{{ item.media.kind === 'VIDEO' ? '🎬' : '🎧' }}</span>
+                <span class="truncate px-1 text-[9px]">{{ item.media.filename || item.media.kind }}</span>
+              }
+            </button>
+          }
+        </div>
+        @if (galleryTotalPages() > 1) {
+          <div class="mt-2 flex items-center justify-between text-[10px]">
+            <button type="button" class="dwidget__btn" (click)="stepGallery(-1)">‹ Пред.</button>
+            <span class="font-mono opacity-75">{{ galleryPage() + 1 }} / {{ galleryTotalPages() }}</span>
+            <button type="button" class="dwidget__btn" (click)="stepGallery(1)">След. ›</button>
+          </div>
+        }
+      } @else {
+        <p class="dwidget__empty">В заметках пока нет фото, видео или аудио</p>
+      }
+    </div>
+  } @else {
+    <div class="dwidget__body">
+      <div class="dwidget__weather-hero">
+        <span class="text-2xl" aria-hidden="true">{{ dayTimeSnapshot().phaseEmoji }}</span>
+        <div class="min-w-0 flex-1">
+          <p class="font-display text-[13px] font-bold">{{ dayTimeSnapshot().timeLabel }} · {{ dayTimeSnapshot().phaseLabel }}</p>
+          <p class="text-[10px] opacity-75">Режим: {{ dayTimeSnapshot().mode === 'manual' ? 'ручной' : 'живое время' }}</p>
+        </div>
+      </div>
+
+      @if (latestAtmosphere(); as atmo) {
+        @if (atmo.weather; as wx) {
+          <div class="dwidget__weather-row">
+            <span>{{ wx.icon || '🌤️' }}</span>
+            <span class="font-semibold">{{ wx.temperatureC }}° {{ wx.label || wx.condition }}</span>
+            <span class="truncate opacity-70">· {{ wx.locationName }}</span>
+          </div>
+        }
+        @if (atmo.worldMoment; as wm) {
+          <div class="dwidget__weather-row">
+            <span>{{ wm.icon || '✨' }}</span>
+            <span class="truncate">{{ wm.title }}</span>
+          </div>
+        }
+      } @else {
+        <p class="dwidget__empty mt-2">Нет свежих погодных снимков в заметках</p>
+      }
+    </div>
+  }
+</article>

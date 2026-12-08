@@ -28,9 +28,8 @@ export class BoardTopbarComponent {
   readonly board = input.required<BoardView>();
   readonly seasons = input<BoardSeasonsStatus | null>(null);
   readonly stats = input<BoardStatsView | null>(null);
-  readonly busy = input(false);
   readonly activePanel = input<BoardHeaderPanel | null>(null);
-  readonly macrosOpen = input(false);
+  readonly stackOpen = input(false);
   readonly resourceCount = input(0);
   readonly activeFilterCount = input(0);
   readonly viewMode = input<BoardViewMode>('board');
@@ -39,9 +38,7 @@ export class BoardTopbarComponent {
   readonly compact = input(false);
 
   readonly settings = output<void>();
-  readonly syncSeasons = output<void>();
   readonly togglePinned = output<void>();
-  readonly toggleMacros = output<void>();
   readonly addNote = output<void>();
   readonly panelToggle = output<BoardHeaderPanel>();
   readonly viewModeChange = output<BoardViewMode>();
@@ -50,6 +47,7 @@ export class BoardTopbarComponent {
   readonly toggleBoardFavorite = output<void>();
 
   readonly privacyLabel = computed(() => (this.board().privacy === 'PUBLIC' ? 'Публичная' : 'Приватная'));
+  readonly boardDescription = computed(() => this.board().description?.trim() ?? '');
   readonly members = computed(() => this.board().members.slice(0, 5));
   readonly extraMembers = computed(() => Math.max(0, this.board().members.length - 5));
   readonly seasonsOnline = computed(() => this.seasons()?.connected === true);

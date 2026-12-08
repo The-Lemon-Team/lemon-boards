@@ -1,7 +1,7 @@
 import { BoardMode } from '@lemon/boards-sdk';
 
 /** Presentation modes of a unified Lemon Board workspace. */
-export type BoardViewMode = 'board' | 'feed' | 'horizontal' | 'diary';
+export type BoardViewMode = 'board' | 'feed' | 'horizontal' | 'diary' | 'desktop';
 
 export interface BoardViewModeMeta {
   id: BoardViewMode;
@@ -38,20 +38,28 @@ export const BOARD_VIEW_MODES: readonly BoardViewModeMeta[] = [
     boardMode: 'DIARY',
     label: 'Дневник',
     icon: '📓',
-    hint: 'Хроника по дням с поиском, чатом и подгрузкой при прокрутке',
+    hint: 'Хроника по дням с поиском, быстрой записью и подгрузкой при прокрутке',
+  },
+  {
+    id: 'desktop',
+    boardMode: 'DESKTOP',
+    label: 'Рабочий стол',
+    icon: '🖥️',
+    hint: 'Рабочий стол с виджетами, стопкой «Все Notes», галереей и скрытием заметок',
   },
 ];
 
 const STORAGE_KEY_PREFIX = 'lemon-boards:view-mode:';
 
 export function isBoardViewMode(value: string | null | undefined): value is BoardViewMode {
-  return value === 'board' || value === 'feed' || value === 'horizontal' || value === 'diary';
+  return value === 'board' || value === 'feed' || value === 'horizontal' || value === 'diary' || value === 'desktop';
 }
 
 export function boardModeToViewMode(mode?: BoardMode | null, fallbackKind?: string | null): BoardViewMode {
   if (mode === 'VERTICAL_TIMELINE') return 'feed';
   if (mode === 'HORIZONTAL_TIMELINE') return 'horizontal';
   if (mode === 'DIARY') return 'diary';
+  if (mode === 'DESKTOP') return 'desktop';
   if (fallbackKind === 'TIMELINE') return 'diary';
   return 'board';
 }
@@ -60,6 +68,7 @@ export function viewModeToBoardMode(mode: BoardViewMode): BoardMode {
   if (mode === 'feed') return 'VERTICAL_TIMELINE';
   if (mode === 'horizontal') return 'HORIZONTAL_TIMELINE';
   if (mode === 'diary') return 'DIARY';
+  if (mode === 'desktop') return 'DESKTOP';
   return 'SIMPLE';
 }
 
