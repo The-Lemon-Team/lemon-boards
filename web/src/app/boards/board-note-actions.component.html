@@ -1,0 +1,100 @@
+<div
+  [class]="compact() ? 'hbubble__actions' : 'note-card__actions -mr-1 flex items-center gap-0.5'"
+  data-no-drag
+  (dblclick)="$event.stopPropagation()"
+>
+  @if (compact() && canInspect()) {
+    <button
+      type="button"
+      class="flex h-5 w-5 items-center justify-center rounded-full text-[10px] transition hover:bg-black/10"
+      title="Открыть полностью"
+      aria-label="Открыть полностью"
+      (click)="$event.stopPropagation(); inspect.emit(note())"
+    >
+      ⤢
+    </button>
+  }
+  @if (showFavorite()) {
+    <button
+      type="button"
+      [class]="compact()
+        ? 'flex h-5 w-5 items-center justify-center rounded-full text-[11px] transition hover:bg-amber-400/20 disabled:opacity-30'
+        : 'flex h-6 w-6 items-center justify-center rounded-lg text-[12px] transition hover:bg-amber-400/15 disabled:opacity-30'"
+      [disabled]="!canFavorite()"
+      [title]="note().isFavorite ? 'Убрать из избранного' : 'В избранное'"
+      [attr.aria-pressed]="note().isFavorite"
+      (click)="$event.stopPropagation(); favorite.emit(note())"
+    >
+      {{ note().isFavorite ? '⭐' : '☆' }}
+    </button>
+  }
+  @if (showPin()) {
+    <button
+      type="button"
+      [class]="compact()
+        ? 'flex h-5 w-5 items-center justify-center rounded-full text-[10px] transition hover:bg-black/10 disabled:opacity-30'
+        : 'flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5 disabled:opacity-30'"
+      [disabled]="!canPin()"
+      [title]="note().isPinned ? 'Открепить' : 'Закрепить'"
+      [attr.aria-pressed]="note().isPinned"
+      (click)="$event.stopPropagation(); pin.emit(note())"
+    >
+      {{ note().isPinned ? '📌' : '📍' }}
+    </button>
+  }
+  @if (canReply()) {
+    <button
+      type="button"
+      [class]="compact()
+        ? 'flex h-5 w-5 items-center justify-center rounded-full text-[10px] transition hover:bg-black/10'
+        : 'flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5'"
+      title="Ответить на сообщение"
+      (click)="$event.stopPropagation(); reply.emit(note())"
+    >
+      ↩
+    </button>
+  }
+  @if (canEdit()) {
+    <button
+      type="button"
+      [class]="compact()
+        ? 'flex h-5 w-5 items-center justify-center rounded-full text-[10px] transition hover:bg-black/10'
+        : 'flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5'"
+      title="Редактировать"
+      (click)="$event.stopPropagation(); edit.emit(note())"
+    >
+      ✎
+    </button>
+  }
+  @if (canStash()) {
+    <button
+      type="button"
+      [class]="compact()
+        ? 'flex h-5 w-5 items-center justify-center rounded-full text-[10px] transition hover:bg-amber-400/20'
+        : 'flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-amber-400/20'"
+      [title]="stashTitle()"
+      [attr.aria-label]="stashTitle()"
+      (click)="$event.stopPropagation(); stash.emit(note())"
+    >
+      📥
+    </button>
+  }
+  @if (canDelete()) {
+    <button
+      type="button"
+      class="flex items-center justify-center transition"
+      [class]="armedDelete()
+        ? (compact()
+            ? 'hbubble__del--armed h-5 rounded-full bg-rose-500 px-2 text-[10px] font-bold text-white hover:bg-rose-600'
+            : 'h-6 rounded-lg bg-rose-500 px-2 text-[11px] font-bold text-white hover:bg-rose-600')
+        : (compact()
+            ? 'h-5 w-5 rounded-full text-[10px] text-rose-500/80 hover:bg-rose-500/15 hover:text-rose-600'
+            : 'h-6 w-6 rounded-lg text-[11px] text-rose-500/80 hover:bg-rose-500/15 hover:text-rose-600')"
+      [title]="armedDelete() ? 'Нажмите ещё раз, чтобы удалить заметку навсегда' : removeTitle()"
+      [attr.aria-label]="armedDelete() ? 'Подтвердить удаление' : removeTitle()"
+      (click)="onRemoveClick($event)"
+    >
+      {{ armedDelete() ? 'Удалить?' : removeIcon() }}
+    </button>
+  }
+</div>

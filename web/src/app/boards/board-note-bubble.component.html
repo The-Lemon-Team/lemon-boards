@@ -1,0 +1,145 @@
+<app-board-note-actions
+  [note]="note()"
+  [compact]="true"
+  [showPin]="showPin()"
+  [showFavorite]="showFavorite()"
+  [canPin]="canPin()"
+  [canFavorite]="canFavorite()"
+  [canReply]="canReply()"
+  [canInspect]="canInspect()"
+  [canEdit]="canEdit()"
+  [canDelete]="canDelete()"
+  [canStash]="canStash()"
+  [removeTitle]="removeTitle()"
+  [removeIcon]="removeIcon()"
+  [confirmRemove]="confirmRemove()"
+  [stashTitle]="stashTitle()"
+  (inspect)="inspect.emit($event)"
+  (favorite)="favorite.emit($event)"
+  (pin)="pin.emit($event)"
+  (reply)="reply.emit($event)"
+  (edit)="edit.emit($event)"
+  (stash)="stash.emit($event)"
+  (remove)="remove.emit($event)"
+/>
+
+<header class="flex items-center gap-1.5 px-2.5 pb-1 pt-2">
+  <app-actor-avatar
+    [avatar]="note().actorAvatar || note().actorId"
+    [title]="note().actorName"
+    [accent]="note().actorAccent || 'violet'"
+    [size]="22"
+  />
+  <div class="min-w-0 flex-1 leading-tight">
+    <div class="flex items-center gap-1">
+      <span class="font-display truncate text-[11px] font-bold leading-tight">{{ note().actorName }}</span>
+      @if (note().subActorName) {
+        <span class="truncate text-[10px] opacity-75">· {{ note().subActorName }}</span>
+      }
+      @if (note().isFavorite) {
+        <span class="shrink-0 text-[10px]" title="В избранном">⭐</span>
+      }
+      @if (showPin() && note().isPinned) {
+        <span class="shrink-0 text-[10px]" title="Закреплено">📌</span>
+      }
+    </div>
+    <div class="flex items-center gap-1 truncate text-[9.5px]" [style.color]="'var(--board-ink-muted)'">
+      @if (showTime()) {
+        <span class="font-mono font-semibold">{{ when() }}</span>
+      }
+      @if (note().workstationUser) {
+        <span class="workstation-chip px-1.5 py-0 text-[8.5px]">{{ note().workstationUser }}</span>
+      }
+      @if (note().seasonsNoteId) {
+        <span title="Lemon Seasons">🍋</span>
+      }
+    </div>
+  </div>
+  @if (note().moodEmoji || note().statusEmoji) {
+    <span class="shrink-0 text-[12px] leading-none" aria-hidden="true">{{ note().moodEmoji || note().statusEmoji }}</span>
+  }
+</header>
+
+<div class="space-y-1 px-2.5 pb-2">
+  @if (note().replyToAuthorName || note().replyToTextSnippet) {
+    <div
+      class="truncate rounded border-l-2 border-amber-400/70 bg-black/[0.05] px-1.5 py-0.5 text-[9.5px]"
+      [style.color]="'var(--board-ink-muted)'"
+    >
+      ↩ {{ note().replyToAuthorName || 'Ответ' }}: {{ note().replyToTextSnippet || '…' }}
+    </div>
+  }
+  @if (note().title) {
+    <h4 class="hbubble__title font-display text-[11.5px] font-bold leading-snug">{{ note().title }}</h4>
+  }
+  @if (note().content) {
+    <div
+      class="hbubble__text markdown-lite break-words text-[11px] leading-[1.35]"
+      [style.color]="'var(--board-ink-muted)'"
+      [innerHTML]="note().content | noteMarkdown"
+    ></div>
+  }
+
+  <div class="hbubble__extras space-y-1 pt-0.5">
+    @if (note().worldMoment; as moment) {
+      <div class="hbubble__stamp" [title]="moment.summary || moment.title">
+        <span class="shrink-0">{{ moment.icon || '✨' }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ moment.title }}</span>
+      </div>
+    } @else {
+      @if (note().weather; as weather) {
+        <div class="hbubble__stamp" [title]="weather.locationName || 'Погода в момент записи'">
+          <span class="shrink-0">{{ weather.icon || '🌤️' }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ weather.temperatureC }}° {{ weather.label || weather.condition }}</span>
+        </div>
+      }
+    }
+
+    @if (note().media.length || note().todoItems.length || note().tags.length || note().linkUrl || (note().crossRefs && note().crossRefs.length) || (isCalendar() && eventLabel())) {
+      <div class="flex flex-wrap items-center gap-1 pt-0.5">
+        @if (isCalendar() && eventLabel()) {
+          <span class="text-[9px] font-semibold opacity-85">📅 {{ eventLabel() }}</span>
+        }
+        @if (firstImageMedia(); as thumb) {
+          <img [src]="thumb.thumbnailUrl || thumb.url" [alt]="thumb.filename || 'media'" class="h-4 w-4 rounded object-cover" />
+        }
+        @if (note().media.length) {
+          <span class="text-[9px] font-semibold opacity-80">📎 {{ note().media.length }}</span>
+        }
+        @if (note().todoItems.length) {
+          <span class="text-[9px] font-semibold opacity-80">✅ {{ note().todoStats.completed }}/{{ note().todoStats.total }}</span>
+        }
+        @if (note().linkUrl) {
+          <span class="text-[9px] opacity-80" [title]="note().linkTitle || note().linkUrl">🔗</span>
+        }
+        @if (note().crossRefs && note().crossRefs.length) {
+          <span class="text-[9px] opacity-80" [title]="note().crossRefs[0].targetBoardTitle">↗ {{ note().crossRefs.length }}</span>
+        }
+        @for (tag of bubbleTags(); track tag) {
+          <button
+            type="button"
+            class="tag-pill max-w-[110px] truncate px-1.5 py-0 text-[9px] leading-[15px] transition hover:opacity-80"
+            (click)="$event.stopPropagation(); tagClick.emit(tag)"
+            title="Фильтровать по тегу"
+          >
+            #{{ tag }}
+          </button>
+        }
+        @if (hiddenBubbleTags() > 0) {
+          @if (canInspect()) {
+            <button
+              type="button"
+              class="text-[9px] opacity-65 transition hover:opacity-100"
+              title="Показать все теги и текст"
+              (click)="$event.stopPropagation(); inspect.emit(note())"
+            >
+              +{{ hiddenBubbleTags() }}
+            </button>
+          } @else {
+            <span class="text-[9px] opacity-65">+{{ hiddenBubbleTags() }}</span>
+          }
+        }
+      </div>
+    }
+  </div>
+</div>

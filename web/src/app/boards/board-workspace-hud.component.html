@@ -1,0 +1,182 @@
+<div #topIsland class="board-top-island">
+  @if (headerCompact()) {
+    <app-board-header-substrate [dark]="activeBoardStyle()?.isDark ?? board().style.isDark" />
+  }
+  <div #topbarShell class="board-island board-topbar-shell pointer-events-auto" [class.board-topbar-shell--compact]="headerCompact()">
+    <app-board-topbar
+      [board]="board()"
+      [seasons]="seasons()"
+      [stats]="stats()"
+      [activePanel]="headerPanel()"
+      [stackOpen]="leftOpen()"
+      [resourceCount]="resourceCount()"
+      [activeFilterCount]="activeFilterCount()"
+      [viewMode]="viewMode()"
+      [dayTime]="dayTime()"
+      [compact]="headerCompact()"
+      (settings)="openSettings.emit()"
+      (togglePinned)="toggleLeft.emit()"
+      (addNote)="addNote.emit()"
+      (panelToggle)="panelToggle.emit($event)"
+      (viewModeChange)="viewModeChange.emit($event)"
+      (toggleCompact)="toggleCompact.emit()"
+      (hidePanels)="hideChrome.emit()"
+      (toggleBoardFavorite)="toggleBoardFavorite.emit()"
+    >
+      @if (headerCompact()) {
+        <app-board-search-island
+          compact-search
+          class="board-search-island-host--embedded"
+          [embedded]="true"
+          [search]="filters().search"
+          [resultCount]="visibleNotesCount()"
+          (searchChange)="searchChange.emit($event)"
+          (clear)="searchChange.emit('')"
+        />
+      }
+    </app-board-topbar>
+  </div>
+
+  @if (headerPanel() === 'filters' || headerPanel() === 'daytime') {
+    <div id="board-panel-section" class="board-panel-slot" role="region" aria-label="Панель доски">
+      @if (headerPanel() === 'daytime') {
+        @defer (when headerPanel() === 'daytime') {
+          <app-board-horizontal-daytime-bar
+            [state]="dayTime()"
+            layout="section"
+            [closable]="true"
+            (action)="dayTimeAction.emit($event)"
+            (close)="closePanel.emit()"
+          />
+        }
+      } @else {
+        @defer (when headerPanel() === 'filters') {
+          <app-board-toolbar
+            [filters]="filters()"
+            [tags]="tags()"
+            [actors]="actors()"
+            [hasActiveFilters]="hasActiveFilters()"
+            layout="section"
+            [closable]="true"
+            (actorChange)="filterPatch.emit({ actorId: $event })"
+            (styleChange)="filterPatch.emit({ style: $event })"
+            (favoriteToggle)="filterPatch.emit({ favoriteOnly: !filters().favoriteOnly })"
+            (pinnedToggle)="filterPatch.emit({ pinnedOnly: !filters().pinnedOnly })"
+            (tagToggle)="tagToggle.emit($event)"
+            (clear)="resetFilters.emit()"
+            (close)="closePanel.emit()"
+          />
+        }
+      }
+    </div>
+  }
+
+  @if (!headerCompact()) {
+    <app-board-search-island
+      [search]="filters().search"
+      [resultCount]="visibleNotesCount()"
+      (searchChange)="searchChange.emit($event)"
+      (clear)="searchChange.emit('')"
+    />
+  }
+
+  <app-board-filter-presets-bar
+    [presets]="board().filterPresets"
+    [notes]="notes()"
+    [filters]="filters()"
+    [activePresetId]="activePresetId()"
+    [hasActiveFilters]="hasActiveFilters()"
+    [canManage]="canManage()"
+    (selectPreset)="selectPreset.emit($event)"
+    (createPreset)="createPreset.emit($event)"
+    (removePreset)="removePreset.emit($event)"
+  />
+</div>
+
+@if (chromeHidden()) {
+  <app-board-chrome-restore (restore)="restoreChrome.emit()" />
+}
+
+@if (viewMode() === 'board') {
+  <button
+    type="button"
+    class="board-rail-toggle board-rail-toggle--left"
+    [class.board-rail-toggle--active]="leftOpen()"
+    [attr.aria-expanded]="leftOpen()"
+    [attr.aria-label]="leftOpen() ? 'Скрыть избранные' : 'Показать избранные'"
+    (click)="toggleLeft.emit()"
+    title="Избранные заметки"
+  >
+    {{ leftOpen() ? '‹' : '⭐' }}
+  </button>
+}
+
+@if (leftOpen()) {
+  <div class="board-hud-left">
+    @defer (when leftOpen()) {
+      <app-pinned-tray
+        [notes]="trayNotes()"
+        [mode]="viewMode() === 'board' ? 'favorites' : 'pinned'"
+        [canPin]="viewMode() === 'board' ? canPost() : canPin()"
+        (focus)="focusNote.emit($event)"
+        (unpin)="trayUnpin.emit($event)"
+        (close)="toggleLeft.emit()"
+      />
+      @if (viewMode() === 'board') {
+        <app-board-message-history
+          [notes]="notes()"
+          [boardId]="board().id"
+          (focus)="focusNote.emit($event)"
+          (pin)="pinNote.emit($event)"
+          (tagClick)="tagToggle.emit($event)"
+        />
+      }
+    }
+  </div>
+}
+
+@if (viewMode() === 'board') {
+  <button
+    type="button"
+    class="board-rail-toggle board-rail-toggle--right"
+    [class.board-rail-toggle--active]="rightOpen()"
+    [attr.aria-expanded]="rightOpen()"
+    [attr.aria-label]="rightOpen() ? 'Скрыть макросы' : 'Показать макросы'"
+    (click)="toggleRight.emit()"
+    title="Макросы"
+  >
+    {{ rightOpen() ? '›' : '⚡' }}
+  </button>
+
+  @if (rightOpen()) {
+    <div id="board-macros-panel" class="board-hud-right">
+      @defer (when rightOpen()) {
+        <app-board-macro-dock (picked)="pickMacro.emit($event)" />
+      }
+    </div>
+  }
+}
+
+@if (viewMode() !== 'diary' && replyingNote(); as target) {
+  <div class="pointer-events-auto fixed bottom-[132px] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200 bg-amber-50/95 px-3 py-1 text-[11px] text-amber-900 shadow-float backdrop-blur">
+    <span>↩ Ответ на <strong>{{ target.actorName }}</strong>: {{ target.content.slice(0, 48) }}</span>
+    <button type="button" class="font-bold hover:text-rose-600" (click)="cancelReply.emit()" aria-label="Отменить ответ">✕</button>
+  </div>
+}
+
+@if (viewMode() !== 'diary') {
+  <app-board-chat-dock
+    #chatDock
+    [board]="board()"
+    [actors]="actors()"
+    [selectedActorId]="selectedActorId()"
+    [viewMode]="viewMode()"
+    [canPost]="canPost()"
+    [busy]="busy()"
+    [collapsed]="!chatOpen()"
+    (send)="chatSend.emit($event)"
+    (actorChange)="actorChange.emit($event)"
+    (pickMacro)="pickMacro.emit($event)"
+    (toggle)="toggleChat.emit()"
+  />
+}

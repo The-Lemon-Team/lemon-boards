@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, viewChild } from '@angular/core';
 import { BoardCrossRefView, BoardNoteView } from '@lemon/boards-sdk';
 import { NoteMarkdownPipe } from '../core/note-markdown.pipe';
 import { formatEventDate, relativeTime } from '../core/board-style.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 import { MediaPlayerComponent } from '../shared/media-player.component';
 import { TodoProgressComponent } from '../shared/todo-progress.component';
+import { BoardNoteActionsComponent } from './board-note-actions.component';
+import { BoardNoteBubbleComponent } from './board-note-bubble.component';
 
 export type BoardNoteCardVariant = 'canvas' | 'vertical' | 'horizontal-bubble';
 
@@ -17,11 +19,23 @@ const SEMANTIC_TYPE_META: Record<string, { icon: string; label: string }> = {
 @Component({
   selector: 'app-board-note-card',
   standalone: true,
-  imports: [NoteMarkdownPipe, ActorAvatarComponent, MediaPlayerComponent, TodoProgressComponent],
+  imports: [
+    NoteMarkdownPipe,
+    ActorAvatarComponent,
+    MediaPlayerComponent,
+    TodoProgressComponent,
+    BoardNoteActionsComponent,
+    BoardNoteBubbleComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-note-card.component.html',
+  host: {
+    '[class.is-bubble]': 'isBubble()',
+  },
 })
 export class BoardNoteCardComponent {
+  private readonly bubble = viewChild(BoardNoteBubbleComponent);
+  private readonly actions = viewChild(BoardNoteActionsComponent);
   readonly note = input.required<BoardNoteView>();
   readonly variant = input<BoardNoteCardVariant>('canvas');
   readonly fluid = input(false);
@@ -30,15 +44,21 @@ export class BoardNoteCardComponent {
   readonly canPin = input(true);
   readonly canFavorite = input(true);
   readonly canReply = input(false);
+  readonly canInspect = input(false);
   readonly canEdit = input(true);
   readonly canDelete = input(true);
+  readonly canStash = input(false);
   /** The diary renders its own time/source chrome, so the card hides its relative label. */
   readonly showTime = input(true);
-  readonly removeTitle = input('Удалить');
-  readonly removeIcon = input('✕');
+  readonly removeTitle = input('Удалить заметку');
+  readonly removeIcon = input('🗑️');
+  readonly confirmRemove = input(true);
+  readonly stashTitle = input('Убрать со стола в стопку');
 
   readonly edit = output<BoardNoteView>();
+  readonly inspect = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
+  readonly stash = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
@@ -56,7 +76,8 @@ export class BoardNoteCardComponent {
     }
     return relativeTime(note.updatedAt);
   });
-  readonly isCompact = computed(() => this.variant() === 'horizontal-bubble');
+  readonly isCompact = computed(() => this.variant() === 'horizontal-bubble' || this.variant() === 'canvas');
+  readonly isBubble = computed(() => this.variant() === 'horizontal-bubble' || this.variant() === 'canvas');
   readonly isMediaFirst = computed(() => ['PHOTO', 'VIDEO', 'AUDIO'].includes(this.note().style));
   readonly visibleTodos = computed(() => this.note().todoItems.slice(0, this.isCompact() ? 3 : 6));
   readonly hiddenTodos = computed(() => Math.max(0, this.note().todoItems.length - this.visibleTodos().length));
@@ -73,7 +94,16 @@ export class BoardNoteCardComponent {
   onDoubleClick(event: MouseEvent): void {
     const target = event.target as HTMLElement;
     if (target.closest('button, a, input, video, audio, [data-no-drag]')) return;
+    if (this.canInspect()) {
+      this.inspect.emit(this.note());
+      return;
+    }
     if (this.canEdit()) this.edit.emit(this.note());
+  }
+
+  disarmDelete(): void {
+    this.bubble()?.disarmDelete();
+    this.actions()?.disarmDelete();
   }
 
   toggleTodo(todoId: string): void {

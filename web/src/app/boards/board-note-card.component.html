@@ -9,16 +9,45 @@
   [class.note-card--glass]="!isSticky() && !isCluster() && !isIdea() && !isCalendar()"
   [class.note-card--fluid]="fluid()"
   [class.note-card--vertical]="variant() === 'vertical'"
-  [class.note-card--bubble]="variant() === 'horizontal-bubble'"
-  [style.width.px]="fluid() || variant() !== 'canvas' ? null : note().width"
+  [class.note-card--bubble]="isBubble()"
+  [style.width.px]="fluid() || isBubble() ? null : note().width"
   (dblclick)="onDoubleClick($event)"
+  (mouseleave)="disarmDelete()"
 >
-  <header [class]="isCompact() ? 'flex items-center gap-1.5 px-2.5 pb-0.5 pt-2' : 'flex items-start gap-2 px-3 pb-1 pt-3'">
+  @if (isBubble()) {
+    <app-board-note-bubble
+      [note]="note()"
+      [when]="when()"
+      [showTime]="showTime()"
+      [showPin]="showPin()"
+      [showFavorite]="showFavorite()"
+      [canPin]="canPin()"
+      [canFavorite]="canFavorite()"
+      [canReply]="canReply()"
+      [canInspect]="canInspect()"
+      [canEdit]="canEdit()"
+      [canDelete]="canDelete()"
+      [canStash]="canStash()"
+      [removeTitle]="removeTitle()"
+      [removeIcon]="removeIcon()"
+      [confirmRemove]="confirmRemove()"
+      [stashTitle]="stashTitle()"
+      (inspect)="inspect.emit($event)"
+      (favorite)="favorite.emit($event)"
+      (pin)="pin.emit($event)"
+      (reply)="reply.emit($event)"
+      (edit)="edit.emit($event)"
+      (stash)="stash.emit($event)"
+      (remove)="remove.emit($event)"
+      (tagClick)="tagClick.emit($event)"
+    />
+  } @else {
+    <header class="flex items-start gap-2 px-3 pb-1 pt-3">
     <app-actor-avatar
-      [avatar]="note().actorAvatar"
+      [avatar]="note().actorAvatar || note().actorId"
       [title]="note().actorName"
       [accent]="note().actorAccent || 'violet'"
-      [size]="isCompact() ? 20 : 30"
+      [size]="30"
     />
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-1.5">
@@ -63,62 +92,30 @@
         }
       </div>
     </div>
-    <div class="note-card__actions -mr-1 flex items-center gap-0.5" (dblclick)="$event.stopPropagation()">
-      @if (showFavorite()) {
-        <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-lg text-[12px] transition hover:bg-amber-400/15 disabled:opacity-30"
-          [disabled]="!canFavorite()"
-          [title]="note().isFavorite ? 'Убрать из избранного' : 'В избранное'"
-          [attr.aria-pressed]="note().isFavorite"
-          (click)="favorite.emit(note())"
-        >
-          {{ note().isFavorite ? '⭐' : '☆' }}
-        </button>
-      }
-      @if (showPin()) {
-        <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5 disabled:opacity-30"
-          [disabled]="!canPin()"
-          [title]="note().isPinned ? 'Открепить' : 'Закрепить'"
-          [attr.aria-pressed]="note().isPinned"
-          (click)="pin.emit(note())"
-        >
-          {{ note().isPinned ? '📌' : '📍' }}
-        </button>
-      }
-      @if (canReply()) {
-        <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5"
-          title="Ответить на сообщение"
-          (click)="reply.emit(note())"
-        >
-          ↩
-        </button>
-      }
-      @if (canEdit()) {
-        <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-black/5"
-          title="Редактировать"
-          (click)="edit.emit(note())"
-        >
-          ✎
-        </button>
-      }
-      @if (canDelete()) {
-        <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] transition hover:bg-rose-500/10"
-          [title]="removeTitle()"
-          (click)="remove.emit(note())"
-        >
-          {{ removeIcon() }}
-        </button>
-      }
-    </div>
+    <app-board-note-actions
+      [note]="note()"
+      [compact]="false"
+      [showPin]="showPin()"
+      [showFavorite]="showFavorite()"
+      [canPin]="canPin()"
+      [canFavorite]="canFavorite()"
+      [canReply]="canReply()"
+      [canInspect]="canInspect()"
+      [canEdit]="canEdit()"
+      [canDelete]="canDelete()"
+      [canStash]="canStash()"
+      [removeTitle]="removeTitle()"
+      [removeIcon]="removeIcon()"
+      [confirmRemove]="confirmRemove()"
+      [stashTitle]="stashTitle()"
+      (inspect)="inspect.emit($event)"
+      (favorite)="favorite.emit($event)"
+      (pin)="pin.emit($event)"
+      (reply)="reply.emit($event)"
+      (edit)="edit.emit($event)"
+      (stash)="stash.emit($event)"
+      (remove)="remove.emit($event)"
+    />
   </header>
 
   @if (isMediaFirst() && note().media.length) {
@@ -127,7 +124,7 @@
     </div>
   }
 
-  <div [class]="isCompact() ? 'px-2.5 pb-2 pt-0.5' : 'px-3 pb-3 pt-1.5'">
+  <div class="px-3 pb-3 pt-1.5">
     @if (note().replyToAuthorName || note().replyToTextSnippet) {
       <div
         class="mb-1.5 rounded-lg border-l-2 border-amber-400/70 bg-black/[0.04] px-2 py-1 text-[11px]"
@@ -148,6 +145,9 @@
     }
     @if (isIdea()) {
       <span class="idea-mark" aria-hidden="true">💡</span>
+    }
+    @if (isCluster()) {
+      <span class="cluster-mark" aria-hidden="true">☁️</span>
     }
     @if (note().content) {
       <div
@@ -244,5 +244,6 @@
       </div>
     }
   </div>
+  }
 </article>
 

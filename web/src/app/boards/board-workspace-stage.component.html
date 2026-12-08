@@ -1,0 +1,178 @@
+@if (viewMode() === 'feed') {
+  <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+    <div class="board-backdrop__sky">
+      <app-board-celestial-orb
+        [orb]="backdropOrb()"
+        [showRays]="showRays()"
+        [timeLabel]="dayTime().timeLabel"
+        [interactive]="false"
+      />
+    </div>
+    <app-board-scenery [preset]="board().style.preset" [hideCelestial]="true" [nightFactor]="nightFactor()" />
+  </div>
+
+  @defer (when viewMode() === 'feed') {
+    <app-board-feed-view
+      [notes]="feedNotes()"
+      [canPost]="canPost()"
+      [canPin]="canPin()"
+      [canEdit]="canPost()"
+      [canDelete]="canPost()"
+      [hasMore]="hasMore()"
+      [loadingMore]="loadingMore()"
+      [totalCount]="totalCount()"
+      (switchToBoard)="switchToBoard.emit()"
+      (edit)="edit.emit($event)"
+      (remove)="remove.emit($event)"
+      (pin)="pin.emit($event)"
+      (favorite)="favorite.emit($event)"
+      (reply)="reply.emit($event)"
+      (crossRefClick)="crossRefClick.emit($event)"
+      (tagClick)="tagClick.emit($event)"
+      (todoToggle)="todoToggle.emit($event)"
+      (openModal)="openModal.emit($event)"
+      (addInDay)="addInDay.emit($event)"
+      (loadMore)="loadMore.emit()"
+      (requestAll)="requestAll.emit()"
+    />
+  }
+} @else if (viewMode() === 'diary') {
+  <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+    <div class="board-backdrop__sky">
+      <app-board-celestial-orb
+        [orb]="backdropOrb()"
+        [showRays]="showRays()"
+        [timeLabel]="dayTime().timeLabel"
+        [interactive]="false"
+      />
+    </div>
+    <app-board-scenery [preset]="board().style.preset" [hideCelestial]="true" [nightFactor]="nightFactor()" />
+  </div>
+
+  @defer (when viewMode() === 'diary') {
+    <app-timeline-board-view
+      [board]="board()"
+      [notes]="visibleNotes()"
+      [actors]="actors()"
+      [selectedActorId]="selectedActorId()"
+      [recentNoteId]="recentNoteId()"
+      [replyToNote]="replyingNote()"
+      [busy]="busy()"
+      [canPost]="canPost()"
+      [canPin]="canPin()"
+      [canEdit]="canPost()"
+      [canDelete]="canPost()"
+      [hasMore]="hasMore()"
+      [loadingMore]="loadingMore()"
+      [totalCount]="totalCount()"
+      (refresh)="refreshTimeline.emit()"
+      (refreshFull)="refreshTimelineFull.emit()"
+      (hide)="hideNote.emit($event)"
+      (restore)="restoreNote.emit($event)"
+      (edit)="edit.emit($event)"
+      (remove)="remove.emit($event)"
+      (pin)="pin.emit($event)"
+      (favorite)="favorite.emit($event)"
+      (reply)="reply.emit($event)"
+      (clearReply)="clearReply.emit()"
+      (crossRefClick)="crossRefClick.emit($event)"
+      (tagClick)="tagClick.emit($event)"
+      (todoToggle)="todoToggle.emit($event)"
+      (openModal)="openModal.emit($event)"
+      (loadMore)="loadMore.emit()"
+      (requestAll)="requestAll.emit()"
+      (quickCreate)="quickCreate.emit($event)"
+      (actorChange)="actorChange.emit($event)"
+      (openComposer)="openComposer.emit($event)"
+    />
+  }
+} @else if (viewMode() === 'horizontal') {
+  <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+    <app-board-scenery [preset]="board().style.preset" [hideCelestial]="true" [nightFactor]="nightFactor()" />
+  </div>
+
+  @defer (when viewMode() === 'horizontal') {
+    <app-board-horizontal-timeline
+      [board]="board()"
+      [notes]="feedNotes()"
+      [dayTime]="dayTime()"
+      [canPost]="canPost()"
+      [canPin]="canPin()"
+      [canEdit]="canPost()"
+      [canDelete]="canPost()"
+      (dayTimeAction)="dayTimeAction.emit($event)"
+      (addNote)="addHorizontalNote.emit($event)"
+      (edit)="edit.emit($event)"
+      (remove)="remove.emit($event)"
+      (pin)="pin.emit($event)"
+      (favorite)="favorite.emit($event)"
+      (reply)="reply.emit($event)"
+      (crossRefClick)="crossRefClick.emit($event)"
+      (tagClick)="tagClick.emit($event)"
+      (todoToggle)="todoToggle.emit($event)"
+      (openModal)="openModal.emit($event)"
+    />
+  }
+} @else if (viewMode() === 'desktop') {
+  @defer (when viewMode() === 'desktop') {
+    <app-board-desktop-view
+      [board]="board()"
+      [boardStyle]="boardStyle()"
+      [nightFactor]="nightFactor()"
+      [celestialOrb]="backdropOrb()"
+      [dayTime]="dayTime()"
+      [showRays]="showRays()"
+      [notes]="visibleNotes()"
+      [allNotes]="allNotes()"
+      [focusedNoteId]="focusedNoteId()"
+      [recentNoteId]="recentNoteId()"
+      [canManage]="canManage()"
+      [canPost]="canPost()"
+      [canPin]="canPin()"
+      (desktopConfigChange)="desktopConfigChange.emit($event)"
+      (noteMoved)="desktopNoteMoved.emit($event)"
+      (noteActivated)="noteActivated.emit($event)"
+      (noteInspect)="openNoteInspect.emit($event)"
+      (noteReply)="reply.emit($event)"
+      (noteEdit)="edit.emit($event)"
+      (noteDelete)="remove.emit($event)"
+      (notePin)="pin.emit($event)"
+      (noteFavorite)="favorite.emit($event)"
+      (crossRefClick)="crossRefClick.emit($event)"
+      (tagClick)="tagClick.emit($event)"
+      (todoToggle)="todoToggle.emit($event)"
+      (openModal)="openModal.emit($event)"
+    />
+  }
+} @else {
+  <app-board-canvas
+    [board]="board()"
+    [boardStyle]="boardStyle()"
+    [nightFactor]="nightFactor()"
+    [hideCelestial]="true"
+    [celestialOrb]="backdropOrb()"
+    [orbTimeLabel]="dayTime().timeLabel"
+    [showRays]="showRays()"
+    [notes]="visibleNotes()"
+    [focusedNoteId]="focusedNoteId()"
+    [recentNoteId]="recentNoteId()"
+    [canPin]="canPin()"
+    [canReply]="canPost()"
+    [canEdit]="canPost()"
+    [canDelete]="canPost()"
+    (canvasClick)="canvasClick.emit($event)"
+    (addInColumn)="addInColumn.emit($event)"
+    (noteMoved)="canvasNoteMoved.emit($event)"
+    (notesArranged)="notesArranged.emit($event)"
+    (noteActivated)="noteActivated.emit($event)"
+    (noteInspect)="openNoteInspect.emit($event)"
+    (noteReply)="reply.emit($event)"
+    (noteEdit)="edit.emit($event)"
+    (noteDelete)="remove.emit($event)"
+    (notePin)="pin.emit($event)"
+    (noteFavorite)="favorite.emit($event)"
+    (crossRefClick)="crossRefClick.emit($event)"
+    (tagClick)="tagClick.emit($event)"
+    (todoToggle)="todoToggle.emit($event)"
+  />
+}

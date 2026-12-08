@@ -17,424 +17,190 @@
     <div
       class="board-fullscreen"
       [style]="styleVars()"
-      [style.--board-top-clear.px]="topIslandClear()"
-      [style.--board-bottom-clear.px]="bottomIslandClear()"
+      [style.--board-top-clear.px]="hudMetrics().topClear"
+      [style.--board-header-clear.px]="hudMetrics().headerClear"
+      [style.--board-bottom-clear.px]="hudMetrics().bottomClear"
       [class.board-fullscreen--chat-closed]="!chatOpen()"
       [class.board-fullscreen--left-closed]="!leftOpen()"
       [class.board-fullscreen--right-closed]="!rightOpen()"
-      [class.board-fullscreen--panel]="headerPanel() !== null"
+      [class.board-fullscreen--panel]="headerPanel() === 'filters' || headerPanel() === 'daytime'"
       [class.board-fullscreen--board]="viewMode() === 'board'"
       [class.board-fullscreen--feed]="viewMode() === 'feed'"
       [class.board-fullscreen--horizontal]="viewMode() === 'horizontal'"
       [class.board-fullscreen--diary]="viewMode() === 'diary'"
+      [class.board-fullscreen--desktop]="viewMode() === 'desktop'"
       [class.board-fullscreen--header-compact]="headerCompact()"
       [class.board-fullscreen--chrome-hidden]="chromeHidden()"
       [class.board-fullscreen--no-animations]="!dayTime.showRays()"
       [class.board-fullscreen--dark]="activeBoardStyle()?.isDark ?? board.style.isDark"
       [attr.data-board-dark]="(activeBoardStyle()?.isDark ?? board.style.isDark) ? 'true' : 'false'"
     >
-      @if (viewMode() === 'feed') {
-        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
-          <div class="board-backdrop__sky">
-            <app-board-celestial-orb
-              [orb]="backdropOrb()"
-              [showRays]="dayTime.showRays()"
-              [timeLabel]="dayTime.snapshot().timeLabel"
-              [interactive]="false"
-            />
-          </div>
-          <app-board-scenery
-            [preset]="board.style.preset"
-            [hideCelestial]="true"
-            [nightFactor]="dayNightFactor()"
-          />
-        </div>
-
-        <app-board-feed-view
-          [notes]="feedNotes()"
-          [canPost]="store.canPost()"
-          [canPin]="store.canPin()"
-          [canEdit]="store.canPost()"
-          [canDelete]="store.canPost()"
-          [hasMore]="store.hasMoreNotes()"
-          [loadingMore]="store.loadingMore()"
-          [totalCount]="store.totalNotes() || board.notesCount"
-          (switchToBoard)="setViewMode('board')"
-          (edit)="onEdit($event)"
-          (remove)="onDeleteNote($event.id)"
-          (pin)="onPin($event)"
-          (favorite)="onFavorite($event)"
-          (reply)="onReply($event)"
-          (crossRefClick)="onCrossRefClick($event)"
-          (tagClick)="store.toggleTag($event)"
-          (todoToggle)="onTodoToggle($event)"
-          (openModal)="openInspectModal($event)"
-          (loadMore)="store.loadMoreNotes()"
-          (requestAll)="store.ensureAllNotesLoaded()"
-        />
-      } @else if (viewMode() === 'diary') {
-        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
-          <div class="board-backdrop__sky">
-            <app-board-celestial-orb
-              [orb]="backdropOrb()"
-              [showRays]="dayTime.showRays()"
-              [timeLabel]="dayTime.snapshot().timeLabel"
-              [interactive]="false"
-            />
-          </div>
-          <app-board-scenery
-            [preset]="board.style.preset"
-            [hideCelestial]="true"
-            [nightFactor]="dayNightFactor()"
-          />
-        </div>
-
-        <app-timeline-board-view
-          [board]="board"
-          [notes]="store.visibleNotes()"
-          [actors]="store.actors()"
-          [selectedActorId]="store.selectedActorId()"
-          [recentNoteId]="store.lastCreatedNoteId()"
-          [busy]="store.busy()"
-          [canPost]="store.canPost()"
-          [canPin]="store.canPin()"
-          [canEdit]="store.canPost()"
-          [canDelete]="store.canPost()"
-          [hasMore]="store.hasMoreNotes()"
-          [loadingMore]="store.loadingMore()"
-          [totalCount]="store.totalNotes() || board.notesCount"
-          (refresh)="onTimelineRefresh()"
-          (refreshFull)="onTimelineRefreshFull()"
-          (hide)="onTimelineHide($event)"
-          (restore)="onTimelineRestore($event)"
-          (edit)="onEdit($event)"
-          (remove)="onDeleteNote($event.id)"
-          (pin)="onPin($event)"
-          (favorite)="onFavorite($event)"
-          (reply)="onReply($event)"
-          (crossRefClick)="onCrossRefClick($event)"
-          (tagClick)="store.toggleTag($event)"
-          (todoToggle)="onTodoToggle($event)"
-          (openModal)="openInspectModal($event)"
-          (loadMore)="store.loadMoreNotes()"
-          (requestAll)="store.ensureAllNotesLoaded()"
-          (quickCreate)="onCreate($event)"
-          (actorChange)="onActorChange($event)"
-          (openComposer)="openComposerAtCenter($event)"
-        />
-      } @else if (viewMode() === 'horizontal') {
-        <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
-          <app-board-scenery
-            [preset]="board.style.preset"
-            [hideCelestial]="true"
-            [nightFactor]="dayNightFactor()"
-          />
-        </div>
-
-        <app-board-horizontal-timeline
-          [board]="board"
-          [notes]="feedNotes()"
-          [dayTime]="dayTime.snapshot()"
-          [canPost]="store.canPost()"
-          [canPin]="store.canPin()"
-          [canEdit]="store.canPost()"
-          [canDelete]="store.canPost()"
-          (dayTimeAction)="dayTime.dispatch($event)"
-          (addNote)="openHorizontalComposer($event)"
-          (edit)="onEdit($event)"
-          (remove)="onDeleteNote($event.id)"
-          (pin)="onPin($event)"
-          (favorite)="onFavorite($event)"
-          (reply)="onReply($event)"
-          (crossRefClick)="onCrossRefClick($event)"
-          (tagClick)="store.toggleTag($event)"
-          (todoToggle)="onTodoToggle($event)"
-          (openModal)="openInspectModal($event)"
-        />
-      } @else {
-        <app-board-canvas
-          [board]="board"
-          [boardStyle]="activeBoardStyle()"
-          [nightFactor]="dayNightFactor()"
-          [hideCelestial]="true"
-          [celestialOrb]="backdropOrb()"
-          [orbTimeLabel]="dayTime.snapshot().timeLabel"
-          [showRays]="dayTime.showRays()"
-          [notes]="store.visibleNotes()"
-          [focusedNoteId]="focusedNoteId()"
-          [recentNoteId]="store.lastCreatedNoteId()"
-          [canPin]="store.canPin()"
-          [canEdit]="store.canPost()"
-          [canDelete]="store.canPost()"
-          (canvasClick)="onCanvasClick($event)"
-          (noteMoved)="store.moveNote($event.note, $event.x, $event.y)"
-          (noteActivated)="store.bringToFront($event)"
-          (noteEdit)="onEdit($event)"
-          (noteDelete)="onDeleteNote($event.id)"
-          (notePin)="onPin($event)"
-          (noteFavorite)="onFavorite($event)"
-          (crossRefClick)="onCrossRefClick($event)"
-          (tagClick)="store.toggleTag($event)"
-          (todoToggle)="onTodoToggle($event)"
-        />
-      }
-
-      <div #topIsland class="board-top-island">
-        @if (headerCompact()) {
-          <app-board-header-substrate [dark]="activeBoardStyle()?.isDark ?? board.style.isDark" />
-        }
-        <div class="board-island board-topbar-shell pointer-events-auto" [class.board-topbar-shell--compact]="headerCompact()">
-          <app-board-topbar
-            [board]="board"
-            [seasons]="store.seasons()"
-            [stats]="stats()"
-            [busy]="store.busy()"
-            [activePanel]="headerPanel()"
-            [resourceCount]="store.resourceCount()"
-            [activeFilterCount]="store.activeFilterCount()"
-            [macrosOpen]="rightOpen()"
-            [viewMode]="viewMode()"
-            [dayTime]="dayTime.snapshot()"
-            [compact]="headerCompact()"
-            (settings)="openSettings()"
-            (syncSeasons)="store.syncSeasons()"
-            (togglePinned)="leftOpen.set(!leftOpen())"
-            (toggleMacros)="rightOpen.set(!rightOpen())"
-            (addNote)="openComposerAtCenter()"
-            (panelToggle)="toggleHeaderPanel($event)"
-            (viewModeChange)="setViewMode($event)"
-            (toggleCompact)="toggleHeaderCompact()"
-            (hidePanels)="hideAllPanels()"
-            (toggleBoardFavorite)="store.toggleBoardFavorite()"
-          >
-            @if (headerCompact()) {
-              <app-board-search-island
-                compact-search
-                class="board-search-island-host--embedded"
-                [embedded]="true"
-                [search]="store.filters().search"
-                [resultCount]="store.visibleNotes().length"
-                (searchChange)="onSearch($event)"
-                (clear)="onSearch('')"
-              />
-            }
-          </app-board-topbar>
-        </div>
-
-        @if (headerPanel(); as panel) {
-          <div id="board-panel-section" class="board-panel-slot" role="region" aria-label="Панель доски">
-            @if (panel === 'resources') {
-              <app-board-resources-panel
-                [board]="board"
-                [integrations]="store.integrations()"
-                [canManage]="store.canManage()"
-                layout="section"
-                [closable]="true"
-                (configure)="openSettings()"
-                (syncSeasons)="store.syncSeasons()"
-                (close)="headerPanel.set(null)"
-              />
-            } @else if (panel === 'daytime') {
-              <app-board-horizontal-daytime-bar
-                [state]="dayTime.snapshot()"
-                layout="section"
-                [closable]="true"
-                (action)="dayTime.dispatch($event)"
-                (close)="headerPanel.set(null)"
-              />
-            } @else {
-              <app-board-toolbar
-                [filters]="store.filters()"
-                [tags]="store.tags()"
-                [actors]="store.actors()"
-                [hasActiveFilters]="store.hasActiveFilters()"
-                layout="section"
-                [closable]="true"
-                (actorChange)="store.setFilter({ actorId: $event })"
-                (styleChange)="store.setFilter({ style: $event })"
-                (favoriteToggle)="store.setFilter({ favoriteOnly: !store.filters().favoriteOnly })"
-                (pinnedToggle)="store.setFilter({ pinnedOnly: !store.filters().pinnedOnly })"
-                (tagToggle)="store.toggleTag($event)"
-                (clear)="store.resetFilters()"
-                (close)="headerPanel.set(null)"
-              />
-            }
-          </div>
-        }
-
-        @if (!headerCompact()) {
-          <app-board-search-island
-            [search]="store.filters().search"
-            [resultCount]="store.visibleNotes().length"
-            (searchChange)="onSearch($event)"
-            (clear)="onSearch('')"
-          />
-        }
-      </div>
-
-      @if (chromeHidden()) {
-        <app-board-chrome-restore (restore)="showAllPanels()" />
-      }
-
-      @if (viewMode() === 'board') {
-        <button
-          type="button"
-          class="board-rail-toggle board-rail-toggle--left"
-          [class.board-rail-toggle--active]="leftOpen()"
-          [attr.aria-expanded]="leftOpen()"
-          [attr.aria-label]="leftOpen() ? 'Скрыть избранные' : 'Показать избранные'"
-          (click)="leftOpen.set(!leftOpen())"
-          title="Избранные заметки"
-        >
-          {{ leftOpen() ? '‹' : '⭐' }}
-        </button>
-      }
-
-      @if (leftOpen()) {
-        <div class="board-hud-left">
-          <app-pinned-tray
-            [notes]="viewMode() === 'board' ? store.favoriteNotes() : store.pinnedNotes()"
-            [mode]="viewMode() === 'board' ? 'favorites' : 'pinned'"
-            [canPin]="viewMode() === 'board' ? store.canPost() : store.canPin()"
-            (focus)="focusNote($event)"
-            (unpin)="viewMode() === 'board' ? onFavorite($event) : onPin($event)"
-            (close)="leftOpen.set(false)"
-          />
-
-          @if (viewMode() === 'board') {
-            <app-board-message-history
-              [notes]="store.notes()"
-              [boardId]="board.id"
-              (focus)="focusNote($event)"
-              (pin)="onPin($event)"
-              (tagClick)="store.toggleTag($event)"
-            />
-          }
-        </div>
-      }
-
-      @if (viewMode() === 'board') {
-        <button
-          type="button"
-          class="board-rail-toggle board-rail-toggle--right"
-          [class.board-rail-toggle--active]="rightOpen()"
-          [attr.aria-expanded]="rightOpen()"
-          [attr.aria-label]="rightOpen() ? 'Скрыть макросы' : 'Показать макросы'"
-          (click)="rightOpen.set(!rightOpen())"
-          title="Макросы"
-        >
-          {{ rightOpen() ? '›' : '⚡' }}
-        </button>
-
-        @if (rightOpen()) {
-          <div id="board-macros-panel" class="board-hud-right">
-            <app-board-macro-dock (picked)="onMacroPick($event)" />
-          </div>
-        }
-      }
-
-      @if (replyingNote(); as target) {
-        <div class="pointer-events-auto fixed bottom-[132px] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200 bg-amber-50/95 px-3 py-1 text-[11px] text-amber-900 shadow-float backdrop-blur">
-          <span>↩ Ответ на <strong>{{ target.actorName }}</strong>: {{ target.content.slice(0, 48) }}</span>
-          <button type="button" class="font-bold hover:text-rose-600" (click)="replyingNote.set(null)" aria-label="Отменить ответ">✕</button>
-        </div>
-      }
-
-      <app-board-chat-dock
-        #chatDock
+      <app-board-workspace-stage
         [board]="board"
+        [viewMode]="viewMode()"
+        [boardStyle]="activeBoardStyle()"
+        [nightFactor]="dayNightFactor()"
+        [backdropOrb]="backdropOrb()"
+        [dayTime]="dayTime.snapshot()"
+        [showRays]="dayTime.showRays()"
+        [visibleNotes]="store.visibleNotes()"
+        [feedNotes]="feedNotes()"
+        [allNotes]="store.notes()"
         [actors]="store.actors()"
         [selectedActorId]="store.selectedActorId()"
-        [viewMode]="viewMode()"
-        [canPost]="store.canPost()"
+        [replyingNote]="replyingNote()"
+        [focusedNoteId]="focusedNoteId()"
+        [recentNoteId]="store.lastCreatedNoteId()"
         [busy]="store.busy()"
-        [collapsed]="!chatOpen()"
-        (send)="onChatSend($event)"
-        (actorChange)="onActorChange($event)"
-        (toggle)="chatOpen.set(!chatOpen())"
+        [canManage]="store.canManage()"
+        [canPost]="store.canPost()"
+        [canPin]="store.canPin()"
+        [hasMore]="store.hasMoreNotes()"
+        [loadingMore]="store.loadingMore()"
+        [totalCount]="store.totalNotes() || board.notesCount"
+        (switchToBoard)="setViewMode('board')"
+        (edit)="editingNote.set($event)"
+        (remove)="onDeleteNote($event.id)"
+        (pin)="store.togglePin($event)"
+        (favorite)="store.toggleFavorite($event)"
+        (reply)="onReply($event)"
+        (clearReply)="replyingNote.set(null)"
+        (crossRefClick)="onCrossRefClick($event)"
+        (tagClick)="store.toggleTag($event)"
+        (todoToggle)="store.toggleTodo($event.note, $event.todoId)"
+        (openModal)="openInspectModal($event)"
+        (openNoteInspect)="openNoteInspect($event)"
+        (loadMore)="store.loadMoreNotes()"
+        (requestAll)="store.ensureAllNotesLoaded()"
+        (addInDay)="openComposerAtCenter({ dateKey: $event })"
+        (refreshTimeline)="store.syncTimelines()"
+        (refreshTimelineFull)="store.syncTimelines(false, true)"
+        (hideNote)="store.hideNote($event)"
+        (restoreNote)="store.restoreNote($event)"
+        (quickCreate)="onCreate($event)"
+        (actorChange)="store.selectActor($event)"
+        (openComposer)="openComposerAtCenter($event)"
+        (dayTimeAction)="dayTime.dispatch($event)"
+        (addHorizontalNote)="openHorizontalComposer($event)"
+        (desktopConfigChange)="store.saveDesktopConfig($event)"
+        (desktopNoteMoved)="store.moveNote($event.note, $event.x, $event.y)"
+        (canvasClick)="onCanvasClick($event)"
+        (addInColumn)="onAddInColumn($event)"
+        (canvasNoteMoved)="onCanvasNoteMoved($event)"
+        (notesArranged)="store.arrangeNotes($event)"
+        (noteActivated)="store.bringToFront($event)"
+      />
+
+      <app-board-workspace-hud
+        [board]="board"
+        [activeBoardStyle]="activeBoardStyle()"
+        [seasons]="store.seasons()"
+        [stats]="stats()"
+        [viewMode]="viewMode()"
+        [dayTime]="dayTime.snapshot()"
+        [filters]="store.filters()"
+        [tags]="store.tags()"
+        [actors]="store.actors()"
+        [selectedActorId]="store.selectedActorId()"
+        [notes]="store.notes()"
+        [visibleNotesCount]="store.visibleNotes().length"
+        [trayNotes]="viewMode() === 'board' ? store.favoriteNotes() : store.pinnedNotes()"
+        [resourceCount]="store.resourceCount()"
+        [activeFilterCount]="store.activeFilterCount()"
+        [hasActiveFilters]="store.hasActiveFilters()"
+        [activePresetId]="store.activePresetId()"
+        [headerPanel]="headerPanel()"
+        [headerCompact]="headerCompact()"
+        [chromeHidden]="chromeHidden()"
+        [leftOpen]="leftOpen()"
+        [rightOpen]="rightOpen()"
+        [chatOpen]="chatOpen()"
+        [canPost]="store.canPost()"
+        [canPin]="store.canPin()"
+        [canManage]="store.canManage()"
+        [busy]="store.busy()"
+        [replyingNote]="replyingNote()"
+        (metricsChange)="hudMetrics.set($event)"
+        (openSettings)="openSettings()"
+        (toggleLeft)="leftOpen.set(!leftOpen())"
+        (toggleRight)="rightOpen.set(!rightOpen())"
+        (toggleChat)="chatOpen.set(!chatOpen())"
+        (addNote)="openComposerAtCenter()"
+        (panelToggle)="toggleHeaderPanel($event)"
+        (closePanel)="headerPanel.set(null)"
+        (viewModeChange)="setViewMode($event)"
+        (toggleCompact)="toggleHeaderCompact()"
+        (hideChrome)="headerPanel.set(null); chromeHidden.set(true)"
+        (restoreChrome)="chromeHidden.set(false)"
+        (toggleBoardFavorite)="store.toggleBoardFavorite()"
+        (searchChange)="store.setFilter({ search: $event })"
+        (dayTimeAction)="dayTime.dispatch($event)"
+        (actorChange)="store.selectActor($event)"
+        (filterPatch)="store.setFilter($event)"
+        (tagToggle)="store.toggleTag($event)"
+        (resetFilters)="store.resetFilters()"
+        (selectPreset)="store.applyFilterPreset($event)"
+        (createPreset)="onAddFilterPreset($event)"
+        (removePreset)="onRemoveFilterPreset($event)"
+        (focusNote)="focusNote($event)"
+        (trayUnpin)="viewMode() === 'board' ? store.toggleFavorite($event) : store.togglePin($event)"
+        (pinNote)="store.togglePin($event)"
+        (pickMacro)="onMacroPick($event)"
+        (cancelReply)="replyingNote.set(null)"
+        (chatSend)="onChatSend($event)"
       />
 
       @if (store.notes().length > 0 && store.visibleNotes().length === 0) {
         <div
-          class="pointer-events-auto absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-amber-200 bg-amber-50/95 px-4 py-2 text-[12px] text-amber-900 shadow-float backdrop-blur"
+          class="pointer-events-auto absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-amber-200 bg-amber-50/95 px-4 py-2 text-[12px] text-amber-900 shadow-float backdrop-blur"
+          [style.bottom.px]="viewMode() === 'diary' ? 24 : 124"
         >
           <span>Под фильтры не попало ни одно сообщение.</span>
-          <button
-            type="button"
-            class="rounded-full border border-amber-300 px-3 py-1 text-[11px] font-semibold transition hover:bg-amber-100"
-            (click)="store.resetFilters()"
-          >
+          <button type="button" class="rounded-full border border-amber-300 px-3 py-1 text-[11px] font-semibold transition hover:bg-amber-100" (click)="store.resetFilters()">
             Сбросить
           </button>
         </div>
       }
 
-      @if (composerPoint(); as point) {
-        <app-quick-note-composer
-          [point]="point"
-          [board]="board"
-          [actors]="store.actors()"
-          [busy]="store.busy()"
-          [actorId]="store.selectedActorId()"
-          [initialStyle]="composerPrefill().style"
-          [initialContent]="composerPrefill().content"
-          [initialTags]="composerPrefill().tags"
-          [initialTodoText]="composerPrefill().todoText"
-          [initialEventAt]="composerPrefill().eventAt"
-          [replyToNote]="replyingNote()"
-          (actorIdChange)="onActorChange($event)"
-          (create)="onCreate($event)"
-          (cancel)="composerPoint.set(null)"
-        />
-      }
-
-      @if (inspectedModal(); as modal) {
-        <app-timeline-note-modal
-          [notes]="modal.notes"
-          [initialIndex]="modal.initialIndex"
-          [title]="modal.title"
-          [subtitle]="modal.subtitle"
-          [canPost]="store.canPost()"
-          [canPin]="store.canPin()"
-          [canFavorite]="store.canPost()"
-          [canEdit]="store.canPost()"
-          [canDelete]="store.canPost()"
-          (edit)="onEdit($event)"
-          (remove)="onDeleteNote($event.id)"
-          (pin)="onPin($event)"
-          (favorite)="onFavorite($event)"
-          (reply)="onReply($event)"
-          (crossRefClick)="onCrossRefClick($event)"
-          (tagClick)="store.toggleTag($event)"
-          (todoToggle)="onTodoToggle($event)"
-          (closed)="inspectPayload.set(null)"
-        />
-      }
-
-      @if (editingNote(); as note) {
-        <app-note-edit-modal
-          [note]="note"
-          [actors]="store.actors()"
-          [busy]="store.busy()"
-          (save)="onSaveNote($event)"
-          (deleted)="onDeleteNote($event)"
-          (closed)="editingNote.set(null)"
-        />
-      }
-
-      @if (settingsOpen()) {
-        <app-board-settings-modal
-          [board]="board"
-          [seasons]="store.seasons()"
-          [integrations]="store.integrations()"
-          [busy]="store.busy()"
-          (save)="saveSettings($event)"
-          (addMember)="addMember($event)"
-          (removeMember)="removeMember($event)"
-          (syncSeasons)="store.syncSeasons()"
-          (closed)="settingsOpen.set(false)"
-        />
-      }
+      <app-board-workspace-modals
+        [board]="board"
+        [actors]="store.actors()"
+        [selectedActorId]="store.selectedActorId()"
+        [seasons]="store.seasons()"
+        [integrations]="store.integrations()"
+        [busy]="store.busy()"
+        [canPost]="store.canPost()"
+        [canPin]="store.canPin()"
+        [canManage]="store.canManage()"
+        [composerPoint]="composerPoint()"
+        [composerPrefill]="composerPrefill()"
+        [replyingNote]="replyingNote()"
+        [inspectedModal]="inspectedModal()"
+        [editingNote]="editingNote()"
+        [resourcesOpen]="headerPanel() === 'resources'"
+        [settingsOpen]="settingsOpen()"
+        (actorIdChange)="store.selectActor($event)"
+        (createNote)="onCreate($event)"
+        (closeComposer)="composerPoint.set(null)"
+        (edit)="editingNote.set($event)"
+        (removeNote)="onDeleteNote($event)"
+        (pin)="store.togglePin($event)"
+        (favorite)="store.toggleFavorite($event)"
+        (reply)="onReply($event)"
+        (crossRefClick)="onCrossRefClick($event)"
+        (tagClick)="store.toggleTag($event)"
+        (todoToggle)="store.toggleTodo($event.note, $event.todoId)"
+        (closeInspect)="inspectPayload.set(null)"
+        (saveNote)="onSaveNote($event)"
+        (closeEdit)="editingNote.set(null)"
+        (closeResources)="headerPanel.set(null)"
+        (openSettingsFromResources)="openSettings()"
+        (syncSeasons)="store.syncSeasons()"
+        (saveSettings)="saveSettings($event)"
+        (addMember)="store.addMember($event)"
+        (removeMember)="store.removeMember($event)"
+        (closeSettings)="settingsOpen.set(false)"
+      />
     </div>
   } @else {
     <div class="mx-auto max-w-xl px-4 py-12">
@@ -445,17 +211,9 @@
           {{ store.error() || 'Доска не найдена или у вашего профиля нет доступа. Проверьте приватность и участников.' }}
         </p>
         <div class="mt-4 flex items-center justify-center gap-2">
-          <a
-            href="/boards"
-            class="rounded-full border border-rose-300 px-4 py-2 text-[12px] font-semibold text-rose-800 transition hover:bg-rose-100"
-            >К списку досок</a
-          >
+          <a href="/boards" class="rounded-full border border-rose-300 px-4 py-2 text-[12px] font-semibold text-rose-800 transition hover:bg-rose-100">К списку досок</a>
           @if (store.slug()) {
-            <button
-              type="button"
-              class="rounded-full bg-rose-700 px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-rose-800"
-              (click)="store.load(store.slug())"
-            >
+            <button type="button" class="rounded-full bg-rose-700 px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-rose-800" (click)="store.load(store.slug())">
               Повторить
             </button>
           }

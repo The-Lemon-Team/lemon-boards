@@ -1,0 +1,113 @@
+import { ChangeDetectionStrategy, Component, input, output, viewChild } from '@angular/core';
+import {
+  BoardActor,
+  BoardCrossRefView,
+  BoardDesktopConfig,
+  BoardNoteView,
+  BoardStyleConfig,
+  BoardView,
+  CelestialOrbState,
+  CreateNoteInput,
+  NoteStyle,
+} from '@lemon/boards-sdk';
+import { BoardViewMode } from '../core/board-view-mode';
+import { HorizontalDayTimeAction, HorizontalDayTimeSnapshot } from '../core/horizontal-daytime.service';
+import { BoardSceneryComponent } from '../shared/board-scenery.component';
+import { BoardCanvasComponent, ColumnAddRequest } from './board-canvas.component';
+import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
+import { BoardDesktopViewComponent } from './board-desktop-view.component';
+import { BoardFeedViewComponent } from './board-feed-view.component';
+import {
+  BoardHorizontalTimelineComponent,
+  HorizontalAddRequest,
+  TimelineInspectRequest,
+} from './board-horizontal-timeline.component';
+import { ComposerPoint } from './quick-note-composer.component';
+import { TimelineBoardViewComponent } from './timeline-board-view.component';
+
+@Component({
+  selector: 'app-board-workspace-stage',
+  standalone: true,
+  imports: [
+    BoardCanvasComponent,
+    BoardFeedViewComponent,
+    BoardHorizontalTimelineComponent,
+    TimelineBoardViewComponent,
+    BoardDesktopViewComponent,
+    BoardCelestialOrbComponent,
+    BoardSceneryComponent,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './board-workspace-stage.component.html',
+})
+export class BoardWorkspaceStageComponent {
+  private readonly canvas = viewChild(BoardCanvasComponent);
+  private readonly timelineView = viewChild(TimelineBoardViewComponent);
+
+  readonly board = input.required<BoardView>();
+  readonly viewMode = input.required<BoardViewMode>();
+  readonly boardStyle = input<BoardStyleConfig | null>(null);
+  readonly nightFactor = input(0);
+  readonly backdropOrb = input.required<CelestialOrbState>();
+  readonly dayTime = input.required<HorizontalDayTimeSnapshot>();
+  readonly showRays = input(true);
+  readonly visibleNotes = input.required<BoardNoteView[]>();
+  readonly feedNotes = input.required<BoardNoteView[]>();
+  readonly allNotes = input.required<BoardNoteView[]>();
+  readonly actors = input<BoardActor[]>([]);
+  readonly selectedActorId = input<string | null>(null);
+  readonly replyingNote = input<BoardNoteView | null>(null);
+  readonly focusedNoteId = input<string | null>(null);
+  readonly recentNoteId = input<string | null>(null);
+  readonly busy = input(false);
+  readonly canManage = input(false);
+  readonly canPost = input(false);
+  readonly canPin = input(false);
+  readonly hasMore = input(false);
+  readonly loadingMore = input(false);
+  readonly totalCount = input(0);
+
+  readonly switchToBoard = output<void>();
+  readonly edit = output<BoardNoteView>();
+  readonly remove = output<BoardNoteView>();
+  readonly pin = output<BoardNoteView>();
+  readonly favorite = output<BoardNoteView>();
+  readonly reply = output<BoardNoteView>();
+  readonly clearReply = output<void>();
+  readonly crossRefClick = output<BoardCrossRefView>();
+  readonly tagClick = output<string>();
+  readonly todoToggle = output<{ note: BoardNoteView; todoId: string }>();
+  readonly openModal = output<TimelineInspectRequest>();
+  readonly openNoteInspect = output<BoardNoteView>();
+  readonly loadMore = output<void>();
+  readonly requestAll = output<void>();
+  readonly addInDay = output<string>();
+  readonly refreshTimeline = output<void>();
+  readonly refreshTimelineFull = output<void>();
+  readonly hideNote = output<BoardNoteView>();
+  readonly restoreNote = output<BoardNoteView>();
+  readonly quickCreate = output<CreateNoteInput>();
+  readonly actorChange = output<string | null>();
+  readonly openComposer = output<{ dateKey?: string; time?: string; content?: string; tags?: string; style?: NoteStyle } | void>();
+  readonly dayTimeAction = output<HorizontalDayTimeAction>();
+  readonly addHorizontalNote = output<HorizontalAddRequest>();
+  readonly desktopConfigChange = output<Partial<BoardDesktopConfig>>();
+  readonly desktopNoteMoved = output<{ note: BoardNoteView; x: number; y: number }>();
+  readonly canvasClick = output<ComposerPoint>();
+  readonly addInColumn = output<ColumnAddRequest>();
+  readonly canvasNoteMoved = output<{ note: BoardNoteView; x: number; y: number; style?: NoteStyle }>();
+  readonly notesArranged = output<Array<{ note: BoardNoteView; x: number; y: number }>>();
+  readonly noteActivated = output<string>();
+
+  resetBoardView(): void {
+    this.canvas()?.resetView();
+  }
+
+  centerCanvasOnNote(note: BoardNoteView): void {
+    this.canvas()?.centerOnNote(note);
+  }
+
+  focusDiaryQuickAdd(): void {
+    this.timelineView()?.focusTopQuickAdd();
+  }
+}

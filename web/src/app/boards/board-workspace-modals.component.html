@@ -1,0 +1,103 @@
+@if (composerPoint(); as point) {
+  @defer (when composerPoint() !== null) {
+    <app-quick-note-composer
+      [point]="point"
+      [board]="board()"
+      [actors]="actors()"
+      [busy]="busy()"
+      [actorId]="selectedActorId()"
+      [initialStyle]="composerPrefill().style"
+      [initialContent]="composerPrefill().content"
+      [initialTags]="composerPrefill().tags"
+      [initialTodoText]="composerPrefill().todoText"
+      [initialEventAt]="composerPrefill().eventAt"
+      [replyToNote]="replyingNote()"
+      (actorIdChange)="actorIdChange.emit($event)"
+      (create)="createNote.emit($event)"
+      (cancel)="closeComposer.emit()"
+    />
+  }
+}
+
+@if (inspectedModal(); as modal) {
+  @defer (when inspectedModal() !== null) {
+    <app-timeline-note-modal
+      [notes]="modal.notes"
+      [initialIndex]="modal.initialIndex"
+      [title]="modal.title"
+      [subtitle]="modal.subtitle"
+      [canPost]="canPost()"
+      [canPin]="canPin()"
+      [canFavorite]="canPost()"
+      [canEdit]="canPost()"
+      [canDelete]="canPost()"
+      (edit)="edit.emit($event)"
+      (remove)="removeNote.emit($event.id)"
+      (pin)="pin.emit($event)"
+      (favorite)="favorite.emit($event)"
+      (reply)="reply.emit($event)"
+      (crossRefClick)="crossRefClick.emit($event)"
+      (tagClick)="tagClick.emit($event)"
+      (todoToggle)="todoToggle.emit($event)"
+      (closed)="closeInspect.emit()"
+    />
+  }
+}
+
+@if (editingNote(); as note) {
+  @defer (when editingNote() !== null) {
+    <app-note-edit-modal
+      [note]="note"
+      [actors]="actors()"
+      [busy]="busy()"
+      (save)="saveNote.emit($event)"
+      (deleted)="removeNote.emit($event)"
+      (closed)="closeEdit.emit()"
+    />
+  }
+}
+
+@if (resourcesOpen()) {
+  <div class="board-resources-popup-backdrop" appModalOverlay (closed)="closeResources.emit()">
+    <div class="board-resources-popup-stage">
+      <div
+        id="board-resources-popup"
+        class="board-resources-popup"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="board-resources-title"
+        (click)="$event.stopPropagation()"
+      >
+        @defer (when resourcesOpen()) {
+          <app-board-resources-panel
+            [board]="board()"
+            [integrations]="integrations()"
+            [canManage]="canManage()"
+            [busy]="busy()"
+            layout="popup"
+            [closable]="true"
+            (configure)="closeResources.emit(); openSettingsFromResources.emit()"
+            (syncSeasons)="syncSeasons.emit()"
+            (close)="closeResources.emit()"
+          />
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (settingsOpen()) {
+  @defer (when settingsOpen()) {
+    <app-board-settings-modal
+      [board]="board()"
+      [seasons]="seasons()"
+      [integrations]="integrations()"
+      [busy]="busy()"
+      (save)="saveSettings.emit($event)"
+      (addMember)="addMember.emit($event)"
+      (removeMember)="removeMember.emit($event)"
+      (syncSeasons)="syncSeasons.emit()"
+      (closed)="closeSettings.emit()"
+    />
+  }
+}
