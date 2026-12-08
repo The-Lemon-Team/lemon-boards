@@ -1,6 +1,5 @@
-// Lemon Boards — documentation mirror of the runtime PostgreSQL schema.
-// The API applies the same DDL idempotently from `server/src/database/boards.schema.ts`
-// (the LemonStack uses raw `pg` queries instead of a migration runner).
+// Reference Prisma schema for Lemon Boards.
+// Note: the runtime uses raw `pg` SQL from `server/src/database/boards.schema.ts` (see README & ARCHITECTURE).
 
 generator client {
   provider = "prisma-client-js"
@@ -24,45 +23,77 @@ enum BoardMemberRole {
   VIEWER
 }
 
+enum ProfileType {
+  HUMAN
+  AGENT
+  GM
+}
+
 enum NoteStyle {
   MESSAGE
-  CLUSTER
   STICKY
-  PHOTO
-  AUDIO
-  VIDEO
+  CLUSTER
   TODO
+  PHOTO
+  VIDEO
+  AUDIO
+  IDEA
+  CALENDAR
+}
+
+enum TowerElement {
+  GENESIS
+  EARTH
+  WATER
+  FIRE
+  AIR
 }
 
 model Board {
-  id               String        @id
-  slug             String        @unique
-  title            String
-  description      String?
-  width            Int           @default(1920)
-  height           Int           @default(1080)
-  style            Json          @default("{}")
-  privacy          BoardPrivacy  @default(PRIVATE)
-  allowAgents      Boolean       @default(true) @map("allow_agents")
-  ownerProfileId   String        @map("owner_profile_id")
-  ownerProfileName String?       @map("owner_profile_name")
-  defaultActorId   String?       @map("default_actor_id")
-  towerElement     String?       @map("tower_element")
-  seasonsStreamSlug String       @default("lemon-boards") @map("seasons_stream_slug")
-  seasonsFeedSlug  String        @map("seasons_feed_slug")
-  seasonsEnabled   Boolean       @default(true) @map("seasons_enabled")
-  timelinesEnabled Boolean       @default(false) @map("timelines_enabled")
-  timelinesBoardId String?       @map("timelines_board_id")
-  timelinesBoardSlug String?     @map("timelines_board_slug")
-  timelinesBoardUrl String?      @map("timelines_board_url")
-  isArchived       Boolean       @default(false) @map("is_archived")
-  isDefault        Boolean       @default(false) @map("is_default")
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
+  id                  String        @id
+  slug                String        @unique
+  title               String
+  description         String?
+  width               Int           @default(1920)
+  height              Int           @default(1080)
+  style               Json          @default("{}")
+  privacy             BoardPrivacy  @default(PRIVATE)
+  allowAgents         Boolean       @default(true) @map("allow_agents")
+  ownerProfileId      String        @map("owner_profile_id")
+  ownerProfileName    String?       @map("owner_profile_name")
+  defaultActorId      String?       @map("default_actor_id")
+  towerElement        TowerElement? @map("tower_element")
+  seasonsStreamSlug   String        @default("lemon-boards") @map("seasons_stream_slug")
+  seasonsFeedSlug     String        @map("seasons_feed_slug")
+  seasonsEnabled      Boolean       @default(true) @map("seasons_enabled")
+  boardKind           String        @default("CANVAS") @map("board_kind")
+  boardMode           String        @default("SIMPLE") @map("board_mode")
+  semanticKind        String        @default("BOARD") @map("semantic_kind")
+  hashtags            String[]      @default([])
+  vibeId              String        @default("CHRONO_DAYFLOW") @map("vibe_id")
+  timelineAppearance  Json          @default("{}") @map("timeline_appearance")
+  filterPresets       Json          @default("[]") @map("filter_presets")
+  desktopConfig       Json          @default("{}") @map("desktop_config")
+  flowId              String?       @map("flow_id")
+  timelinesEnabled    Boolean       @default(false) @map("timelines_enabled")
+  timelinesBoardId    String?       @map("timelines_board_id")
+  timelinesBoardSlug  String?       @map("timelines_board_slug")
+  timelinesBoardUrl   String?       @map("timelines_board_url")
+  timelinesLink       String?       @map("timelines_link")
+  timelinesSyncedAt   DateTime?     @map("timelines_synced_at")
+  timelinesBackfilledAt DateTime?   @map("timelines_backfilled_at")
+  timelinesSyncError  String?       @map("timelines_sync_error")
+  isArchived          Boolean       @default(false) @map("is_archived")
+  isDefault           Boolean       @default(false) @map("is_default")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
 
-  members   BoardMember[]
-  favorites BoardFavorite[]
-  notes     BoardNote[]
+  members             BoardMember[]
+  favorites           BoardFavorite[]
+  notes               BoardNote[]
+  sourceCrossLinks    BoardCrossLink[] @relation("CrossLinkSourceBoard")
+  targetCrossLinks    BoardCrossLink[] @relation("CrossLinkTargetBoard")
+  projectariumLinks   BoardProjectariumLinkBoard[]
 
   @@index([ownerProfileId])
   @@map("boards")
@@ -72,7 +103,7 @@ model BoardMember {
   boardId          String          @map("board_id")
   profileId        String          @map("profile_id")
   profileName      String?         @map("profile_name")
-  profileType      String          @default("HUMAN") @map("profile_type")
+  profileType      ProfileType     @default(HUMAN) @map("profile_type")
   role             BoardMemberRole @default(MEMBER)
   canPost          Boolean         @default(true) @map("can_post")
   canPin           Boolean         @default(true) @map("can_pin")
@@ -99,44 +130,126 @@ model BoardFavorite {
 }
 
 model BoardNote {
-  id                String    @id
-  boardId           String    @map("board_id")
-  x                 Float
-  y                 Float
-  zIndex            Int       @default(1) @map("z_index")
-  width             Int       @default(280)
-  style             NoteStyle @default(MESSAGE)
-  actorId           String?   @map("actor_id")
-  actorName         String    @map("actor_name")
-  actorAvatar       String?   @map("actor_avatar")
-  actorAccent       String?   @map("actor_accent")
-  actorTitle        String?   @map("actor_title")
-  workstationUser   String?   @map("workstation_user")
-  authorProfileId   String?   @map("author_profile_id")
-  authorProfileName String?   @map("author_profile_name")
-  content           String    @default("")
-  statusEmoji       String?   @map("status_emoji")
-  accentColor       String    @default("lavender") @map("accent_color")
-  hasPin            Boolean   @default(true) @map("has_pin")
-  isPinned          Boolean   @default(false) @map("is_pinned")
-  pinnedAt          DateTime? @map("pinned_at")
-  tags              String[]  @default([])
-  linkTitle         String?   @map("link_title")
-  linkUrl           String?   @map("link_url")
-  media             Json      @default("[]")
-  todoItems         Json      @default("[]") @map("todo_items")
-  eventAt           DateTime? @map("event_at")
-  seasonsNoteId     String?   @map("seasons_note_id")
-  seasonsSyncedAt   DateTime? @map("seasons_synced_at")
-  timelinesNoteId   String?   @map("timelines_note_id")
-  timelinesSyncedAt DateTime? @map("timelines_synced_at")
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  id                  String    @id
+  boardId             String    @map("board_id")
+  x                   Float
+  y                   Float
+  zIndex              Int       @default(1) @map("z_index")
+  width               Int       @default(280)
+  style               NoteStyle @default(MESSAGE)
+  title               String?
+  semanticType        String    @default("thought") @map("semantic_type")
+  moodEmoji           String?   @map("mood_emoji")
+  dateKey             String?   @map("date_key")
+  time                String?
+  timeMinutes         Int?      @map("time_minutes")
+  actorId             String?   @map("actor_id")
+  actorName           String    @map("actor_name")
+  actorAvatar         String?   @map("actor_avatar")
+  actorAccent         String?   @map("actor_accent")
+  actorTitle          String?   @map("actor_title")
+  subActorId          String?   @map("sub_actor_id")
+  subActorName        String?   @map("sub_actor_name")
+  subActorAvatar      String?   @map("sub_actor_avatar")
+  workstationUser     String?   @map("workstation_user")
+  authorProfileId     String?   @map("author_profile_id")
+  authorProfileName   String?   @map("author_profile_name")
+  content             String    @default("")
+  statusEmoji         String?   @map("status_emoji")
+  accentColor         String    @default("lavender") @map("accent_color")
+  hasPin              Boolean   @default(true) @map("has_pin")
+  isPinned            Boolean   @default(false) @map("is_pinned")
+  pinnedAt            DateTime? @map("pinned_at")
+  isFavorite          Boolean   @default(false) @map("is_favorite")
+  favoritedAt         DateTime? @map("favorited_at")
+  isPinnedToHero      Boolean   @default(false) @map("is_pinned_to_hero")
+  tags                String[]  @default([])
+  linkTitle           String?   @map("link_title")
+  linkUrl             String?   @map("link_url")
+  media               Json      @default("[]")
+  todoItems           Json      @default("[]") @map("todo_items")
+  eventAt             DateTime? @map("event_at")
+  replyToNoteId       String?   @map("reply_to_note_id")
+  replyToAuthorName   String?   @map("reply_to_author_name")
+  replyToTextSnippet  String?   @map("reply_to_text_snippet")
+  weather             Json?
+  worldMoment         Json?     @map("world_moment")
+  sharedWithGroup     Boolean   @default(false) @map("shared_with_group")
+  externalRef         String?   @map("external_ref")
+  seasonsNoteId       String?   @map("seasons_note_id")
+  seasonsSyncedAt     DateTime? @map("seasons_synced_at")
+  timelinesNoteId     String?   @map("timelines_note_id")
+  timelinesSyncedAt   DateTime? @map("timelines_synced_at")
+  sourceNoteId        String?   @map("source_note_id")
+  occurredAt          DateTime? @map("occurred_at")
+  sourceSyncedAt      DateTime? @map("source_synced_at")
+  sourcePayload       Json      @default("{}") @map("source_payload")
+  hiddenAt            DateTime? @map("hidden_at")
+  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  board               Board            @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  sourceCrossLinks    BoardCrossLink[] @relation("CrossLinkSourceNote")
+  targetCrossLinks    BoardCrossLink[] @relation("CrossLinkTargetNote")
 
   @@index([boardId])
   @@index([boardId, zIndex])
-  @@index([boardId, isPinned])
+  @@index([boardId, isPinned, pinnedAt])
+  @@index([boardId, isFavorite, favoritedAt])
+  @@index([boardId, dateKey, timeMinutes])
+  @@index([boardId, occurredAt])
+  @@index([boardId, deletedAt])
   @@map("board_notes")
+}
+
+model BoardCrossLink {
+  id            String    @id
+  sourceBoardId String    @map("source_board_id")
+  sourceNoteId  String    @map("source_note_id")
+  targetBoardId String    @map("target_board_id")
+  targetNoteId  String    @map("target_note_id")
+  relationType  String    @default("CHILD_SESSION") @map("relation_type")
+  relationLabel String?   @map("relation_label")
+  previewCache  Json      @default("{}") @map("preview_cache")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  sourceBoard Board     @relation("CrossLinkSourceBoard", fields: [sourceBoardId], references: [id], onDelete: Cascade)
+  sourceNote  BoardNote @relation("CrossLinkSourceNote", fields: [sourceNoteId], references: [id], onDelete: Cascade)
+  targetBoard Board     @relation("CrossLinkTargetBoard", fields: [targetBoardId], references: [id], onDelete: Cascade)
+  targetNote  BoardNote @relation("CrossLinkTargetNote", fields: [targetNoteId], references: [id], onDelete: Cascade)
+
+  @@index([sourceNoteId])
+  @@index([targetNoteId])
+  @@map("board_cross_links")
+}
+
+model BoardProjectariumLink {
+  id                  String    @id
+  standSlug           String    @map("stand_slug")
+  label               String?
+  projectariumUrl     String?   @map("projectarium_url")
+  tokenHash           String    @unique @map("token_hash")
+  tokenPrefix         String    @map("token_prefix")
+  scopes              String[]  @default(["chronicle:read"])
+  createdByProfileId  String?   @map("created_by_profile_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  rotatedAt           DateTime? @map("rotated_at")
+  revokedAt           DateTime? @map("revoked_at")
+  lastUsedAt          DateTime? @map("last_used_at")
+
+  boards              BoardProjectariumLinkBoard[]
+
+  @@map("board_projectarium_links")
+}
+
+model BoardProjectariumLinkBoard {
+  linkId  String @map("link_id")
+  boardId String @map("board_id")
+
+  link  BoardProjectariumLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  board Board                 @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, boardId])
+  @@map("board_projectarium_link_boards")
 }
