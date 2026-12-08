@@ -181,6 +181,32 @@ test('unified modes: SIMPLE, VERTICAL_TIMELINE, and HORIZONTAL_TIMELINE support 
   const withRestoredTarget = await notes.getNote(hNote.id, OWNER);
   assert.equal(withRestoredTarget.crossRefs.length, 1);
 
+  // Global filter presets + DESKTOP mode + desktopConfig persistence
+  const updatedBoard = await boards.updateBoard(
+    SIMPLE_SLUG,
+    {
+      boardMode: 'DESKTOP',
+      filterPresets: [
+        { id: 'ideas', name: 'Идеи', icon: '💡', criteria: { style: 'IDEA', favoriteOnly: true } },
+      ],
+      desktopConfig: {
+        hideNotes: true,
+        pinnedNoteIds: [sNote.id],
+        widgets: [
+          { id: 'w-all', kind: 'ALL_NOTES_STACK', title: 'Все Notes', x: 640, y: 520, width: 320 },
+          { id: 'w-wx', kind: 'WEATHER_SATELLITE', title: 'Спутник погоды', x: 1120, y: 420, width: 300, location: 'Москва' },
+        ],
+      },
+    },
+    OWNER,
+  );
+  assert.equal(updatedBoard.boardMode, 'DESKTOP');
+  assert.equal(updatedBoard.filterPresets.length, 1);
+  assert.equal(updatedBoard.filterPresets[0].criteria.style, 'IDEA');
+  assert.equal(updatedBoard.desktopConfig.hideNotes, true);
+  assert.deepEqual(updatedBoard.desktopConfig.pinnedNoteIds, [sNote.id]);
+  assert.equal(updatedBoard.desktopConfig.widgets.length, 2);
+
   // MCP agent summary
   const summary = (await mcp.executeTool(
     'boards_post_agent_summary',
