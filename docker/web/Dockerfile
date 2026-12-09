@@ -19,6 +19,7 @@ RUN npm --prefix lemon-boards/packages/boards-sdk install --no-audit --no-fund \
   && ln -s /workspace/lemon-boards/web/node_modules /workspace/node_modules
 
 COPY lemon-boards/web/src ./lemon-boards/web/src
+COPY lemon-boards/web/public ./lemon-boards/web/public
 
 RUN npm --prefix lemon-boards/web run build
 
