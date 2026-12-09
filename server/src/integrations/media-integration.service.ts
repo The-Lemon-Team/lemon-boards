@@ -155,19 +155,33 @@ export class MediaIntegrationService implements OnModuleDestroy {
     assetId: string,
     query: { variant?: string },
   ): Promise<{ upstream: globalThis.Response } | null> {
+    const qs = query.variant ? `/${encodeURIComponent(query.variant)}` : '';
+    const targetUrl = `${this.mediaHubUrl}/api/media/${encodeURIComponent(assetId)}/file${qs}`;
     try {
       await this.ensureAuth();
-      const headers = this.mediaAxon.apiClient.getAuthHeaders();
-      const qs = query.variant ? `/${encodeURIComponent(query.variant)}` : '';
-      const upstream = await fetch(`${this.mediaHubUrl}/api/media/${encodeURIComponent(assetId)}/file${qs}`, {
-        headers,
+      let upstream = await fetch(targetUrl, {
+        headers: this.mediaAxon.apiClient.getAuthHeaders(),
         signal: AbortSignal.timeout(15_000),
       });
+      if (upstream.status === 401 && this.hasAdminCredentials()) {
+        this.authPromise = null;
+        await this.ensureAuth();
+        upstream = await fetch(targetUrl, {
+          headers: this.mediaAxon.apiClient.getAuthHeaders(),
+          signal: AbortSignal.timeout(15_000),
+        });
+      }
       if (!upstream.ok) return null;
       return { upstream };
     } catch {
       return null;
     }
+  }
+
+  private hasAdminCredentials(): boolean {
+    return Boolean(
+      process.env.LEMON_MEDIA_HUB_USERNAME?.trim() && process.env.LEMON_MEDIA_HUB_PASSWORD?.trim(),
+    );
   }
 
   async listLibraryAssets(folderPath?: string): Promise<{ connected: boolean; items: unknown[] }> {

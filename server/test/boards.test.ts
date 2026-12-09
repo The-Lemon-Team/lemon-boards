@@ -1,5 +1,8 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { RequestIdentity } from '@lemon/boards-sdk';
 import { DatabaseService } from '../src/database/database.service';
 import { BoardsRepository } from '../src/boards/boards.repository';
@@ -10,6 +13,7 @@ import { TimelinesIntegrationService } from '../src/integrations/timelines-integ
 import { TimelinesImportService } from '../src/integrations/timelines-import.service';
 import { MediaIntegrationService } from '../src/integrations/media-integration.service';
 import { SeedMediaService } from '../src/seed-media/seed-media.service';
+import { BoardsSeedService } from '../src/boards/boards.seed.service';
 import { NotesService } from '../src/boards/notes.service';
 import { BoardsService } from '../src/boards/boards.service';
 import { BoardsMcpExecutor } from '../src/mcp/boards-mcp.executor';
@@ -576,4 +580,28 @@ test('board favorites: per-profile toggle, ordering, filtering and privacy/agent
   const mcpListed = mcpFavList.result.structuredContent as Array<{ slug: string; isFavorite: boolean }>;
   assert.equal(mcpListed.some((b) => b.slug === PUBLIC_SLUG && b.isFavorite), true);
   assert.equal(mcpListed.some((b) => b.slug === createdFavSlug), false);
+});
+
+test('seed media: restores demo svg and wav on startup even when boards already exist', async () => {
+  const prevMediaDir = process.env.LEMON_BOARDS_MEDIA_DIR;
+  const tmpMediaDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lemon-boards-seed-media-'));
+  process.env.LEMON_BOARDS_MEDIA_DIR = tmpMediaDir;
+  const isolatedMedia = new MediaIntegrationService();
+  try {
+    const isolatedSeedMedia = new SeedMediaService(isolatedMedia);
+    const seedService = new BoardsSeedService(db, repo, boards, notes, isolatedSeedMedia);
+    assert.ok((await repo.countBoards()) > 0, 'test requires at least one existing board');
+
+    await seedService.onModuleInit();
+
+    const svgStat = await fs.stat(path.join(tmpMediaDir, 'lemon-boards-demo.svg'));
+    const wavStat = await fs.stat(path.join(tmpMediaDir, 'lemon-boards-ambient.wav'));
+    assert.ok(svgStat.isFile() && svgStat.size > 0);
+    assert.ok(wavStat.isFile() && wavStat.size > 0);
+  } finally {
+    isolatedMedia.onModuleDestroy();
+    if (prevMediaDir === undefined) delete process.env.LEMON_BOARDS_MEDIA_DIR;
+    else process.env.LEMON_BOARDS_MEDIA_DIR = prevMediaDir;
+    await fs.rm(tmpMediaDir, { recursive: true, force: true });
+  }
 });

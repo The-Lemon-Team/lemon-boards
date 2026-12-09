@@ -26,9 +26,9 @@ export class BoardsSeedService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     if (!this.db.isAvailable) return;
     try {
+      const media = await this.seedMedia.ensureSeedMedia();
       if ((await this.repo.countBoards()) > 0) return;
       this.logger.log('Empty boards database — seeding the Lemon Boards demo stand.');
-      const media = await this.seedMedia.ensureSeedMedia();
 
       await this.boards.createBoard(
         {

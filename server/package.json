@@ -12,7 +12,7 @@
     "mcp:http": "node dist/mcp/boards-mcp.http.js",
     "mcp:dev": "tsx src/mcp/boards-mcp.stdio.ts",
     "migrate:timelines": "tsx src/scripts/migrate-timelines.ts",
-    "test": "nest build && tsx --test test/boards.test.ts && tsx --test test/timelines-import.test.ts && tsx --test test/unified-boards.test.ts"
+    "test": "nest build && tsx --test test/media-resilience.test.ts && tsx --test test/boards.test.ts && tsx --test test/timelines-import.test.ts && tsx --test test/unified-boards.test.ts"
   },
   "dependencies": {
     "@lemon/boards-sdk": "file:../packages/boards-sdk",
