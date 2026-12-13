@@ -21,6 +21,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.url === '/mcp/tools' && req.method === 'GET') {
+    try {
+      const upstream = await fetch(`${API_BASE}/mcp/tools`);
+      const text = await upstream.text();
+      res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
+      res.end(text);
+    } catch (err) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: String(err) }));
+    }
+    return;
+  }
+
   if (req.url === '/mcp' && req.method === 'POST') {
     let raw = '';
     req.on('data', (chunk) => {

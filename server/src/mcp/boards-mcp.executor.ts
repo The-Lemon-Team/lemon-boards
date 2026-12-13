@@ -2,17 +2,133 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   BoardMode,
   BoardNoteFilters,
+  BoardSemanticKind,
   BoardStyleConfig,
   CreateBoardInput,
   CreateNoteInput,
   NoteStyle,
+  NoteWeatherSnapshot,
+  NoteWorldMomentSnapshot,
   RequestIdentity,
+  TimelineAppearanceConfig,
+  TowerElement,
+  UpdateBoardInput,
   UpdateNoteInput,
   normalizeWorkstationUser,
 } from '@lemon/boards-sdk';
 import { ActorsService } from '../actors/actors.service';
 import { BoardsService } from '../boards/boards.service';
 import { NotesService } from '../boards/notes.service';
+
+const NOTE_STYLE_ENUM = [
+  'MESSAGE',
+  'CLUSTER',
+  'STICKY',
+  'PHOTO',
+  'AUDIO',
+  'VIDEO',
+  'TODO',
+  'IDEA',
+  'CALENDAR',
+];
+
+const ACCENT_COLOR_ENUM = ['lavender', 'mint', 'peach', 'sky', 'lemon', 'rose'];
+const WORKSTATION_ENUM = ['ПК-1', 'ПК-2', 'ПК-3'];
+const TOWER_ENUM = ['GENESIS', 'EARTH', 'WATER', 'FIRE', 'AIR'];
+const SEMANTIC_KIND_ENUM = ['BOARD', 'GLOBAL_DAY', 'AGENT_SUMMARY', 'DIARY', 'TOWER'];
+
+const WEATHER_SNAPSHOT_SCHEMA = {
+  type: ['object', 'null'],
+  description: 'Weather snapshot attached to a note (pass null in patch to clear).',
+  properties: {
+    condition: { type: 'string' },
+    label: { type: 'string' },
+    icon: { type: 'string' },
+    temperatureC: { type: 'number' },
+    locationName: { type: 'string' },
+    capturedAt: { type: 'string' },
+  },
+  required: ['condition', 'label', 'icon', 'temperatureC', 'locationName'],
+};
+
+const WORLD_MOMENT_SNAPSHOT_SCHEMA = {
+  type: ['object', 'null'],
+  description: 'World resonance / hashtag digest snapshot attached to a note (pass null in patch to clear).',
+  properties: {
+    id: { type: 'string' },
+    title: { type: 'string' },
+    summary: { type: 'string' },
+    icon: { type: 'string' },
+    hashtags: { type: 'array', items: { type: 'string' } },
+    bestMomentRankLabel: { type: 'string' },
+    capturedAt: { type: 'string' },
+  },
+  required: ['id', 'title'],
+};
+
+function optionalStringOrNull(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  return String(value);
+}
+
+function optionalFiniteNumber(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : undefined;
+}
+
+function parseWeatherSnapshot(value: unknown): NoteWeatherSnapshot | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new BadRequestException('weather must be an object or null');
+  }
+  const obj = value as Record<string, unknown>;
+  const condition = String(obj.condition ?? '').trim();
+  const label = String(obj.label ?? '').trim();
+  const icon = String(obj.icon ?? '').trim();
+  const locationName = String(obj.locationName ?? '').trim();
+  const temperatureC = Number(obj.temperatureC);
+  if (!condition || !label || !icon || !locationName || !Number.isFinite(temperatureC)) {
+    throw new BadRequestException(
+      'weather requires condition, label, icon, locationName (strings) and temperatureC (number)',
+    );
+  }
+  return {
+    condition,
+    label,
+    icon,
+    temperatureC,
+    locationName,
+    ...(obj.capturedAt ? { capturedAt: String(obj.capturedAt).trim() } : {}),
+  };
+}
+
+function parseWorldMomentSnapshot(value: unknown): NoteWorldMomentSnapshot | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new BadRequestException('worldMoment must be an object or null');
+  }
+  const obj = value as Record<string, unknown>;
+  const id = String(obj.id ?? '').trim();
+  const title = String(obj.title ?? '').trim();
+  if (!id || !title) {
+    throw new BadRequestException('worldMoment requires non-empty id and title');
+  }
+  return {
+    id,
+    title,
+    ...(obj.summary !== undefined ? { summary: String(obj.summary).trim() } : {}),
+    ...(obj.icon !== undefined ? { icon: String(obj.icon).trim() } : {}),
+    ...(Array.isArray(obj.hashtags) ? { hashtags: obj.hashtags.map((tag) => String(tag).trim()).filter(Boolean) } : {}),
+    ...(obj.bestMomentRankLabel !== undefined
+      ? { bestMomentRankLabel: String(obj.bestMomentRankLabel).trim() }
+      : {}),
+    ...(obj.capturedAt !== undefined ? { capturedAt: String(obj.capturedAt).trim() } : {}),
+  };
+}
 
 export const BOARDS_MCP_TOOLS = [
   {
@@ -34,7 +150,7 @@ export const BOARDS_MCP_TOOLS = [
   {
     name: 'boards_create_board',
     description:
-      'Create a bounded board. Supports style preset, privacy and allowAgents. MCP agents cannot create agent-blocked boards.',
+      'Create a bounded board. Supports style preset, boardMode, semanticKind, hashtags, privacy and allowAgents. MCP agents cannot create agent-blocked boards.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -44,10 +160,15 @@ export const BOARDS_MCP_TOOLS = [
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
         boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP'] },
+        semanticKind: { type: 'string', enum: SEMANTIC_KIND_ENUM },
+        hashtags: { type: 'array', items: { type: 'string' } },
+        vibeId: { type: 'string' },
+        timelineAppearance: { type: 'object' },
         stylePreset: { type: 'string' },
         width: { type: 'number' },
         height: { type: 'number' },
         defaultActorId: { type: 'string' },
+        towerElement: { type: 'string', enum: TOWER_ENUM },
         isFavorite: { type: 'boolean' },
       },
       required: ['title'],
@@ -56,7 +177,7 @@ export const BOARDS_MCP_TOOLS = [
   {
     name: 'boards_update_board',
     description:
-      'Update board title, description, style preset, privacy, allowAgents, Seasons feed or TimeLines mirror.',
+      'Update board title, description, boardMode, semanticKind, hashtags, style preset, privacy, allowAgents, Seasons feed or TimeLines mirror.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -66,6 +187,12 @@ export const BOARDS_MCP_TOOLS = [
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
         boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP'] },
+        semanticKind: { type: 'string', enum: SEMANTIC_KIND_ENUM },
+        hashtags: { type: 'array', items: { type: 'string' } },
+        vibeId: { type: 'string' },
+        timelineAppearance: { type: 'object' },
+        defaultActorId: { type: ['string', 'null'] },
+        towerElement: { type: ['string', 'null'], enum: [...TOWER_ENUM, null] },
         stylePreset: { type: 'string' },
         seasonsFeedSlug: { type: 'string' },
         seasonsEnabled: { type: 'boolean' },
@@ -104,47 +231,81 @@ export const BOARDS_MCP_TOOLS = [
   },
   {
     name: 'boards_list_notes',
-    description: 'List notes with tag, actor, style, pinned and text filters.',
+    description:
+      'List notes with tag, actor, style, pinned, favorite, date range (dateKey/fromDate/toDate), sort, pagination and text filters.',
     inputSchema: {
       type: 'object',
       properties: {
         slug: { type: 'string' },
         tag: { type: 'string' },
         actorId: { type: 'string' },
-        style: { type: 'string' },
+        style: { type: 'string', enum: NOTE_STYLE_ENUM },
         pinned: { type: 'boolean' },
+        favoriteOnly: { type: 'boolean' },
+        dateKey: { type: 'string', description: 'Exact date filter YYYY-MM-DD' },
+        fromDate: { type: 'string', description: 'Inclusive start date filter YYYY-MM-DD' },
+        toDate: { type: 'string', description: 'Inclusive end date filter YYYY-MM-DD' },
         search: { type: 'string' },
-        workstationUser: { type: 'string' },
+        workstationUser: { type: 'string', enum: WORKSTATION_ENUM },
+        includeHidden: { type: 'boolean' },
+        limit: { type: 'number', description: 'Max notes to return (1..500)' },
+        offset: { type: 'number', description: 'Pagination offset (>= 0)' },
+        sort: { type: 'string', enum: ['canvas', 'recent', 'chronological'] },
       },
       required: ['slug'],
     },
   },
   {
+    name: 'boards_get_note',
+    description: 'Get a single note by ID with full metadata, snapshots and cross-links.',
+    inputSchema: {
+      type: 'object',
+      properties: { noteId: { type: 'string' } },
+      required: ['noteId'],
+    },
+  },
+  {
     name: 'boards_post_note',
     description:
-      'Create a note on a Simple, Vertical Timeline, or Horizontal Timeline board. Supports characters, ПК-1/ПК-2/ПК-3, media, todo lists, dateKey/time, pinning and favorites.',
+      'Create a note on a Simple, Vertical Timeline, Horizontal Timeline, or Diary board. Supports characters, ПК-1/ПК-2/ПК-3, media, todo lists, dateKey/time, moodEmoji/statusEmoji, worldMoment, weather, eventAt, replyToNoteId, externalRef (idempotent), pinning and favorites.',
     inputSchema: {
       type: 'object',
       properties: {
         slug: { type: 'string' },
         x: { type: 'number' },
         y: { type: 'number' },
+        width: { type: 'number' },
         title: { type: 'string' },
         content: { type: 'string' },
-        style: { type: 'string' },
+        style: { type: 'string', enum: NOTE_STYLE_ENUM },
         semanticType: { type: 'string', enum: ['thought', 'proposal', 'action'] },
-        dateKey: { type: 'string' },
-        time: { type: 'string' },
-        accentColor: { type: 'string' },
+        moodEmoji: { type: 'string' },
+        statusEmoji: { type: 'string' },
+        dateKey: { type: 'string', description: 'YYYY-MM-DD (Moscow date)' },
+        time: { type: 'string', description: 'HH:MM (24h Moscow time)' },
+        accentColor: { type: 'string', enum: ACCENT_COLOR_ENUM },
         tags: { type: 'array', items: { type: 'string' } },
         actorId: { type: 'string' },
+        actorName: { type: 'string' },
+        actorAvatar: { type: 'string' },
+        actorAccent: { type: 'string' },
+        actorTitle: { type: 'string' },
         subActorId: { type: 'string' },
-        workstationUser: { type: 'string' },
-        statusEmoji: { type: 'string' },
+        subActorName: { type: 'string' },
+        subActorAvatar: { type: 'string' },
+        workstationUser: { type: 'string', enum: WORKSTATION_ENUM },
         linkTitle: { type: 'string' },
         linkUrl: { type: 'string' },
+        hasPin: { type: 'boolean' },
         isPinned: { type: 'boolean' },
         isFavorite: { type: 'boolean' },
+        isPinnedToHero: { type: 'boolean' },
+        eventAt: { type: 'string', description: 'ISO 8601 timestamp for CALENDAR notes' },
+        replyToNoteId: { type: 'string' },
+        weather: WEATHER_SNAPSHOT_SCHEMA,
+        worldMoment: WORLD_MOMENT_SNAPSHOT_SCHEMA,
+        sharedWithGroup: { type: 'boolean' },
+        externalRef: { type: 'string', description: 'Idempotency key per board; existing note with same key is returned.' },
         media: { type: 'array', items: { type: 'object' } },
         todoItems: { type: 'array', items: { type: 'object' } },
       },
@@ -153,15 +314,35 @@ export const BOARDS_MCP_TOOLS = [
   },
   {
     name: 'boards_patch_note',
-    description: 'Patch note content, tags, media, todo list or pin flag.',
+    description:
+      'Patch note title, content, style, semanticType, dateKey/time, moodEmoji/statusEmoji, accentColor, tags, worldMoment, weather, links, actor, media, todo list, pin or favorite flags.',
     inputSchema: {
       type: 'object',
       properties: {
         noteId: { type: 'string' },
+        title: { type: ['string', 'null'] },
         content: { type: 'string' },
-        style: { type: 'string' },
+        style: { type: 'string', enum: NOTE_STYLE_ENUM },
+        semanticType: { type: 'string', enum: ['thought', 'proposal', 'action'] },
+        moodEmoji: { type: ['string', 'null'] },
+        statusEmoji: { type: ['string', 'null'] },
+        dateKey: { type: 'string', description: 'YYYY-MM-DD' },
+        time: { type: 'string', description: 'HH:MM' },
+        accentColor: { type: 'string', enum: ACCENT_COLOR_ENUM },
         tags: { type: 'array', items: { type: 'string' } },
+        linkTitle: { type: ['string', 'null'] },
+        linkUrl: { type: ['string', 'null'] },
+        hasPin: { type: 'boolean' },
         isPinned: { type: 'boolean' },
+        isFavorite: { type: 'boolean' },
+        isPinnedToHero: { type: 'boolean' },
+        width: { type: 'number' },
+        eventAt: { type: ['string', 'null'] },
+        weather: WEATHER_SNAPSHOT_SCHEMA,
+        worldMoment: WORLD_MOMENT_SNAPSHOT_SCHEMA,
+        sharedWithGroup: { type: 'boolean' },
+        actorId: { type: ['string', 'null'] },
+        subActorId: { type: ['string', 'null'] },
         media: { type: 'array', items: { type: 'object' } },
         todoItems: { type: 'array', items: { type: 'object' } },
       },
@@ -277,6 +458,9 @@ export class BoardsMcpExecutor {
   async handleJsonRpc(body: { id?: unknown; method: string; params?: Record<string, any> }, identity: RequestIdentity) {
     const id = body?.id ?? null;
     try {
+      if (typeof body?.method === 'string' && body.method.startsWith('notifications/')) {
+        return { jsonrpc: '2.0', id, result: {} };
+      }
       switch (body?.method) {
         case 'initialize':
           return {
@@ -285,7 +469,7 @@ export class BoardsMcpExecutor {
             result: {
               protocolVersion: '2024-11-05',
               capabilities: { tools: {} },
-              serverInfo: { name: 'lemon-boards-mcp', version: '0.1.0' },
+              serverInfo: { name: 'lemon-boards-mcp', version: '0.2.0' },
             },
           };
         case 'tools/list':
@@ -337,11 +521,19 @@ export class BoardsMcpExecutor {
           slug: args.slug ? String(args.slug) : undefined,
           description: args.description ? String(args.description) : undefined,
           boardMode: args.boardMode as BoardMode | undefined,
+          semanticKind: args.semanticKind as BoardSemanticKind | undefined,
+          hashtags: Array.isArray(args.hashtags) ? args.hashtags.map(String) : undefined,
+          vibeId: args.vibeId ? String(args.vibeId) : undefined,
+          timelineAppearance:
+            args.timelineAppearance && typeof args.timelineAppearance === 'object'
+              ? (args.timelineAppearance as TimelineAppearanceConfig)
+              : undefined,
           privacy: args.privacy as CreateBoardInput['privacy'],
           allowAgents: args.allowAgents !== false,
-          width: Number(args.width) || undefined,
-          height: Number(args.height) || undefined,
+          width: optionalFiniteNumber(args.width),
+          height: optionalFiniteNumber(args.height),
           defaultActorId: args.defaultActorId ? String(args.defaultActorId) : undefined,
+          towerElement: args.towerElement as TowerElement | undefined,
           style: args.stylePreset
             ? ({ preset: String(args.stylePreset) } as Partial<BoardStyleConfig>)
             : undefined,
@@ -350,18 +542,27 @@ export class BoardsMcpExecutor {
         return this.boards.createBoard(input, identity);
       }
       case 'boards_update_board': {
-        const patch: Record<string, unknown> = {};
+        const patch: UpdateBoardInput = {};
         if (args.title !== undefined) patch.title = String(args.title);
         if (args.description !== undefined) patch.description = String(args.description);
-        if (args.privacy !== undefined) patch.privacy = args.privacy;
+        if (args.privacy !== undefined) patch.privacy = args.privacy as UpdateBoardInput['privacy'];
         if (args.allowAgents !== undefined) patch.allowAgents = Boolean(args.allowAgents);
+        if (args.boardMode !== undefined) patch.boardMode = args.boardMode as BoardMode;
+        if (args.semanticKind !== undefined) patch.semanticKind = args.semanticKind as BoardSemanticKind;
+        if (Array.isArray(args.hashtags)) patch.hashtags = args.hashtags.map(String);
+        if (args.vibeId !== undefined) patch.vibeId = String(args.vibeId);
+        if (args.timelineAppearance && typeof args.timelineAppearance === 'object') {
+          patch.timelineAppearance = args.timelineAppearance as TimelineAppearanceConfig;
+        }
+        if (args.defaultActorId !== undefined) patch.defaultActorId = optionalStringOrNull(args.defaultActorId);
+        if (args.towerElement !== undefined) patch.towerElement = (args.towerElement ?? null) as TowerElement | null;
         if (args.seasonsFeedSlug !== undefined) patch.seasonsFeedSlug = String(args.seasonsFeedSlug);
         if (args.seasonsEnabled !== undefined) patch.seasonsEnabled = Boolean(args.seasonsEnabled);
         if (args.timelinesEnabled !== undefined) patch.timelinesEnabled = Boolean(args.timelinesEnabled);
         if (args.timelinesBoardSlug !== undefined) patch.timelinesBoardSlug = String(args.timelinesBoardSlug);
         if (args.isArchived !== undefined) patch.isArchived = Boolean(args.isArchived);
         if (args.isFavorite !== undefined) patch.isFavorite = Boolean(args.isFavorite);
-        if (args.stylePreset) patch.style = { preset: String(args.stylePreset) };
+        if (args.stylePreset) patch.style = { preset: String(args.stylePreset) } as Partial<BoardStyleConfig>;
         return this.boards.updateBoard(String(args.slug), patch, identity);
       }
       case 'boards_favorite_board':
@@ -392,31 +593,60 @@ export class BoardsMcpExecutor {
           actorId: args.actorId ? String(args.actorId) : undefined,
           style: args.style ? (String(args.style) as NoteStyle) : undefined,
           pinnedOnly: Boolean(args.pinned),
+          favoriteOnly: Boolean(args.favoriteOnly),
+          dateKey: args.dateKey ? String(args.dateKey) : undefined,
+          fromDate: args.fromDate ? String(args.fromDate) : undefined,
+          toDate: args.toDate ? String(args.toDate) : undefined,
           search: args.search ? String(args.search) : undefined,
           workstationUser: normalizeWorkstationUser(args.workstationUser as string) ?? undefined,
+          includeHidden: Boolean(args.includeHidden),
+          limit: optionalFiniteNumber(args.limit),
+          offset: optionalFiniteNumber(args.offset),
+          sort:
+            args.sort === 'canvas' || args.sort === 'recent' || args.sort === 'chronological'
+              ? args.sort
+              : undefined,
         };
         return this.notes.listNotes(String(args.slug), filters, identity);
       }
+      case 'boards_get_note':
+        return this.notes.getNote(String(args.noteId), identity);
       case 'boards_post_note': {
         const input: CreateNoteInput = {
-          x: args.x !== undefined ? Number(args.x) : undefined,
-          y: args.y !== undefined ? Number(args.y) : undefined,
+          x: optionalFiniteNumber(args.x),
+          y: optionalFiniteNumber(args.y),
+          width: optionalFiniteNumber(args.width),
           title: args.title ? String(args.title) : undefined,
           content: args.content ? String(args.content) : '',
           style: args.style as NoteStyle | undefined,
           semanticType: args.semanticType as CreateNoteInput['semanticType'],
+          moodEmoji: args.moodEmoji ? String(args.moodEmoji) : undefined,
+          statusEmoji: args.statusEmoji ? String(args.statusEmoji) : undefined,
           dateKey: args.dateKey ? String(args.dateKey) : undefined,
           time: args.time ? String(args.time) : undefined,
           accentColor: args.accentColor as CreateNoteInput['accentColor'],
           tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
           actorId: args.actorId ? String(args.actorId) : undefined,
+          actorName: args.actorName ? String(args.actorName) : undefined,
+          actorAvatar: args.actorAvatar ? String(args.actorAvatar) : undefined,
+          actorAccent: args.actorAccent ? String(args.actorAccent) : undefined,
+          actorTitle: args.actorTitle ? String(args.actorTitle) : undefined,
           subActorId: args.subActorId ? String(args.subActorId) : undefined,
+          subActorName: args.subActorName ? String(args.subActorName) : undefined,
+          subActorAvatar: args.subActorAvatar ? String(args.subActorAvatar) : undefined,
           workstationUser: normalizeWorkstationUser(args.workstationUser as string) ?? undefined,
-          statusEmoji: args.statusEmoji ? String(args.statusEmoji) : undefined,
           linkTitle: args.linkTitle ? String(args.linkTitle) : undefined,
           linkUrl: args.linkUrl ? String(args.linkUrl) : undefined,
+          hasPin: args.hasPin === undefined ? undefined : Boolean(args.hasPin),
           isPinned: Boolean(args.isPinned),
           isFavorite: Boolean(args.isFavorite),
+          isPinnedToHero: args.isPinnedToHero === undefined ? undefined : Boolean(args.isPinnedToHero),
+          eventAt: args.eventAt ? String(args.eventAt) : undefined,
+          replyToNoteId: args.replyToNoteId ? String(args.replyToNoteId) : undefined,
+          weather: parseWeatherSnapshot(args.weather),
+          worldMoment: parseWorldMomentSnapshot(args.worldMoment),
+          sharedWithGroup: args.sharedWithGroup === undefined ? undefined : Boolean(args.sharedWithGroup),
+          externalRef: args.externalRef ? String(args.externalRef) : undefined,
           media: Array.isArray(args.media) ? (args.media as never) : undefined,
           todoItems: Array.isArray(args.todoItems) ? (args.todoItems as never) : undefined,
         };
@@ -424,10 +654,29 @@ export class BoardsMcpExecutor {
       }
       case 'boards_patch_note': {
         const patch: UpdateNoteInput = {
+          title: optionalStringOrNull(args.title),
           content: args.content !== undefined ? String(args.content) : undefined,
           style: args.style as NoteStyle | undefined,
+          semanticType: args.semanticType as UpdateNoteInput['semanticType'],
+          moodEmoji: optionalStringOrNull(args.moodEmoji),
+          statusEmoji: optionalStringOrNull(args.statusEmoji),
+          dateKey: args.dateKey !== undefined ? String(args.dateKey) : undefined,
+          time: args.time !== undefined ? String(args.time) : undefined,
+          accentColor: args.accentColor as UpdateNoteInput['accentColor'],
           tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+          linkTitle: optionalStringOrNull(args.linkTitle),
+          linkUrl: optionalStringOrNull(args.linkUrl),
+          hasPin: args.hasPin === undefined ? undefined : Boolean(args.hasPin),
           isPinned: args.isPinned === undefined ? undefined : Boolean(args.isPinned),
+          isFavorite: args.isFavorite === undefined ? undefined : Boolean(args.isFavorite),
+          isPinnedToHero: args.isPinnedToHero === undefined ? undefined : Boolean(args.isPinnedToHero),
+          width: optionalFiniteNumber(args.width),
+          eventAt: optionalStringOrNull(args.eventAt),
+          weather: parseWeatherSnapshot(args.weather),
+          worldMoment: parseWorldMomentSnapshot(args.worldMoment),
+          sharedWithGroup: args.sharedWithGroup === undefined ? undefined : Boolean(args.sharedWithGroup),
+          actorId: optionalStringOrNull(args.actorId),
+          subActorId: optionalStringOrNull(args.subActorId),
           media: Array.isArray(args.media) ? (args.media as never) : undefined,
           todoItems: Array.isArray(args.todoItems) ? (args.todoItems as never) : undefined,
         };
