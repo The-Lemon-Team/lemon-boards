@@ -1,7 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, viewChild } from '@angular/core';
 import { BoardCrossRefView, BoardNoteView } from '@lemon/boards-sdk';
 import { NoteMarkdownPipe } from '../core/note-markdown.pipe';
-import { formatEventDate, relativeTime } from '../core/board-style.utils';
+import {
+  formatEventDate,
+  relativeTime,
+  resolveActorImageUrl,
+  stripDuplicateLeadingHeading,
+} from '../core/board-style.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 import { MediaPlayerComponent } from '../shared/media-player.component';
 import { TodoProgressComponent } from '../shared/todo-progress.component';
@@ -86,6 +91,10 @@ export class BoardNoteCardComponent {
   readonly isIdea = computed(() => this.note().style === 'IDEA');
   readonly isCalendar = computed(() => this.note().style === 'CALENDAR');
   readonly eventLabel = computed(() => formatEventDate(this.note().eventAt));
+  readonly actorImageUrl = computed(() => resolveActorImageUrl(this.note().actorAvatar));
+  readonly displayContent = computed(() =>
+    stripDuplicateLeadingHeading(this.note().content, this.note().title),
+  );
   readonly semanticMeta = computed(() => {
     const type = this.note().semanticType;
     return type && type !== 'thought' ? SEMANTIC_TYPE_META[type] ?? null : null;

@@ -202,3 +202,58 @@ export function defaultEventAt(): string {
   date.setHours(date.getHours() + 1);
   return date.toISOString();
 }
+
+/** Russian pluralization helper: pluralizeRu(2, 'карточка', 'карточки', 'карточек') -> '2 карточки'. */
+export function pluralizeRu(count: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(Math.trunc(count));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 14) return `${count} ${many}`;
+  if (mod10 === 1) return `${count} ${one}`;
+  if (mod10 >= 2 && mod10 <= 4) return `${count} ${few}`;
+  return `${count} ${many}`;
+}
+
+/** Extract an image URL from an actorAvatar snapshot value when it holds a real URL/path rather than an icon slug. */
+export function resolveActorImageUrl(avatar: string | null | undefined): string | null {
+  const value = (avatar || '').trim();
+  if (!value) return null;
+  if (value.startsWith('/') || value.startsWith('http://') || value.startsWith('https://') || value.startsWith('data:')) {
+    return value;
+  }
+  return null;
+}
+
+function normalizeHeadingText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[*_`~]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** Strip a leading Markdown heading line when it duplicates the card's explicit title. */
+export function stripDuplicateLeadingHeading(
+  content: string | null | undefined,
+  title: string | null | undefined,
+): string {
+  const rawContent = content || '';
+  const rawTitle = (title || '').trim();
+  if (!rawContent || !rawTitle) return rawContent;
+
+  const lines = rawContent.split(/\r?\n/);
+  const firstIdx = lines.findIndex((line) => line.trim().length > 0);
+  if (firstIdx < 0) return rawContent;
+
+  const headingMatch = lines[firstIdx].trim().match(/^#{1,3}\s+(.+?)\s*#*$/);
+  if (!headingMatch) return rawContent;
+
+  const normTitle = normalizeHeadingText(rawTitle);
+  const normHeading = normalizeHeadingText(headingMatch[1]);
+  if (!normTitle || normHeading !== normTitle) return rawContent;
+
+  return lines
+    .slice(firstIdx + 1)
+    .join('\n')
+    .replace(/^\s+/, '');
+}

@@ -38,6 +38,7 @@ services:
       LEMON_TIMELINES_API_URL: ${API_LEMON_TIMELINES_API_URL:-http://host.docker.internal:3010/api}
       LEMON_TIMELINES_URL: ${API_LEMON_TIMELINES_URL:-http://host.docker.internal:3010}
       LEMON_TIMELINES_WEB_URL: ${LEMON_TIMELINES_WEB_URL:-http://127.0.0.1:4210}
+      LEMON_HEROES_API_URL: ${LEMON_HEROES_API_URL:-http://host.docker.internal:3050/api}
       LEMON_HEROES_WEB_URL: ${LEMON_HEROES_WEB_URL:-http://127.0.0.1:4250}
       LEMON_SEASONS_URL: ${API_LEMON_SEASONS_URL:-http://host.docker.internal:3001}
       LEMON_SEASONS_WEB_URL: ${LEMON_SEASONS_WEB_URL:-http://127.0.0.1:5175}

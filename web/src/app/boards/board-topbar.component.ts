@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 import { BoardTodoStats, BoardView } from '@lemon/boards-sdk';
 import { BoardSeasonsStatus } from '../core/boards-api.service';
-import { initials } from '../core/board-style.utils';
+import { initials, pluralizeRu } from '../core/board-style.utils';
 import { BoardViewMode } from '../core/board-view-mode';
 import { HorizontalDayTimeSnapshot, createDefaultDayTimeSnapshot } from '../core/horizontal-daytime.service';
 import { BoardViewSwitchComponent } from './board-view-switch.component';
@@ -60,6 +60,12 @@ export class BoardTopbarComponent {
       `${this.board().title} · ${this.privacyLabel()}${this.board().allowAgents ? '' : ' · AI-агенты запрещены'}`,
   );
   readonly activeDayTime = computed(() => this.dayTime() ?? createDefaultDayTimeSnapshot());
+  readonly notesCountLabel = computed(() =>
+    pluralizeRu(this.board().notesCount, 'заметка', 'заметки', 'заметок'),
+  );
+  readonly favoriteCountLabel = computed(() =>
+    pluralizeRu(this.board().favoriteCount, 'избранная', 'избранных', 'избранных'),
+  );
 
   initials = initials;
 }

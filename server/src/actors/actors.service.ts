@@ -61,13 +61,20 @@ export class ActorsService {
   async findActor(idOrHandle?: string | null): Promise<BoardActor | null> {
     const key = (idOrHandle || '').trim();
     if (!key) return null;
-    const actors = await this.listActors();
-    return (
+    const match = (actors: BoardActor[]) =>
       actors.find((actor) => actor.id === key) ||
       actors.find((actor) => actor.handle === key) ||
       actors.find((actor) => actor.name.toLowerCase() === key.toLowerCase()) ||
-      null
-    );
+      null;
+
+    const cached = match(await this.listActors());
+    if (cached) return cached;
+
+    // Newly created heroes may not yet be in the 60s cache — refresh once before giving up.
+    if (this.cache && Date.now() - this.cache.at > 2_000) {
+      return match(await this.listActors(true));
+    }
+    return null;
   }
 
   /** Snapshot stored on the note so the board keeps rendering without live actor calls. */
@@ -77,7 +84,7 @@ export class ActorsService {
     return {
       actorId: actor.id,
       actorName: actor.name,
-      actorAvatar: actor.avatarIcon || actor.avatarImageUrl || null,
+      actorAvatar: actor.avatarImageUrl || actor.avatarIcon || null,
       actorAccent: actor.accentColor,
       actorTitle: actor.title || null,
     };
@@ -100,17 +107,34 @@ export class ActorsService {
   }
 
   private async fetchLiveActors(): Promise<BoardActor[]> {
-    for (const endpoint of [`${this.baseUrl}/actors`, `${this.heroesBaseUrl}/heroes`]) {
+    const merged = new Map<string, BoardActor>();
+    // Fetch Universe actors first, then overlay Lemon Heroes (authoritative for new heroes & Media Hub avatars).
+    for (const endpoint of [`${this.baseUrl}/actors`, `${this.heroesBaseUrl}/heroes?status=ALL`]) {
       try {
         const res = await fetch(endpoint, { signal: AbortSignal.timeout(2500) });
         if (!res.ok) continue;
         const data = (await res.json()) as LiveActor[];
         if (!Array.isArray(data) || data.length === 0) continue;
-        return data.filter((actor) => actor && actor.id).map((actor) => mapActor(actor));
+        for (const raw of data) {
+          if (!raw || !raw.id) continue;
+          const mapped = mapActor(raw);
+          const existing = merged.get(mapped.id);
+          merged.set(
+            mapped.id,
+            existing
+              ? {
+                  ...existing,
+                  ...mapped,
+                  avatarImageUrl: mapped.avatarImageUrl || existing.avatarImageUrl,
+                  avatarIcon: mapped.avatarIcon || existing.avatarIcon,
+                }
+              : mapped,
+          );
+        }
       } catch (err) {
         this.logger.debug(`Live actors unavailable at ${endpoint}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    return [];
+    return Array.from(merged.values());
   }
 }

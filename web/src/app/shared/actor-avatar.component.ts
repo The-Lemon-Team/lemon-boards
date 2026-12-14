@@ -29,8 +29,8 @@ const ACCENT_RING: Record<string, string> = {
     >
       <lemon-actor-avatar
         class="block h-full w-full"
-        [avatar]="avatar() || 'alexey'"
-        [imageUrl]="imageUrl()"
+        [avatar]="resolvedAvatar()"
+        [imageUrl]="resolvedImageUrl()"
         [displayName]="title()"
         containerClass="h-full w-full"
       />
@@ -45,4 +45,20 @@ export class ActorAvatarComponent {
   readonly size = input<number>(36);
 
   readonly ringClass = computed(() => ACCENT_RING[this.accent()] ?? ACCENT_RING['violet']);
+  readonly resolvedImageUrl = computed(() => {
+    const explicit = (this.imageUrl() || '').trim();
+    if (explicit) return explicit;
+    const av = (this.avatar() || '').trim();
+    if (av.startsWith('/') || av.startsWith('http://') || av.startsWith('https://') || av.startsWith('data:')) {
+      return av;
+    }
+    return null;
+  });
+  readonly resolvedAvatar = computed(() => {
+    const av = (this.avatar() || '').trim();
+    if (!av || av.startsWith('/') || av.startsWith('http://') || av.startsWith('https://') || av.startsWith('data:')) {
+      return 'alexey';
+    }
+    return av;
+  });
 }

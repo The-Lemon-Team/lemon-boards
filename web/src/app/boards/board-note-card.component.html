@@ -44,7 +44,8 @@
   } @else {
     <header class="flex items-start gap-2 px-3 pb-1 pt-3">
     <app-actor-avatar
-      [avatar]="note().actorAvatar || note().actorId"
+      [avatar]="actorImageUrl() ? note().actorId : note().actorAvatar || note().actorId"
+      [imageUrl]="actorImageUrl()"
       [title]="note().actorName"
       [accent]="note().actorAccent || 'violet'"
       [size]="30"
@@ -149,12 +150,12 @@
     @if (isCluster()) {
       <span class="cluster-mark" aria-hidden="true">☁️</span>
     }
-    @if (note().content) {
+    @if (displayContent()) {
       <div
         class="markdown-lite break-words text-[13px] leading-[1.45]"
         [class.text-center]="isCluster()"
         [class.font-display]="isSticky()"
-        [innerHTML]="note().content | noteMarkdown"
+        [innerHTML]="displayContent() | noteMarkdown"
       ></div>
     }
 
@@ -163,12 +164,12 @@
         @for (tag of note().tags; track tag) {
           <button
             type="button"
-            class="tag-pill max-w-full truncate transition hover:opacity-80"
+            class="tag-pill max-w-full min-w-0 transition hover:opacity-80"
             [style.font-size.px]="isCluster() ? 12 : null"
             (click)="$event.stopPropagation(); tagClick.emit(tag)"
-            title="Фильтровать по тегу"
+            [title]="'Фильтровать по тегу #' + tag"
           >
-            #{{ tag }}
+            <span class="truncate">#{{ tag }}</span>
           </button>
         }
       </div>

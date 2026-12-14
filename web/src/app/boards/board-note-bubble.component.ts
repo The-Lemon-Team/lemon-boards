@@ -1,7 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, viewChild } from '@angular/core';
 import { BoardNoteView } from '@lemon/boards-sdk';
 import { NoteMarkdownPipe } from '../core/note-markdown.pipe';
-import { formatEventDate } from '../core/board-style.utils';
+import {
+  formatEventDate,
+  resolveActorImageUrl,
+  stripDuplicateLeadingHeading,
+} from '../core/board-style.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 import { BoardNoteActionsComponent } from './board-note-actions.component';
 
@@ -58,6 +62,10 @@ export class BoardNoteBubbleComponent {
   );
   readonly isCalendar = computed(() => this.note().style === 'CALENDAR');
   readonly eventLabel = computed(() => formatEventDate(this.note().eventAt));
+  readonly actorImageUrl = computed(() => resolveActorImageUrl(this.note().actorAvatar));
+  readonly displayContent = computed(() =>
+    stripDuplicateLeadingHeading(this.note().content, this.note().title),
+  );
 
   disarmDelete(): void {
     this.actions()?.disarmDelete();

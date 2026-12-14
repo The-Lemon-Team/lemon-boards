@@ -26,7 +26,7 @@ import {
   buildFramedColumns,
   coordsForFramedColumn,
 } from '../core/board-columns.utils';
-import { boardStyleVars } from '../core/board-style.utils';
+import { boardStyleVars, pluralizeRu } from '../core/board-style.utils';
 import { BoardSceneryComponent } from '../shared/board-scenery.component';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
@@ -104,6 +104,12 @@ export class BoardCanvasComponent implements OnDestroy {
       this.sortByType() ? 'by-type' : 'columns',
       FRAME_COLUMN_COUNT,
     ),
+  );
+  readonly notesCountLabel = computed(() =>
+    pluralizeRu(this.notes().length, 'карточка', 'карточки', 'карточек'),
+  );
+  readonly columnsCountLabel = computed(() =>
+    pluralizeRu(this.columns().length, 'колонка', 'колонки', 'колонок'),
   );
 
   readonly listNotes = computed(() =>

@@ -25,7 +25,8 @@
 
 <header class="flex items-center gap-1.5 px-2.5 pb-1 pt-2">
   <app-actor-avatar
-    [avatar]="note().actorAvatar || note().actorId"
+    [avatar]="actorImageUrl() ? note().actorId : note().actorAvatar || note().actorId"
+    [imageUrl]="actorImageUrl()"
     [title]="note().actorName"
     [accent]="note().actorAccent || 'violet'"
     [size]="22"
@@ -72,11 +73,11 @@
   @if (note().title) {
     <h4 class="hbubble__title font-display text-[11.5px] font-bold leading-snug">{{ note().title }}</h4>
   }
-  @if (note().content) {
+  @if (displayContent()) {
     <div
       class="hbubble__text markdown-lite break-words text-[11px] leading-[1.35]"
       [style.color]="'var(--board-ink-muted)'"
-      [innerHTML]="note().content | noteMarkdown"
+      [innerHTML]="displayContent() | noteMarkdown"
     ></div>
   }
 
@@ -118,11 +119,11 @@
         @for (tag of bubbleTags(); track tag) {
           <button
             type="button"
-            class="tag-pill max-w-[110px] truncate px-1.5 py-0 text-[9px] leading-[15px] transition hover:opacity-80"
+            class="tag-pill max-w-full min-w-0 px-1.5 py-0 text-[9px] leading-[15px] transition hover:opacity-80"
             (click)="$event.stopPropagation(); tagClick.emit(tag)"
-            title="Фильтровать по тегу"
+            [title]="'Фильтровать по тегу #' + tag"
           >
-            #{{ tag }}
+            <span class="truncate">#{{ tag }}</span>
           </button>
         }
         @if (hiddenBubbleTags() > 0) {

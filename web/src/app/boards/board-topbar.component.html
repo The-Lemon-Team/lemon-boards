@@ -24,7 +24,7 @@
           </button>
         </div>
         <p class="board-topbar__compact-meta truncate">
-          {{ board().notesCount }} заметок · ⭐ {{ board().favoriteCount }} · {{ seasonsLabel() }}
+          {{ notesCountLabel() }} · ⭐ {{ board().favoriteCount }} · {{ seasonsLabel() }}
         </p>
       </div>
     </div>
@@ -200,8 +200,8 @@
 
     <div class="board-topbar__row board-topbar__row--meta">
       <div class="board-topbar__stats">
-        <span>{{ board().notesCount }} заметок</span>
-        <span>⭐ {{ board().favoriteCount }} избранных</span>
+        <span>{{ notesCountLabel() }}</span>
+        <span>⭐ {{ favoriteCountLabel() }}</span>
         @if (board().pinnedCount > 0) {
           <span>📌 {{ board().pinnedCount }} закреплено</span>
         }
