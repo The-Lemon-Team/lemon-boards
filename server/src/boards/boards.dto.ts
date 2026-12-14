@@ -1,3 +1,4 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -96,29 +97,35 @@ export class BoardStyleDto {
 }
 
 export class CreateBoardDto {
+  @ApiProperty({ description: 'Board display title', minLength: 1, maxLength: 120 })
   @IsString()
   @Length(1, 120)
   title!: string;
 
+  @ApiPropertyOptional({ description: 'URL slug (kebab-case latin)', minLength: 2, maxLength: 48 })
   @IsOptional()
   @IsString()
   @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { message: 'slug must be kebab-case latin' })
   @Length(2, 48)
   slug?: string;
 
+  @ApiPropertyOptional({ description: 'Board description', maxLength: 600 })
   @IsOptional()
   @IsString()
   @MaxLength(600)
   description?: string;
 
+  @ApiPropertyOptional({ enum: BOARD_MODE_VALUES, description: 'Board view mode' })
   @IsOptional()
   @IsIn(BOARD_MODE_VALUES)
   boardMode?: BoardMode;
 
+  @ApiPropertyOptional({ enum: SEMANTIC_KIND_VALUES, description: 'Board semantic kind' })
   @IsOptional()
   @IsIn(SEMANTIC_KIND_VALUES)
   semanticKind?: BoardSemanticKind;
 
+  @ApiPropertyOptional({ type: [String], description: 'Hashtags (up to 12)' })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(12)
@@ -164,10 +171,12 @@ export class CreateBoardDto {
   @Type(() => BoardStyleDto)
   style?: BoardStyleDto;
 
+  @ApiPropertyOptional({ enum: PRIVACY_VALUES, description: 'Board privacy' })
   @IsOptional()
   @IsIn(PRIVACY_VALUES)
   privacy?: BoardPrivacy;
 
+  @ApiPropertyOptional({ description: 'Allow AI agents to post notes', default: true })
   @IsOptional()
   @IsBoolean()
   allowAgents?: boolean;
@@ -287,10 +296,12 @@ export class UpdateBoardDto {
   @Type(() => BoardStyleDto)
   style?: BoardStyleDto;
 
+  @ApiPropertyOptional({ enum: PRIVACY_VALUES, description: 'Board privacy' })
   @IsOptional()
   @IsIn(PRIVACY_VALUES)
   privacy?: BoardPrivacy;
 
+  @ApiPropertyOptional({ description: 'Allow AI agents to post notes', default: true })
   @IsOptional()
   @IsBoolean()
   allowAgents?: boolean;
@@ -469,61 +480,73 @@ export class TodoItemDto {
 }
 
 export class CreateNoteDto {
+  @ApiPropertyOptional({ type: Number })
   @IsOptional()
   @IsNumber()
   @Min(-100000)
   @Max(100000)
   x?: number;
 
+  @ApiPropertyOptional({ type: Number })
   @IsOptional()
   @IsNumber()
   @Min(-100000)
   @Max(100000)
   y?: number;
 
+  @ApiPropertyOptional({ description: 'Optional note title', maxLength: 200 })
   @IsOptional()
   @IsString()
   @MaxLength(200)
   title?: string | null;
 
+  @ApiPropertyOptional({ description: 'Markdown note content', maxLength: 8000 })
   @IsOptional()
   @IsString()
   @MaxLength(8000)
   content?: string;
 
+  @ApiPropertyOptional({ enum: NOTE_STYLE_VALUES })
   @IsOptional()
   @IsIn(NOTE_STYLE_VALUES)
   style?: NoteStyle;
 
+  @ApiPropertyOptional({ enum: SEMANTIC_TYPE_VALUES })
   @IsOptional()
   @IsIn(SEMANTIC_TYPE_VALUES)
   semanticType?: NoteSemanticType;
 
+  @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @MaxLength(16)
   moodEmoji?: string | null;
 
+  @ApiPropertyOptional({ example: '2026-12-14' })
   @IsOptional()
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dateKey?: string | null;
 
+  @ApiPropertyOptional({ example: '12:30' })
   @IsOptional()
   @IsString()
   @Matches(/^\d{2}:\d{2}$/)
   time?: string | null;
 
+  @ApiPropertyOptional({ enum: ACCENT_VALUES })
   @IsOptional()
   @IsIn(ACCENT_VALUES)
   accentColor?: 'lavender' | 'mint' | 'peach' | 'sky' | 'lemon' | 'rose';
 
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(12)
   @IsString({ each: true })
   tags?: string[];
 
+  @ApiPropertyOptional({ description: 'Canonical actorId (e.g. actor-antigravity-agent)' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
