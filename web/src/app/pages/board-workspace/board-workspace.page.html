@@ -211,7 +211,7 @@
           {{ store.error() || 'Доска не найдена или у вашего профиля нет доступа. Проверьте приватность и участников.' }}
         </p>
         <div class="mt-4 flex items-center justify-center gap-2">
-          <a href="/boards" class="rounded-full border border-rose-300 px-4 py-2 text-[12px] font-semibold text-rose-800 transition hover:bg-rose-100">К списку досок</a>
+          <a routerLink="/boards" class="rounded-full border border-rose-300 px-4 py-2 text-[12px] font-semibold text-rose-800 transition hover:bg-rose-100">К списку досок</a>
           @if (store.slug()) {
             <button type="button" class="rounded-full bg-rose-700 px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-rose-800" (click)="store.load(store.slug())">
               Повторить

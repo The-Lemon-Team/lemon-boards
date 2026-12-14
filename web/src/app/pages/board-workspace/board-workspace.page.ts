@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import {
   BoardCrossRefView,
@@ -41,7 +41,7 @@ import { ToastService } from '../../core/toast.service';
 @Component({
   selector: 'app-board-workspace-page',
   standalone: true,
-  imports: [BoardWorkspaceHudComponent, BoardWorkspaceStageComponent, BoardWorkspaceModalsComponent],
+  imports: [RouterLink, BoardWorkspaceHudComponent, BoardWorkspaceStageComponent, BoardWorkspaceModalsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [BoardWorkspaceStore],
   host: {
