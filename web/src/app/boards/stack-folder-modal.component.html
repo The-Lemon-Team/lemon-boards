@@ -1,0 +1,122 @@
+<div class="modal-backdrop tmodal__backdrop" appModalOverlay (closed)="closed.emit()">
+  <div
+    class="modal-panel modal-panel--board sfolder__panel max-w-5xl"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="stack-folder-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="board-settings__head items-center gap-3">
+      <span class="board-settings__icon" aria-hidden="true">📁</span>
+      <div class="min-w-0 flex-1">
+        <h2 id="stack-folder-title" class="font-display board-settings__title truncate">
+          {{ title() }} ({{ filteredNotes().length }})
+        </h2>
+        @if (subtitle()) {
+          <p class="board-settings__subtitle truncate">{{ subtitle() }}</p>
+        }
+      </div>
+
+      <div class="sfolder__controls">
+        <input
+          type="search"
+          class="sfolder__search"
+          placeholder="Поиск в папке…"
+          [value]="search()"
+          (input)="onSearchInput($event)"
+          aria-label="Поиск по сообщениям в папке"
+        />
+        @if (surfaceActive()) {
+          <button
+            type="button"
+            class="sfolder__filter-btn"
+            [class.is-active]="onlyPlaced()"
+            (click)="onlyPlaced.set(!onlyPlaced())"
+            title="Показать только вынесенные на поверхность"
+          >
+            На столе ({{ pinnedIds().length }})
+          </button>
+        }
+      </div>
+
+      <button
+        type="button"
+        class="board-settings__close"
+        (click)="closed.emit()"
+        aria-label="Закрыть папку"
+      >
+        ✕
+      </button>
+    </header>
+
+    <div class="sfolder__body board-scroll">
+      @if (visibleNotes().length) {
+        <div class="sfolder__grid">
+          @for (note of visibleNotes(); track note.id) {
+            <div class="sfolder__item" [class.is-placed]="isPlaced(note.id)">
+              <div class="sfolder__item-bar">
+                <span class="font-mono text-[9.5px] opacity-70">
+                  {{ note.dateKey }}@if (note.time) { · {{ note.time.slice(0, 5) }} }
+                </span>
+                @if (canManage()) {
+                  <button
+                    type="button"
+                    class="sfolder__place-btn"
+                    [class.is-placed]="isPlaced(note.id)"
+                    (click)="togglePlace.emit(note)"
+                    [title]="isPlaced(note.id) ? 'Убрать обратно в папку' : 'Вынести карточку на поверхность'"
+                  >
+                    {{ isPlaced(note.id) ? removeLabel() : placeLabel() }}
+                  </button>
+                }
+              </div>
+
+              <div class="sfolder__card-wrap">
+                <app-board-note-card
+                  [note]="note"
+                  variant="horizontal-bubble"
+                  [fluid]="true"
+                  [canInspect]="true"
+                  [canPin]="canPin() && note.isEditable !== false"
+                  [canFavorite]="note.isEditable !== false"
+                  [canReply]="canPost() && note.isEditable !== false"
+                  [canEdit]="canEdit() && note.isEditable !== false"
+                  [canDelete]="canDelete() && note.isEditable !== false"
+                  [simpleBoards]="simpleBoards()"
+                  (inspect)="inspectNote.emit($event)"
+                  (edit)="edit.emit($event); closed.emit()"
+                  (remove)="remove.emit($event)"
+                  (pin)="pin.emit($event)"
+                  (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
+                  (favorite)="favorite.emit($event)"
+                  (reply)="reply.emit($event); closed.emit()"
+                  (crossRefClick)="crossRefClick.emit($event); closed.emit()"
+                  (tagClick)="tagClick.emit($event); closed.emit()"
+                  (todoToggle)="todoToggle.emit($event)"
+                />
+              </div>
+            </div>
+          }
+        </div>
+
+        @if (hasMore()) {
+          <div class="mt-4 flex justify-center">
+            <button type="button" class="sfolder__more-btn" (click)="showMore()">
+              Показать ещё {{ remainingCount() > 24 ? 24 : remainingCount() }} (осталось {{ remainingCount() }})
+            </button>
+          </div>
+        }
+      } @else {
+        <div class="sfolder__empty">
+          <p class="text-2xl" aria-hidden="true">📂</p>
+          <p class="mt-1 font-semibold">В папке ничего не найдено</p>
+          @if (search() || onlyPlaced()) {
+            <button type="button" class="sfolder__more-btn mt-2" (click)="search.set(''); onlyPlaced.set(false)">
+              Сбросить фильтр
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</div>

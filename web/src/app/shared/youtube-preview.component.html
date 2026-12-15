@@ -1,0 +1,94 @@
+@if (activeVideo(); as video) {
+  @if (compact()) {
+    <div class="yt-mini" data-no-drag>
+      <img
+        [src]="thumbUrl(video)"
+        [alt]="video.label"
+        class="yt-mini__thumb"
+        loading="lazy"
+        decoding="async"
+      />
+      <span class="yt-mini__badge" aria-hidden="true">▶</span>
+      <span class="min-w-0 flex-1 truncate text-[10px] font-semibold">{{ video.label }}</span>
+      @if (videos().length > 1) {
+        <span class="yt-mini__count">+{{ videos().length - 1 }}</span>
+      }
+    </div>
+  } @else {
+    <div class="yt-card" data-no-drag (click)="$event.stopPropagation()">
+      <div class="yt-card__stage">
+        @if (isPlaying() && embedUrl(); as src) {
+          <iframe
+            class="yt-card__iframe"
+            [src]="src"
+            [title]="video.label"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+          ></iframe>
+        } @else {
+          <button
+            type="button"
+            class="yt-card__facade"
+            (click)="playCurrent()"
+            [attr.aria-label]="'Смотреть видео: ' + video.label"
+          >
+            <img
+              [src]="thumbUrl(video)"
+              [alt]="video.label"
+              class="yt-card__poster"
+              loading="lazy"
+              decoding="async"
+            />
+            <span class="yt-card__scrim" aria-hidden="true"></span>
+            <span class="yt-card__play" aria-hidden="true">▶</span>
+          </button>
+        }
+      </div>
+
+      <div class="yt-card__meta">
+        <div class="min-w-0 flex-1">
+          <p class="yt-card__title truncate" [title]="video.label">{{ video.label }}</p>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-1.5">
+          @if (isPlaying()) {
+            <button type="button" class="yt-card__btn" (click)="stopPlaying()" title="Свернуть плеер">
+              ✕ Плеер
+            </button>
+          }
+          <a
+            [href]="video.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="yt-card__btn"
+            title="Открыть на YouTube"
+          >
+            YouTube ↗
+          </a>
+        </div>
+      </div>
+
+      @if (videos().length > 1) {
+        <div class="yt-card__playlist board-scroll--compact">
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" class="yt-card__nav" (click)="step(-1)" aria-label="Предыдущее видео">‹</button>
+            <span class="font-mono text-[10px] opacity-75">{{ safeIndex() + 1 }}/{{ videos().length }}</span>
+            <button type="button" class="yt-card__nav" (click)="step(1)" aria-label="Следующее видео">›</button>
+          </div>
+          @for (item of videos(); track item.videoId; let idx = $index) {
+            <button
+              type="button"
+              class="yt-card__track"
+              [class.is-active]="idx === safeIndex()"
+              (click)="select(idx, false)"
+              [title]="item.label"
+            >
+              <span aria-hidden="true">▶</span>
+              <span class="truncate max-w-[160px]">{{ item.label }}</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+}

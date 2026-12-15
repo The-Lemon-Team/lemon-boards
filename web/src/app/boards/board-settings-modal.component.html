@@ -39,6 +39,24 @@
           (input)="setDescription($event)"
           maxlength="600"
         ></textarea>
+        @if (folders().length > 0) {
+          <div>
+            <label class="bs-label" for="settings-folder">Папка (тема)</label>
+            <select
+              id="settings-folder"
+              class="bs-input"
+              [value]="folderId()"
+              (change)="setFolder($event)"
+            >
+              <option value="">Без папки</option>
+              @for (folder of folders(); track folder.id) {
+                <option [value]="folder.id" [selected]="folder.id === folderId()">
+                  {{ folder.icon }} {{ folder.name }}
+                </option>
+              }
+            </select>
+          </div>
+        }
       </section>
       <section>
         <p class="bs-section-title">Стиль</p>

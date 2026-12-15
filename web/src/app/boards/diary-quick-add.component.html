@@ -48,6 +48,7 @@
         (focus)="onFocus()"
         (input)="onContentInput($event)"
         (keydown)="onKeydown($event)"
+        (paste)="onPaste($event)"
         aria-label="Быстрая запись в дневник"
       ></textarea>
 
@@ -135,14 +136,40 @@
 
           <button
             type="button"
-            class="diary-quick-add__chip diary-quick-add__chip--ghost"
-            (click)="requestFullComposer()"
-            title="Открыть полную форму (медиа, задачи, ссылка, событие)"
+            class="diary-quick-add__chip"
+            [disabled]="uploading()"
+            (click)="diaryFileInput.click()"
+            title="Прикрепить фото, видео, аудио или документ (также можно Ctrl+V)"
           >
-            <span aria-hidden="true">⤢</span>
+            <span aria-hidden="true">{{ uploading() ? '⏳' : '📎' }}</span>
+            <span>{{ uploading() ? 'Загрузка…' : 'Медиа' }}</span>
+          </button>
+          <input #diaryFileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
+
+          <button
+            type="button"
+            class="diary-quick-add__chip diary-quick-add__chip--ghost"
+            [class.is-active]="composerOpen()"
+            [attr.aria-pressed]="composerOpen()"
+            (click)="requestFullComposer()"
+            [title]="composerOpen() ? 'Закрыть полную форму' : 'Открыть полную форму (медиа, задачи, ссылка, событие)'"
+          >
+            <span aria-hidden="true">{{ composerOpen() ? '✕' : '⤢' }}</span>
             <span>Полная форма</span>
           </button>
         </div>
+
+        @if (media().length) {
+          <div class="mt-1.5 flex flex-wrap gap-1.5">
+            @for (item of media(); track $index; let idx = $index) {
+              <span class="nm-media-chip px-2 py-0.5 text-[10px]">
+                <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : item.kind === 'IMAGE' ? '🖼️' : '📄' }}</span>
+                <span class="truncate max-w-[160px]">{{ item.filename || item.caption || 'медиа' }}</span>
+                <button type="button" class="bs-icon-btn" (click)="removeMedia(idx)" aria-label="Убрать вложение">✕</button>
+              </span>
+            }
+          </div>
+        }
 
         @if (showDatePicker()) {
           <div class="diary-quick-add__schedule">

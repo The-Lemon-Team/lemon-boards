@@ -1,8 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { BoardActor, BoardView } from '@lemon/boards-sdk';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { BoardActor, BoardView, CreateNoteMediaInput } from '@lemon/boards-sdk';
 import { ChatComposerActor, ChatComposerComponent, ChatSendEvent } from '@lemon/universe-ui';
+import { BoardsApiService, toErrorMessage } from '../core/boards-api.service';
 import { boardActorToComposerActor } from '../core/board-chat.utils';
 import { BoardViewMode } from '../core/board-view-mode';
+import { BoardChatSendEvent } from '../core/board-workspace.types';
+import { extractImageFilesFromClipboard, uploadMediaBatch } from '../core/clipboard-media.utils';
+import { ToastService } from '../core/toast.service';
 import { BoardMacroKind } from './board-macro-dock.component';
 
 const MINI_MACROS: ReadonlyArray<{ kind: BoardMacroKind; icon: string; title: string }> = [
@@ -15,8 +19,8 @@ const MINI_MACROS: ReadonlyArray<{ kind: BoardMacroKind; icon: string; title: st
 ];
 
 /**
- * Bottom send island. Message history lives in the pinned/history column on the
- * left; this dock only owns the composer and its write permissions.
+ * Unified bottom chat island across Board, Feed, Horizontal, and Desktop views.
+ * Provides quick macros, media upload, Ctrl+V screenshot paste, and message composer.
  */
 @Component({
   selector: 'app-board-chat-dock',
@@ -26,6 +30,9 @@ const MINI_MACROS: ReadonlyArray<{ kind: BoardMacroKind; icon: string; title: st
   templateUrl: './board-chat-dock.component.html',
 })
 export class BoardChatDockComponent {
+  private readonly api = inject(BoardsApiService);
+  private readonly toast = inject(ToastService);
+
   readonly board = input.required<BoardView>();
   readonly actors = input<BoardActor[]>([]);
   readonly selectedActorId = input<string | null>(null);
@@ -34,12 +41,15 @@ export class BoardChatDockComponent {
   readonly busy = input(false);
   readonly collapsed = input(false);
 
-  readonly send = output<ChatSendEvent>();
+  readonly send = output<BoardChatSendEvent>();
   readonly toggle = output<void>();
   readonly actorChange = output<string | null>();
   readonly pickMacro = output<BoardMacroKind>();
+  readonly openNoteComposer = output<void>();
 
   readonly miniMacros = MINI_MACROS;
+  readonly media = signal<CreateNoteMediaInput[]>([]);
+  readonly uploading = signal(false);
 
   readonly chatActors = computed<ChatComposerActor[]>(() =>
     this.actors().map(boardActorToComposerActor),
@@ -71,11 +81,67 @@ export class BoardChatDockComponent {
   }
 
   onComposerSend(event: ChatSendEvent): void {
-    this.send.emit(event);
+    const media = this.media();
+    this.media.set([]);
+    this.send.emit({
+      ...event,
+      media: media.length ? media : undefined,
+    });
+  }
+
+  sendMediaOnly(): void {
+    const media = this.media();
+    if (!media.length || this.busy() || this.uploading()) return;
+    this.media.set([]);
+    this.send.emit({
+      text: '',
+      tags: [],
+      actorId: this.selectedActorId(),
+      media,
+    });
   }
 
   onMiniMacroClick(event: Event, kind: BoardMacroKind): void {
     event.stopPropagation();
     this.pickMacro.emit(kind);
+  }
+
+  onNewNoteClick(event: Event): void {
+    event.stopPropagation();
+    this.openNoteComposer.emit();
+  }
+
+  async onFiles(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length) return;
+    await this.uploadFiles(files);
+  }
+
+  async onPaste(event: ClipboardEvent): Promise<void> {
+    if (!this.canPost()) return;
+    const files = extractImageFilesFromClipboard(event);
+    if (!files.length) return;
+    event.preventDefault();
+    await this.uploadFiles(files);
+  }
+
+  removeMedia(index: number): void {
+    this.media.update((list) => list.filter((_, i) => i !== index));
+  }
+
+  private async uploadFiles(files: readonly File[]): Promise<void> {
+    this.uploading.set(true);
+    try {
+      const uploaded = await uploadMediaBatch(this.api, files);
+      if (uploaded.length) {
+        this.media.update((list) => [...list, ...uploaded]);
+      }
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+    } finally {
+      this.uploading.set(false);
+    }
   }
 }

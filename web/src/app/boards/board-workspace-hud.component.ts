@@ -10,11 +10,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { BoardActor, BoardFilterPreset, BoardNoteView, BoardStyleConfig, BoardView } from '@lemon/boards-sdk';
-import { ChatSendEvent } from '@lemon/universe-ui';
 import { BoardViewMode } from '../core/board-view-mode';
 import { BoardSeasonsStatus } from '../core/boards-api.service';
 import { WorkspaceFilters } from '../core/board-workspace.store';
-import { observeElementHeight } from '../core/board-workspace.types';
+import { BoardChatSendEvent, observeElementHeight } from '../core/board-workspace.types';
 import { HorizontalDayTimeAction, HorizontalDayTimeSnapshot } from '../core/horizontal-daytime.service';
 import { BoardChatDockComponent } from './board-chat-dock.component';
 import { BoardChromeRestoreComponent } from './board-chrome-restore.component';
@@ -78,6 +77,7 @@ export class BoardWorkspaceHudComponent {
   readonly activeFilterCount = input(0);
   readonly hasActiveFilters = input(false);
   readonly activePresetId = input<string | null>(null);
+  readonly isDark = input(false);
   readonly headerPanel = input<BoardHeaderPanel | null>(null);
   readonly headerCompact = input(false);
   readonly chromeHidden = input(false);
@@ -103,6 +103,7 @@ export class BoardWorkspaceHudComponent {
   readonly hideChrome = output<void>();
   readonly restoreChrome = output<void>();
   readonly toggleBoardFavorite = output<void>();
+  readonly toggleTheme = output<void>();
   readonly searchChange = output<string>();
   readonly dayTimeAction = output<HorizontalDayTimeAction>();
   readonly actorChange = output<string | null>();
@@ -117,7 +118,7 @@ export class BoardWorkspaceHudComponent {
   readonly pinNote = output<BoardNoteView>();
   readonly pickMacro = output<BoardMacroKind>();
   readonly cancelReply = output<void>();
-  readonly chatSend = output<ChatSendEvent>();
+  readonly chatSend = output<BoardChatSendEvent>();
 
   private readonly metrics = computed<WorkspaceHudMetrics>(() => {
     const hidden = this.chromeHidden();

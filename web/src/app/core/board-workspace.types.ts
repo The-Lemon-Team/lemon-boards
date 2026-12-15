@@ -1,9 +1,10 @@
 import { effect, WritableSignal } from '@angular/core';
-import { BoardNoteView, BoardView, CreateNoteInput, NoteStyle } from '@lemon/boards-sdk';
+import { BoardNoteView, BoardView, CreateNoteInput, CreateNoteMediaInput, NoteStyle } from '@lemon/boards-sdk';
 import { ChatSendEvent } from '@lemon/universe-ui';
 import { BoardMacroKind } from '../boards/board-macro-dock.component';
 import { ComposerPoint } from '../boards/quick-note-composer.component';
 import { findSmartSlotForNewNote } from './board-columns.utils';
+import { inferStyleFromMedia } from './clipboard-media.utils';
 import { defaultEventAt } from './board-style.utils';
 import { WorkspaceFilters } from './board-workspace.store';
 
@@ -86,25 +87,42 @@ export function buildCenterComposerRequest(
   };
 }
 
+export interface BoardChatSendEvent extends ChatSendEvent {
+  media?: CreateNoteMediaInput[];
+}
+
+export function extractTodoItemsFromText(raw: string): Array<{ title: string }> {
+  return raw
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 30)
+    .map((title) => ({ title }));
+}
+
 export function buildChatNoteInput(
   board: BoardView,
   visibleNotes: BoardNoteView[],
   filters: WorkspaceFilters,
-  event: ChatSendEvent,
+  event: BoardChatSendEvent,
   replyToNoteId?: string,
 ): CreateNoteInput {
-  const style = filters.style ?? 'MESSAGE';
+  const media = event.media ?? [];
+  const style = inferStyleFromMedia(filters.style ?? 'MESSAGE', media);
   const slot = findSmartSlotForNewNote(board.width, board.height, visibleNotes, style);
+  const todoItems = style === 'TODO' ? extractTodoItemsFromText(event.text) : [];
   return {
     x: slot.x,
     y: slot.y,
     content: event.text,
     style,
     tags: Array.from(new Set([...event.tags, ...(filters.tag ? [filters.tag] : [])])),
-    actorId: filters.actorId ?? undefined,
+    actorId: event.actorId ?? filters.actorId ?? undefined,
     isFavorite: filters.favoriteOnly || undefined,
     isPinned: filters.pinnedOnly || undefined,
     replyToNoteId,
+    media: media.length ? media : undefined,
+    todoItems: todoItems.length ? todoItems : undefined,
   };
 }
 

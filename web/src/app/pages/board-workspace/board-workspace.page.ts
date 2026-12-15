@@ -5,26 +5,30 @@ import {
   BoardCrossRefView,
   BoardFilterPreset,
   BoardNoteView,
+  CreateNoteInput,
   NoteStyle,
   UpdateBoardInput,
   UpdateNoteInput,
   computeCelestialOrb,
+  normalizeDesktopConfig,
+  normalizeSimpleBoards,
 } from '@lemon/boards-sdk';
-import { ChatSendEvent } from '@lemon/universe-ui';
-import type { ColumnAddRequest } from '../../boards/board-canvas.component';
+import type { StackFolderOpenRequest } from '../../boards/board-desktop-widget.component';
 import type { HorizontalAddRequest, TimelineInspectRequest } from '../../boards/board-horizontal-timeline.component';
 import type { BoardMacroKind } from '../../boards/board-macro-dock.component';
 import type { BoardHeaderPanel, BoardStatsView } from '../../boards/board-topbar.component';
 import { BoardWorkspaceHudComponent, WorkspaceHudMetrics } from '../../boards/board-workspace-hud.component';
-import { BoardWorkspaceModalsComponent } from '../../boards/board-workspace-modals.component';
+import { BoardWorkspaceModalsComponent, StackFolderModalData } from '../../boards/board-workspace-modals.component';
 import { BoardWorkspaceStageComponent } from '../../boards/board-workspace-stage.component';
-import type { ComposerPoint } from '../../boards/quick-note-composer.component';
+import type { ComposerPoint, QuickNoteSubmitEvent } from '../../boards/quick-note-composer.component';
+import { AppThemeService } from '../../core/app-theme.service';
 import { persistBoardHeaderLayout, readBoardHeaderLayout } from '../../core/board-chrome';
 import { findSmartSlotForNewNote } from '../../core/board-columns.utils';
 import { boardStyleVars } from '../../core/board-style.utils';
-import { BoardViewMode, persistBoardViewMode, readBoardViewMode, viewModeToBoardMode } from '../../core/board-view-mode';
-import { BoardWorkspaceStore } from '../../core/board-workspace.store';
+import { BoardViewMode, isBoardViewMode, persistBoardViewMode, readBoardViewMode } from '../../core/board-view-mode';
+import { BoardWorkspaceStore, filterNotesByCriteria } from '../../core/board-workspace.store';
 import {
+  BoardChatSendEvent,
   ComposerPrefill,
   EMPTY_PREFILL,
   InspectModalPayload,
@@ -56,8 +60,10 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   private readonly stage = viewChild(BoardWorkspaceStageComponent);
   private subscription?: Subscription;
   private focusTimer?: ReturnType<typeof setTimeout>;
+  private loadedSlug: string | null = null;
 
   readonly store = inject(BoardWorkspaceStore);
+  readonly appTheme = inject(AppThemeService);
   readonly dayTime = inject(HorizontalDayTimeService);
   readonly hudMetrics = signal<WorkspaceHudMetrics>({ topClear: 180, headerClear: 110, bottomClear: 220 });
   readonly composerPoint = signal<ComposerPoint | null>(null);
@@ -65,6 +71,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   readonly replyingNote = signal<BoardNoteView | null>(null);
   readonly editingNote = signal<BoardNoteView | null>(null);
   readonly inspectPayload = signal<InspectModalPayload | null>(null);
+  readonly folderModalRequest = signal<StackFolderOpenRequest | null>(null);
   readonly settingsOpen = signal(false);
   readonly viewMode = signal<BoardViewMode>(readBoardViewMode());
   readonly headerPanel = signal<BoardHeaderPanel | null>(null);
@@ -77,11 +84,29 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
 
   readonly dayTheme = computed(() => {
     const board = this.store.board();
-    return board ? this.dayTime.resolveStyle(board.style) : null;
+    if (!board || this.viewMode() !== 'horizontal') return null;
+    return this.dayTime.resolveStyle(board.style);
   });
-  readonly activeBoardStyle = computed(() => this.dayTheme()?.style ?? this.store.board()?.style ?? null);
-  readonly dayNightFactor = computed(() => this.dayTheme()?.nightFactor ?? 0);
-  readonly backdropOrb = computed(() => computeCelestialOrb(this.dayTime.visualMinutes(), 0, 24));
+  readonly activeBoardStyle = computed(() => {
+    const board = this.store.board();
+    if (!board) return null;
+    if (this.viewMode() === 'horizontal') {
+      return this.dayTheme()?.style ?? board.style;
+    }
+    return this.appTheme.resolveBoardStyle(board.style);
+  });
+  readonly dayNightFactor = computed(() => {
+    if (this.viewMode() === 'horizontal') {
+      return this.dayTheme()?.nightFactor ?? 0;
+    }
+    return this.activeBoardStyle()?.isDark ? 1 : 0;
+  });
+  readonly backdropOrb = computed(() => {
+    if (this.viewMode() === 'horizontal') {
+      return computeCelestialOrb(this.dayTime.visualMinutes(), 0, 24);
+    }
+    return computeCelestialOrb(this.activeBoardStyle()?.isDark ? 0 : 720, 0, 24);
+  });
   readonly styleVars = computed<Record<string, string>>(() => {
     const style = this.activeBoardStyle();
     return style ? boardStyleVars(style) : {};
@@ -104,6 +129,37 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
       ? { notes, title: payload.title, subtitle: payload.subtitle, initialIndex: Math.min(payload.initialIndex, notes.length - 1) }
       : null;
   });
+  readonly folderModal = computed<StackFolderModalData | null>(() => {
+    const req = this.folderModalRequest();
+    const board = this.store.board();
+    if (!req || !board) return null;
+    const isSimple = req.source === 'simple-board';
+    const simpleTabs = normalizeSimpleBoards(board.simpleBoards, board.width, board.height);
+    const simpleTab = isSimple ? (simpleTabs.find((t) => t.id === req.simpleBoardId) ?? simpleTabs[0]) : null;
+    const cfg = isSimple ? null : normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
+    const widget = (isSimple ? simpleTab?.widgets : cfg?.widgets)?.find((w) => w.id === req.widgetId);
+    const base = (widget?.kind === 'ALL_NOTES_STACK' ? this.store.notes() : this.store.visibleNotes()).filter(
+      (n) => !n.hiddenAt,
+    );
+    const ordered = [...base].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    let filtered = ordered;
+    if (widget?.kind === 'FILTER_STACK') {
+      const preset = widget.presetId
+        ? (board.filterPresets ?? []).find((p) => p.id === widget.presetId) ?? null
+        : null;
+      const criteria = preset?.criteria ?? widget.criteria;
+      if (criteria) filtered = filterNotesByCriteria(ordered, criteria);
+    }
+    return {
+      title: widget?.title || req.title,
+      subtitle: req.subtitle,
+      notes: filtered,
+      pinnedIds: isSimple ? (simpleTab?.pinnedNoteIds ?? []) : (cfg?.pinnedNoteIds ?? []),
+      surfaceActive: isSimple ? true : Boolean(cfg?.hideNotes),
+      placeLabel: isSimple ? '📤 На доску' : '📤 На стол',
+      removeLabel: isSimple ? '📥 В папку' : '📥 В папку',
+    };
+  });
 
   constructor() {
     effect(() => this.dayTime.setBaseStyle(this.store.board()?.style ?? null), { allowSignalWrites: true });
@@ -113,19 +169,27 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.subscription = this.route.paramMap.subscribe((params) => {
       const slug = params.get('slug');
       if (!slug) return;
+      const rawMode = params.get('mode');
+      const routeMode = isBoardViewMode(rawMode) ? rawMode : null;
+      if (slug === this.loadedSlug) {
+        if (routeMode && routeMode !== this.viewMode()) {
+          this.applyLocalViewMode(routeMode, false);
+        }
+        return;
+      }
+      this.loadedSlug = slug;
       this.resetOverlays();
-      void this.loadWorkspace(slug);
+      void this.loadWorkspace(slug, routeMode);
     });
   }
 
-  private async loadWorkspace(slug: string): Promise<void> {
+  private async loadWorkspace(slug: string, routeMode: BoardViewMode | null): Promise<void> {
     await this.store.load(slug);
+    if (this.loadedSlug !== slug) return;
     const loaded = this.store.board();
     if (loaded) {
-      const mode = readBoardViewMode(loaded.slug, loaded.boardMode, loaded.boardKind);
-      this.viewMode.set(mode);
-      this.applyModeChromeDefaults(mode);
-      if (mode === 'board' || mode === 'horizontal' || mode === 'desktop') void this.store.ensureAllNotesLoaded();
+      const mode = routeMode ?? readBoardViewMode(loaded.slug, loaded.boardMode, loaded.boardKind);
+      this.applyLocalViewMode(mode, false);
     }
     void this.autoSyncTimeline();
   }
@@ -156,16 +220,6 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.openComposer(EMPTY_PREFILL, point);
   }
 
-  onAddInColumn(req: ColumnAddRequest): void {
-    const base: ComposerPrefill = req.style ? { ...EMPTY_PREFILL, style: req.style } : EMPTY_PREFILL;
-    this.openComposer(base, { x: req.x, y: req.y, clientX: req.clientX, clientY: req.clientY }, Boolean(req.style));
-  }
-
-  onCanvasNoteMoved(event: { note: BoardNoteView; x: number; y: number; style?: NoteStyle }): void {
-    void this.store.moveNote(event.note, event.x, event.y);
-    if (event.style && event.style !== event.note.style) void this.store.updateNote(event.note.id, { style: event.style });
-  }
-
   onMacroPick(kind: BoardMacroKind): void {
     const board = this.store.board();
     if (!board) return;
@@ -191,25 +245,31 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.openComposer(EMPTY_PREFILL, { x: Math.round(board.width / 2), y: Math.round(board.height / 2), clientX: req.clientX, clientY: req.clientY, dateKey: req.dateKey, time: req.time }, true);
   }
 
-  async onCreate(input: Parameters<BoardWorkspaceStore['createNote']>[0]): Promise<void> {
+  async onCreate(event: QuickNoteSubmitEvent | CreateNoteInput): Promise<void> {
+    const payload = 'input' in event ? event.input : event;
+    const pinToSimpleBoardIds = 'input' in event ? event.pinToSimpleBoardIds : undefined;
     const filters = this.store.filters();
-    const note = await this.store.createNote({
-      ...input,
-      actorId: input.actorId ?? filters.actorId ?? undefined,
-      isFavorite: input.isFavorite ?? (filters.favoriteOnly || undefined),
-      isPinned: input.isPinned ?? (filters.pinnedOnly || undefined),
-    });
+    const note = await this.store.createNote(
+      {
+        ...payload,
+        actorId: payload.actorId ?? filters.actorId ?? undefined,
+        isFavorite: payload.isFavorite ?? (filters.favoriteOnly || undefined),
+        isPinned: payload.isPinned ?? (filters.pinnedOnly || undefined),
+      },
+      pinToSimpleBoardIds?.length ? { pinToSimpleBoardIds } : undefined,
+    );
     if (note) {
       this.composerPoint.set(null);
       this.replyingNote.set(null);
     }
   }
 
-  onChatSend(event: ChatSendEvent): void {
+  onChatSend(event: BoardChatSendEvent): void {
     const board = this.store.board();
     if (!board) return;
     const payload = buildChatNoteInput(board, this.store.visibleNotes(), this.store.filters(), event, this.replyingNote()?.id);
-    void this.store.createNote(payload);
+    const pinIds = this.viewMode() === 'board' ? [this.store.activeSimpleBoardId()] : undefined;
+    void this.store.createNote(payload, pinIds ? { pinToSimpleBoardIds: pinIds } : undefined);
     this.replyingNote.set(null);
   }
 
@@ -245,18 +305,24 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   }
 
   setViewMode(mode: BoardViewMode): void {
-    const board = this.store.board();
     if (this.viewMode() === mode) return;
+    this.applyLocalViewMode(mode, true);
+  }
+
+  private applyLocalViewMode(mode: BoardViewMode, updateUrl: boolean): void {
+    const board = this.store.board();
     this.viewMode.set(mode);
     this.applyModeChromeDefaults(mode);
+    if (mode !== 'horizontal' && this.headerPanel() === 'daytime') {
+      this.headerPanel.set(null);
+    }
     persistBoardViewMode(mode, board?.slug);
     this.composerPoint.set(null);
     this.replyingNote.set(null);
     if (mode === 'board' || mode === 'horizontal' || mode === 'desktop') void this.store.ensureAllNotesLoaded();
     if (mode === 'board') this.stage()?.resetBoardView();
-    if (board && board.boardKind !== 'TIMELINE' && this.store.canManage()) {
-      const nextBoardMode = viewModeToBoardMode(mode);
-      if (board.boardMode !== nextBoardMode) void this.store.saveBoard({ boardMode: nextBoardMode });
+    if (updateUrl && board) {
+      void this.router.navigate(['/boards', board.slug, mode], { replaceUrl: true });
     }
   }
 
@@ -277,7 +343,13 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   }
 
   onDocumentKeydown(event: KeyboardEvent): void {
-    const modalOpen = Boolean(this.composerPoint() || this.editingNote() || this.settingsOpen() || this.inspectedModal());
+    const modalOpen = Boolean(
+      this.composerPoint() ||
+        this.editingNote() ||
+        this.settingsOpen() ||
+        this.inspectedModal() ||
+        this.folderModal(),
+    );
     dispatchWorkspaceShortcut(event, modalOpen, {
       canUndo: this.store.canUndoDelete(),
       canNewNote: this.viewMode() !== 'feed' && this.store.canPost(),
@@ -309,6 +381,34 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.openInspectModal({ notes: [note], initialIndex: 0, title: note.title || note.actorName, subtitle });
   }
 
+  toggleFolderNotePlace(note: BoardNoteView): void {
+    const req = this.folderModalRequest();
+    if (req?.source === 'simple-board') {
+      void this.store.toggleNoteOnSimpleBoard(note, req.simpleBoardId);
+      return;
+    }
+    this.toggleFolderNoteOnDesktop(note);
+  }
+
+  toggleFolderNoteOnDesktop(note: BoardNoteView): void {
+    const board = this.store.board();
+    if (!board) return;
+    const cfg = normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
+    const exists = cfg.pinnedNoteIds.includes(note.id);
+    const nextPinned = exists
+      ? cfg.pinnedNoteIds.filter((id) => id !== note.id)
+      : [...cfg.pinnedNoteIds, note.id];
+    if (!exists) {
+      const visible = this.store.visibleNotes().filter((n) => n.id !== note.id && cfg.pinnedNoteIds.includes(n.id));
+      const collides = visible.some((n) => Math.abs(n.x - note.x) < 270 && Math.abs(n.y - note.y) < 190);
+      if (collides) {
+        const slot = findSmartSlotForNewNote(board.width, board.height, visible, note.style);
+        void this.store.moveNote(note, slot.x, slot.y);
+      }
+    }
+    void this.store.saveDesktopConfig({ hideNotes: true, pinnedNoteIds: nextPinned });
+  }
+
   focusNote(note: BoardNoteView): void {
     this.focusedNoteId.set(note.id);
     if (this.viewMode() !== 'board') {
@@ -330,6 +430,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.replyingNote.set(null);
     this.editingNote.set(null);
     this.inspectPayload.set(null);
+    this.folderModalRequest.set(null);
     this.settingsOpen.set(false);
     this.headerPanel.set(null);
     this.headerCompact.set(readBoardHeaderLayout() === 'compact');

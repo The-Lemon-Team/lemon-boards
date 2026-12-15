@@ -5,7 +5,7 @@ import {
   BoardMemberInput,
   BoardNoteView,
   BoardView,
-  CreateNoteInput,
+  SimpleBoardTab,
   UpdateBoardInput,
   UpdateNoteInput,
 } from '@lemon/boards-sdk';
@@ -15,8 +15,19 @@ import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { BoardResourcesPanelComponent } from './board-resources-panel.component';
 import { BoardSettingsModalComponent } from './board-settings-modal.component';
 import { NoteEditModalComponent } from './note-edit-modal.component';
-import { ComposerPoint, QuickNoteComposerComponent } from './quick-note-composer.component';
+import { ComposerPoint, QuickNoteComposerComponent, QuickNoteSubmitEvent } from './quick-note-composer.component';
+import { StackFolderModalComponent } from './stack-folder-modal.component';
 import { TimelineNoteModalComponent } from './timeline-note-modal.component';
+
+export interface StackFolderModalData {
+  title: string;
+  subtitle: string;
+  notes: BoardNoteView[];
+  pinnedIds: string[];
+  surfaceActive: boolean;
+  placeLabel?: string;
+  removeLabel?: string;
+}
 
 @Component({
   selector: 'app-board-workspace-modals',
@@ -24,6 +35,7 @@ import { TimelineNoteModalComponent } from './timeline-note-modal.component';
   imports: [
     QuickNoteComposerComponent,
     TimelineNoteModalComponent,
+    StackFolderModalComponent,
     NoteEditModalComponent,
     BoardResourcesPanelComponent,
     BoardSettingsModalComponent,
@@ -35,6 +47,8 @@ import { TimelineNoteModalComponent } from './timeline-note-modal.component';
 export class BoardWorkspaceModalsComponent {
   readonly board = input.required<BoardView>();
   readonly actors = input<BoardActor[]>([]);
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
+  readonly defaultSimpleBoardId = input<string | null>(null);
   readonly selectedActorId = input<string | null>(null);
   readonly seasons = input<BoardSeasonsStatus | null>(null);
   readonly integrations = input<BoardIntegrations | null>(null);
@@ -46,22 +60,27 @@ export class BoardWorkspaceModalsComponent {
   readonly composerPrefill = input<ComposerPrefill>(EMPTY_PREFILL);
   readonly replyingNote = input<BoardNoteView | null>(null);
   readonly inspectedModal = input<InspectedModalData | null>(null);
+  readonly folderModal = input<StackFolderModalData | null>(null);
   readonly editingNote = input<BoardNoteView | null>(null);
   readonly resourcesOpen = input(false);
   readonly settingsOpen = input(false);
 
   readonly actorIdChange = output<string | null>();
-  readonly createNote = output<CreateNoteInput>();
+  readonly createNote = output<QuickNoteSubmitEvent>();
   readonly closeComposer = output<void>();
   readonly edit = output<BoardNoteView>();
   readonly removeNote = output<string>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
   readonly crossRefClick = output<BoardCrossRefView>();
   readonly tagClick = output<string>();
   readonly todoToggle = output<{ note: BoardNoteView; todoId: string }>();
   readonly closeInspect = output<void>();
+  readonly toggleFolderNotePlace = output<BoardNoteView>();
+  readonly inspectFolderNote = output<BoardNoteView>();
+  readonly closeFolderModal = output<void>();
   readonly saveNote = output<UpdateNoteInput>();
   readonly closeEdit = output<void>();
   readonly closeResources = output<void>();

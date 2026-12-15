@@ -1,4 +1,10 @@
-<article class="dwidget" [class.is-drop-target]="dropHighlight()" [style.width.px]="widget().width">
+<article
+  class="dwidget"
+  [class.is-drop-target]="dropHighlight()"
+  [class.dwidget--sized]="effectiveHeight() !== null"
+  [style.width.px]="effectiveWidth()"
+  [style.height.px]="effectiveHeight()"
+>
   @if (dropHighlight()) {
     <div class="dwidget__drop-hint" aria-hidden="true">
       📥 Отпустите, чтобы убрать в стопку
@@ -14,7 +20,12 @@
       }
     </span>
     <div class="min-w-0 flex-1">
-      <h3 class="font-display truncate text-[12px] font-bold leading-tight">{{ widget().title }}</h3>
+      <div class="flex items-center gap-1.5">
+        <h3 class="font-display truncate text-[12px] font-bold leading-tight">{{ widget().title }}</h3>
+        @if (freshCount() > 0) {
+          <span class="dwidget__fresh" title="Новые сообщения в стопке">+{{ freshCount() }}</span>
+        }
+      </div>
       @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') {
         <p class="text-[10px] opacity-70">{{ stackNotes().length }} сообщений в стопке</p>
       } @else if (widget().kind === 'MEDIA_GALLERY') {
@@ -39,15 +50,27 @@
   </header>
 
   @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') {
-    <div class="dwidget__body">
-      @if (widget().kind === 'FILTER_STACK' && presets().length) {
-        <div class="mb-2" data-no-drag>
-          <select class="dwidget__select" [value]="widget().presetId || ''" (change)="onPresetSelect($event)">
-            <option value="">Все видимые сообщения</option>
-            @for (preset of presets(); track preset.id) {
-              <option [value]="preset.id">{{ preset.icon }} {{ preset.name }}</option>
-            }
-          </select>
+    <div class="dwidget__body board-scroll--compact">
+      @if (widget().kind === 'FILTER_STACK') {
+        <div class="mb-2 flex items-center gap-1.5" data-no-drag>
+          @if (presets().length) {
+            <select class="dwidget__select flex-1" [value]="widget().presetId || ''" (change)="onPresetSelect($event)" aria-label="Пресет фильтра">
+              <option value="">По тегу / все сообщения</option>
+              @for (preset of presets(); track preset.id) {
+                <option [value]="preset.id">{{ preset.icon }} {{ preset.name }}</option>
+              }
+            </select>
+          }
+          @if (!widget().presetId) {
+            <input
+              type="text"
+              class="dwidget__select flex-1"
+              placeholder="#тег фильтра…"
+              [value]="widget().criteria?.tag || ''"
+              (change)="onTagFilterInput($event)"
+              aria-label="Тег фильтра стопки"
+            />
+          }
         </div>
       }
 
@@ -59,7 +82,12 @@
           @if (stackNotes().length > 1) {
             <span class="hline-cluster__layer hline-cluster__layer--mid" aria-hidden="true"></span>
           }
-          <div class="dwidget__stack-front">
+          <div
+            class="dwidget__stack-front"
+            [class.cursor-grab]="canManage()"
+            (pointerdown)="onStackCardPointerDown($event, note)"
+            [title]="canManage() ? 'Потяните карточку, чтобы вынести на рабочий стол' : ''"
+          >
             <app-board-note-card
               [note]="note"
               variant="horizontal-bubble"
@@ -70,10 +98,12 @@
               [canInspect]="true"
               [canEdit]="canPost() && note.isEditable !== false"
               [canDelete]="canPost() && note.isEditable !== false"
+              [simpleBoards]="simpleBoards()"
               (inspect)="inspectStack()"
               (edit)="edit.emit($event)"
               (remove)="removeNote.emit($event)"
               (pin)="pin.emit($event)"
+              (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
               (favorite)="favorite.emit($event)"
               (reply)="reply.emit($event)"
               (crossRefClick)="crossRefClick.emit($event)"
@@ -95,9 +125,9 @@
             type="button"
             class="dwidget__btn"
             (click)="inspectStack()"
-            title="Открыть всю стопку для просмотра и поиска"
+            title="Открыть папку со всеми сообщениями стопки"
           >
-            ⤢ Стопка
+            📁 Папка
           </button>
           @if (hideNotes()) {
             <button
@@ -116,7 +146,7 @@
       }
     </div>
   } @else if (widget().kind === 'MEDIA_GALLERY') {
-    <div class="dwidget__body" data-no-drag>
+    <div class="dwidget__body board-scroll--compact" data-no-drag>
       @if (visibleGalleryEntries().length) {
         <div class="dwidget__gallery-grid">
           @for (item of visibleGalleryEntries(); track item.media.id + item.note.id) {
@@ -127,7 +157,14 @@
               [title]="item.media.caption || item.media.filename || item.note.title || item.note.actorName"
             >
               @if (item.media.kind === 'IMAGE') {
-                <img [src]="item.media.thumbnailUrl || item.media.url" [alt]="item.media.filename || 'media'" class="h-full w-full object-cover" />
+                <img
+                  [src]="mediaThumbSrc(item.media)"
+                  [alt]="item.media.filename || 'media'"
+                  class="h-full w-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                  (error)="onMediaThumbError(item.media)"
+                />
               } @else {
                 <span class="text-lg">{{ item.media.kind === 'VIDEO' ? '🎬' : '🎧' }}</span>
                 <span class="truncate px-1 text-[9px]">{{ item.media.filename || item.media.kind }}</span>
@@ -147,7 +184,7 @@
       }
     </div>
   } @else {
-    <div class="dwidget__body">
+    <div class="dwidget__body board-scroll--compact">
       <div class="dwidget__weather-hero">
         <span class="text-2xl" aria-hidden="true">{{ dayTimeSnapshot().phaseEmoji }}</span>
         <div class="min-w-0 flex-1">
@@ -174,5 +211,16 @@
         <p class="dwidget__empty mt-2">Нет свежих погодных снимков в заметках</p>
       }
     </div>
+  }
+
+  @if (canManage()) {
+    <div
+      class="dwidget__resize"
+      data-no-drag
+      role="separator"
+      aria-label="Изменить размер виджета"
+      title="Потяните, чтобы изменить размер виджета"
+      (pointerdown)="onResizePointerDown($event)"
+    ></div>
   }
 </article>

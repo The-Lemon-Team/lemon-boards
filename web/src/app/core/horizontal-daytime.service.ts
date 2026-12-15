@@ -35,7 +35,8 @@ export type HorizontalDayTimeAction =
   | { type: 'toggleTransitionSpeed' }
   | { type: 'toggleAdaptTheme' }
   | { type: 'toggleRays' }
-  | { type: 'togglePlay' };
+  | { type: 'togglePlay' }
+  | { type: 'reset' };
 
 interface StoredPrefs {
   transitionSpeed?: DayTimeTransitionSpeed;
@@ -47,13 +48,17 @@ const PREFS_STORAGE_KEY = 'lemon-boards:hline-daytime-prefs';
 const TRANSITION_DURATION_MS = 1450;
 const PLAY_MINUTES_PER_SECOND = 72;
 
-function readStoredPrefs(): StoredPrefs {
+function defaultTransitionSpeed(): DayTimeTransitionSpeed {
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return prefersReducedMotion ? 'instant' : 'smooth';
+}
+
+function readStoredPrefs(): StoredPrefs {
   const fallback: StoredPrefs = {
-    transitionSpeed: prefersReducedMotion ? 'instant' : 'smooth',
+    transitionSpeed: defaultTransitionSpeed(),
     adaptTheme: true,
     showRays: true,
   };
@@ -216,6 +221,9 @@ export class HorizontalDayTimeService implements OnDestroy {
           this.startPlay();
         }
         break;
+      case 'reset':
+        this.reset();
+        break;
     }
   }
 
@@ -225,6 +233,20 @@ export class HorizontalDayTimeService implements OnDestroy {
     this.liveMinutes.set(nowMins);
     this.mode.set('auto');
     this.animateTo(nowMins, false);
+  }
+
+  private reset(): void {
+    this.stopPlay();
+    this.stopTransition();
+    this.transitionSpeed.set(defaultTransitionSpeed());
+    this.adaptTheme.set(true);
+    this.showRays.set(true);
+    this.persistPrefs();
+    const nowMins = getMoscowDateAndTime().timeMinutes;
+    this.liveMinutes.set(nowMins);
+    this.mode.set('auto');
+    this.manualMinutes.set(nowMins);
+    this.visualMinutes.set(nowMins);
   }
 
   private setMinutes(minutes: number, immediate: boolean): void {

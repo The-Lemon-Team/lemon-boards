@@ -72,10 +72,12 @@
         [defaultDateKey]="selectedDay()"
         [replyToNote]="replyToNote()"
         [resetToken]="topResetToken()"
+        [composerOpen]="composerOpen()"
         (create)="onQuickCreate('top', $event)"
         (actorChange)="actorChange.emit($event)"
         (clearReply)="clearReply.emit()"
         (openFull)="openComposer.emit($event)"
+        (closeFull)="closeComposer.emit()"
       />
     }
 
@@ -120,9 +122,11 @@
                 [defaultDateKey]="day.key"
                 [inlineDayMode]="true"
                 [resetToken]="inlineResetToken()"
+                [composerOpen]="composerOpen()"
                 (create)="onQuickCreate('day', $event)"
                 (actorChange)="actorChange.emit($event)"
                 (openFull)="openComposer.emit($event); inlineAddDayKey.set(null)"
+                (closeFull)="closeComposer.emit()"
                 (cancel)="inlineAddDayKey.set(null)"
               />
             </div>
@@ -169,9 +173,11 @@
                   [confirmRemove]="note.isEditable !== false"
                   [removeTitle]="note.isEditable === false ? (note.hiddenAt ? 'Вернуть в дневник' : 'Скрыть из дневника') : 'Удалить заметку'"
                   [removeIcon]="note.isEditable === false ? (note.hiddenAt ? '↺' : '🙈') : '🗑️'"
+                  [simpleBoards]="simpleBoards()"
                   (edit)="edit.emit($event)"
                   (remove)="onRemove($event)"
                   (pin)="pin.emit($event)"
+                  (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
                   (favorite)="favorite.emit($event)"
                   (reply)="reply.emit($event)"
                   (crossRefClick)="crossRefClick.emit($event)"

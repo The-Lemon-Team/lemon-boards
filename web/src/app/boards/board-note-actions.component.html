@@ -42,6 +42,41 @@
       {{ note().isPinned ? '📌' : '📍' }}
     </button>
   }
+  @if (simpleBoards().length && canPin()) {
+    <div class="note-sb-picker">
+      <button
+        type="button"
+        class="note-sb-picker__btn"
+        [class.is-compact]="compact()"
+        [class.is-pinned]="pinnedSimpleCount() > 0"
+        [attr.aria-expanded]="simpleBoardMenuOpen()"
+        title="Закрепить на Simple Board"
+        (click)="$event.stopPropagation(); toggleSimpleBoardMenu()"
+      >
+        <span>📋</span>
+        @if (pinnedSimpleCount() > 0) {
+          <span class="note-sb-picker__badge">{{ pinnedSimpleCount() }}</span>
+        }
+      </button>
+      @if (simpleBoardMenuOpen()) {
+        <div class="note-sb-menu" role="menu" data-no-drag (click)="$event.stopPropagation()">
+          <div class="note-sb-menu__head">На Simple Board</div>
+          @for (sb of simpleBoards(); track sb.id) {
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              [class.is-checked]="isPinnedOnSimpleBoard(sb)"
+              (click)="onToggleSimpleBoard($event, sb.id)"
+            >
+              <span class="note-sb-menu__check">{{ isPinnedOnSimpleBoard(sb) ? '✓' : '' }}</span>
+              <span>{{ sb.icon }}</span>
+              <span class="truncate">{{ sb.title }}</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
   @if (canReply()) {
     <button
       type="button"

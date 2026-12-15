@@ -40,25 +40,28 @@
         [style]="styleVars()"
         [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'"
       >
-        @for (widget of widgets(); track widget.id) {
+        @for (widget of widgets(); track widget.id; let idx = $index) {
           <div
             class="note-anchor desktop-widget-anchor"
             [style.left.px]="widget.x"
             [style.top.px]="widget.y"
-            [style.zIndex]="30"
+            [style.zIndex]="activeWidgetId() === widget.id ? 6000 : 5000 + idx"
             [appBoardDrag]="widget"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
+            (activated)="activeWidgetId.set($event)"
             (moved)="moveWidget(widget, $event)"
           >
             <app-board-desktop-widget
               [widget]="widget"
               [notes]="widget.kind === 'ALL_NOTES_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
-              [presets]="board().filterPresets"
+              [presets]="filterPresets()"
               [pinnedNoteIds]="config().pinnedNoteIds"
+              [simpleBoards]="simpleBoards()"
+              [liveNewNoteIds]="liveNewNoteIds()"
               [hideNotes]="hideNotes()"
               [dayTime]="dayTime()"
-              [weatherLocation]="board().timelineAppearance.weatherLocation ?? null"
+              [weatherLocation]="weatherLocation()"
               [canManage]="canManage()"
               [canPost]="canPost()"
               [canPin]="canPin()"
@@ -66,10 +69,14 @@
               (removeWidget)="removeWidget($event)"
               (updateWidget)="updateWidget($event)"
               (toggleNoteOnDesktop)="toggleNoteOnDesktop($event)"
+              (placeNoteAtClientPoint)="placeNoteFromStack($event)"
+              (openFolderModal)="openFolderModal.emit($event)"
+              (acknowledgeNotes)="acknowledgeNotes.emit($event)"
               (openModal)="openModal.emit($event)"
               (edit)="noteEdit.emit($event)"
               (removeNote)="noteDelete.emit($event)"
               (pin)="notePin.emit($event)"
+              (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
               (favorite)="noteFavorite.emit($event)"
               (reply)="noteReply.emit($event)"
               (crossRefClick)="crossRefClick.emit($event)"
@@ -87,7 +94,7 @@
             [attr.data-note-id]="note.id"
             [style.left.px]="note.x"
             [style.top.px]="note.y"
-            [style.zIndex]="note.zIndex"
+            [style.zIndex]="note.zIndex > 4000 ? 4000 : note.zIndex"
             [appBoardDrag]="note"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
@@ -107,12 +114,14 @@
               [canStash]="canManage()"
               [canEdit]="canPost()"
               [canDelete]="canPost()"
+              [simpleBoards]="simpleBoards()"
               (inspect)="noteInspect.emit($event)"
               (stash)="stashNoteToStack($event)"
               (reply)="noteReply.emit($event)"
               (edit)="noteEdit.emit($event)"
               (remove)="noteDelete.emit($event)"
               (pin)="notePin.emit($event)"
+              (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
               (favorite)="noteFavorite.emit($event)"
               (crossRefClick)="crossRefClick.emit($event)"
               (tagClick)="tagClick.emit($event)"
@@ -126,6 +135,26 @@
 
   <div class="board-canvas-controls" data-no-drag>
     @if (canManage()) {
+      @if (visibleDesktopNotes().length > 0) {
+        <button
+          type="button"
+          class="board-canvas-ctrl"
+          (click)="stashAllNotesToStack()"
+          title="Убрать все отдельные карточки со стола в стопку «Все Notes»"
+        >
+          📥 Все в стопку
+        </button>
+      }
+      @if (visibleDesktopNotes().length > 1) {
+        <button
+          type="button"
+          class="board-canvas-ctrl"
+          (click)="spreadDesktopNotes()"
+          title="Разложить открытые карточки без наложений"
+        >
+          ✨ Разложить
+        </button>
+      }
       <button
         type="button"
         class="board-canvas-ctrl"
@@ -135,20 +164,50 @@
       >
         {{ hideNotes() ? '🙈 Сообщения скрыты' : '👁️ Скрыть сообщения' }}
       </button>
-      <button type="button" class="board-canvas-ctrl" (click)="addWidget('ALL_NOTES_STACK')" title="Добавить стопку «Все Notes»">
-        ＋ 📚 Все Notes
+      <button
+        type="button"
+        class="board-canvas-ctrl"
+        [class.is-active]="hasAllNotesStack()"
+        [disabled]="hasAllNotesStack()"
+        (click)="addWidget('ALL_NOTES_STACK')"
+        [title]="hasAllNotesStack() ? 'Стопка «Все Notes» уже открыта' : 'Добавить стопку «Все Notes»'"
+      >
+        {{ hasAllNotesStack() ? '✓ 📚 Все Notes' : '＋ 📚 Все Notes' }}
       </button>
-      <button type="button" class="board-canvas-ctrl" (click)="addWidget('FILTER_STACK')" title="Добавить стопку по пресету фильтра">
+      <button type="button" class="board-canvas-ctrl" (click)="addWidget('FILTER_STACK')" title="Добавить стопку по фильтру (можно несколько)">
         ＋ 🗂️ Стек фильтра
       </button>
-      <button type="button" class="board-canvas-ctrl" (click)="addWidget('MEDIA_GALLERY')" title="Добавить галерею медиа">
-        ＋ 🖼️ Галерея
+      <button
+        type="button"
+        class="board-canvas-ctrl"
+        [class.is-active]="hasMediaGallery()"
+        [disabled]="hasMediaGallery()"
+        (click)="addWidget('MEDIA_GALLERY')"
+        [title]="hasMediaGallery() ? 'Галерея медиа уже открыта' : 'Добавить галерею медиа'"
+      >
+        {{ hasMediaGallery() ? '✓ 🖼️ Галерея' : '＋ 🖼️ Галерея' }}
       </button>
-      <button type="button" class="board-canvas-ctrl" (click)="addWidget('WEATHER_SATELLITE')" title="Добавить спутник погоды">
-        ＋ 🌤️ Погода
+      <button
+        type="button"
+        class="board-canvas-ctrl"
+        [class.is-active]="hasWeatherSatellite()"
+        [disabled]="hasWeatherSatellite()"
+        (click)="addWidget('WEATHER_SATELLITE')"
+        [title]="hasWeatherSatellite() ? 'Спутник погоды уже открыт' : 'Добавить спутник погоды'"
+      >
+        {{ hasWeatherSatellite() ? '✓ 🌤️ Погода' : '＋ 🌤️ Погода' }}
       </button>
     } @else {
       <span class="board-canvas-ctrl">🖥️ Рабочий стол · {{ hideNotes() ? 'Сообщения в стопке' : 'Виджеты и заметки' }}</span>
     }
+    <button
+      type="button"
+      class="board-canvas-ctrl"
+      [class.is-active]="livePollingEnabled()"
+      (click)="toggleLivePolling.emit()"
+      [title]="livePollingEnabled() ? 'Автообновление каждые 12 сек включено' : 'Автообновление на паузе'"
+    >
+      {{ livePollingEnabled() ? '🟢 Live' : '⏸️ Пауза' }}
+    </button>
   </div>
 </div>

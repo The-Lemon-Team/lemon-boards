@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { WORKSTATIONS, WorkstationUser } from '@lemon/boards-sdk';
+import { AppThemeService } from './core/app-theme.service';
 import { boardStyleVars } from './core/board-style.utils';
-import { HorizontalDayTimeService } from './core/horizontal-daytime.service';
 import { IdentityService } from './core/identity.service';
 import { ToastHostComponent } from './shared/toast-host.component';
 
@@ -15,14 +15,17 @@ import { ToastHostComponent } from './shared/toast-host.component';
 })
 export class AppComponent {
   readonly identity = inject(IdentityService);
-  readonly dayTime = inject(HorizontalDayTimeService);
+  readonly appTheme = inject(AppThemeService);
   readonly workstations = WORKSTATIONS;
 
-  readonly dayTheme = this.dayTime.appTheme;
-  readonly styleVars = computed(() => boardStyleVars(this.dayTheme().style));
-  readonly isDark = computed(() => this.dayTheme().style.isDark);
+  readonly styleVars = computed(() => boardStyleVars(this.appTheme.shellStyle()));
+  readonly isDark = this.appTheme.isDark;
 
   setWorkstation(user: WorkstationUser): void {
     this.identity.setWorkstation(user);
+  }
+
+  toggleTheme(): void {
+    this.appTheme.toggle();
   }
 }

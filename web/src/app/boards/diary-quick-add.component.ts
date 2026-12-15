@@ -6,6 +6,7 @@ import {
   afterNextRender,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -16,11 +17,19 @@ import {
   BoardNoteView,
   BoardView,
   CreateNoteInput,
+  CreateNoteMediaInput,
   NoteStyle,
   normalizeTags,
 } from '@lemon/boards-sdk';
+import { BoardsApiService, toErrorMessage } from '../core/boards-api.service';
 import { NOTE_STYLE_META } from '../core/board-style.utils';
+import {
+  extractImageFilesFromClipboard,
+  inferStyleFromMedia,
+  uploadMediaBatch,
+} from '../core/clipboard-media.utils';
 import { diaryDayLabel } from '../core/timeline-diary.utils';
+import { ToastService } from '../core/toast.service';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 
 export interface DiaryOpenComposerEvent {
@@ -45,6 +54,8 @@ const QUICK_STYLES: readonly NoteStyle[] = ['MESSAGE', 'IDEA', 'STICKY', 'CLUSTE
   templateUrl: './diary-quick-add.component.html',
 })
 export class DiaryQuickAddComponent implements OnDestroy {
+  private readonly api = inject(BoardsApiService);
+  private readonly toast = inject(ToastService);
   private readonly textInput = viewChild<ElementRef<HTMLTextAreaElement>>('textInput');
   private sendPulseTimer?: ReturnType<typeof setTimeout>;
   private lastResetToken = 0;
@@ -57,11 +68,13 @@ export class DiaryQuickAddComponent implements OnDestroy {
   readonly inlineDayMode = input(false);
   readonly replyToNote = input<BoardNoteView | null>(null);
   readonly resetToken = input(0);
+  readonly composerOpen = input(false);
 
   readonly create = output<CreateNoteInput>();
   readonly actorChange = output<string | null>();
   readonly clearReply = output<void>();
   readonly openFull = output<DiaryOpenComposerEvent>();
+  readonly closeFull = output<void>();
   readonly cancel = output<void>();
 
   readonly content = signal('');
@@ -72,6 +85,8 @@ export class DiaryQuickAddComponent implements OnDestroy {
   readonly showDatePicker = signal(false);
   readonly expanded = signal(false);
   readonly justSent = signal(false);
+  readonly uploading = signal(false);
+  readonly media = signal<CreateNoteMediaInput[]>([]);
 
   readonly quickStyles = QUICK_STYLES;
   readonly styleMeta = NOTE_STYLE_META;
@@ -95,16 +110,20 @@ export class DiaryQuickAddComponent implements OnDestroy {
     () =>
       this.expanded() ||
       this.inlineDayMode() ||
+      this.composerOpen() ||
       Boolean(
         this.content().trim() ||
           this.tagsText().trim() ||
+          this.media().length > 0 ||
           this.customDateKey() ||
           this.customTime() ||
           this.style() !== 'MESSAGE',
       ),
   );
 
-  readonly canSubmit = computed(() => !this.busy() && Boolean(this.content().trim()));
+  readonly canSubmit = computed(
+    () => !this.busy() && !this.uploading() && Boolean(this.content().trim() || this.media().length > 0),
+  );
 
   readonly placeholder = computed(() =>
     this.inlineDayMode()
@@ -119,13 +138,16 @@ export class DiaryQuickAddComponent implements OnDestroy {
       }
     });
 
-    effect(() => {
-      const token = this.resetToken();
-      if (token > this.lastResetToken) {
-        this.lastResetToken = token;
-        this.resetDraft();
-      }
-    });
+    effect(
+      () => {
+        const token = this.resetToken();
+        if (token > this.lastResetToken) {
+          this.lastResetToken = token;
+          this.resetDraft();
+        }
+      },
+      { allowSignalWrites: true },
+    );
   }
 
   ngOnDestroy(): void {
@@ -172,6 +194,41 @@ export class DiaryQuickAddComponent implements OnDestroy {
     this.showDatePicker.set(false);
   }
 
+  async onFiles(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length) return;
+    await this.uploadFiles(files);
+  }
+
+  async onPaste(event: ClipboardEvent): Promise<void> {
+    const files = extractImageFilesFromClipboard(event);
+    if (!files.length) return;
+    event.preventDefault();
+    this.expanded.set(true);
+    await this.uploadFiles(files);
+  }
+
+  private async uploadFiles(files: readonly File[]): Promise<void> {
+    this.uploading.set(true);
+    try {
+      const uploaded = await uploadMediaBatch(this.api, files, this.content().slice(0, 120) || undefined);
+      if (uploaded.length) {
+        this.media.update((list) => [...list, ...uploaded]);
+        this.style.update((cur) => inferStyleFromMedia(cur, uploaded));
+      }
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  removeMedia(index: number): void {
+    this.media.update((list) => list.filter((_, i) => i !== index));
+  }
+
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.stopPropagation();
@@ -215,11 +272,16 @@ export class DiaryQuickAddComponent implements OnDestroy {
       dateKey,
       time,
       replyToNoteId: this.replyToNote()?.id,
+      media: this.media(),
       hasPin: true,
     });
   }
 
   requestFullComposer(): void {
+    if (this.composerOpen()) {
+      this.closeFull.emit();
+      return;
+    }
     this.openFull.emit({
       dateKey: this.effectiveDateKey() ?? undefined,
       time: this.customTime().trim() || undefined,
@@ -239,11 +301,16 @@ export class DiaryQuickAddComponent implements OnDestroy {
     this.content.set('');
     this.tagsText.set('');
     this.style.set('MESSAGE');
+    this.media.set([]);
     this.customDateKey.set(null);
     this.customTime.set('');
     this.showDatePicker.set(false);
+    if (!this.inlineDayMode()) {
+      this.expanded.set(false);
+    }
     const el = this.textInput()?.nativeElement;
     if (el) {
+      el.value = '';
       el.style.height = 'auto';
     }
   }

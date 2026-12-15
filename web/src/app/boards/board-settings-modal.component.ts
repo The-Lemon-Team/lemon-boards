@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
 import {
+  BoardFolderView,
   BoardMemberInput,
   BoardMemberRole,
   BoardPrivacy,
@@ -7,7 +8,7 @@ import {
   BoardView,
   UpdateBoardInput,
 } from '@lemon/boards-sdk';
-import { BoardIntegrations, BoardSeasonsStatus } from '../core/boards-api.service';
+import { BoardIntegrations, BoardSeasonsStatus, BoardsApiService } from '../core/boards-api.service';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { PRESET_META, presetPeek } from '../core/board-style.utils';
 import { BoardPosterPickerComponent } from './board-poster-picker.component';
@@ -20,6 +21,8 @@ import { BoardPosterPickerComponent } from './board-poster-picker.component';
   templateUrl: './board-settings-modal.component.html',
 })
 export class BoardSettingsModalComponent implements OnInit {
+  private readonly api = inject(BoardsApiService);
+
   readonly board = input.required<BoardView>();
   readonly seasons = input<BoardSeasonsStatus | null>(null);
   readonly integrations = input<BoardIntegrations | null>(null);
@@ -36,6 +39,8 @@ export class BoardSettingsModalComponent implements OnInit {
 
   readonly title = signal('');
   readonly description = signal('');
+  readonly folderId = signal<string>('');
+  readonly folders = signal<BoardFolderView[]>([]);
   readonly preset = signal<BoardThemePreset>('pastel-day');
   readonly posterUrl = signal<string | null>(null);
   readonly privacy = signal<BoardPrivacy>('PRIVATE');
@@ -52,6 +57,7 @@ export class BoardSettingsModalComponent implements OnInit {
     const board = this.board();
     this.title.set(board.title);
     this.description.set(board.description ?? '');
+    this.folderId.set(board.folderId ?? '');
     this.preset.set(board.style.preset);
     this.posterUrl.set(board.style.posterUrl ?? null);
     this.privacy.set(board.privacy);
@@ -60,6 +66,11 @@ export class BoardSettingsModalComponent implements OnInit {
     this.height.set(board.height);
     this.feedSlug.set(board.seasonsFeedSlug);
     this.seasonsEnabled.set(board.seasonsEnabled);
+    void this.api.listFolders().then((list) => this.folders.set(list)).catch(() => undefined);
+  }
+
+  setFolder(event: Event): void {
+    this.folderId.set((event.target as HTMLSelectElement).value);
   }
 
   setTitle(event: Event): void {
@@ -102,6 +113,7 @@ export class BoardSettingsModalComponent implements OnInit {
     const patch: UpdateBoardInput = {
       title: this.title().trim() || this.board().title,
       description: this.description().trim(),
+      folderId: this.folderId().trim() || null,
       style: { preset: this.preset(), posterUrl: this.posterUrl() },
       privacy: this.privacy(),
       allowAgents: this.allowAgents(),

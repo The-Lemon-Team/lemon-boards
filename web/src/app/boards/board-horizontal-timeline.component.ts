@@ -14,6 +14,7 @@ import {
   BoardNoteView,
   BoardView,
   CelestialOrbState,
+  SimpleBoardTab,
   computeCelestialOrb,
 } from '@lemon/boards-sdk';
 import {
@@ -87,6 +88,7 @@ export class BoardHorizontalTimelineComponent {
 
   readonly board = input.required<BoardView>();
   readonly notes = input.required<BoardNoteView[]>();
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly dayTime = input<HorizontalDayTimeSnapshot | null>(null);
   /** Enables the full manual day-time testing bar (slider/presets/cycle) when needed. */
   readonly showDayTimeTestingBar = input(false);
@@ -100,6 +102,7 @@ export class BoardHorizontalTimelineComponent {
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
   readonly tagClick = output<string>();

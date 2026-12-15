@@ -2,6 +2,7 @@
   class="board-island board-chat-dock board-chat-vars"
   [class.board-chat-dock--collapsed]="collapsed()"
   aria-label="Отправка сообщений на доску"
+  (paste)="onPaste($event)"
 >
   <header
     class="board-chat-dock__head"
@@ -19,8 +20,17 @@
         <p class="board-chat-dock__subtitle">{{ board().notesCount }} сообщений · {{ modeLabel() }}</p>
       }
     </div>
-    @if (collapsed() && canPost()) {
-      <div class="board-chat-dock__macros" role="group" aria-label="Быстрые макросы">
+    @if (canPost()) {
+      <div class="board-chat-dock__macros" role="group" aria-label="Быстрые макросы и заметки">
+        <button
+          type="button"
+          class="board-chat-dock__macro"
+          title="Открыть полную форму заметки"
+          aria-label="Открыть полную форму заметки"
+          (click)="onNewNoteClick($event)"
+        >
+          ＋
+        </button>
         @for (macro of miniMacros; track macro.kind) {
           <button
             type="button"
@@ -47,14 +57,49 @@
 
   @if (!collapsed()) {
     @if (canPost()) {
+      <div class="board-chat-dock__media-bar">
+        <button
+          type="button"
+          class="board-chat-dock__media-btn"
+          [disabled]="uploading() || busy()"
+          (click)="chatFileInput.click()"
+          title="Прикрепить фото, видео, аудио или файл (или вставьте скриншот Ctrl+V)"
+        >
+          {{ uploading() ? '⏳ Загрузка…' : '📎 Медиа' }}
+        </button>
+        <input #chatFileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
+        <span class="board-chat-dock__paste-hint">Ctrl+V — скриншот</span>
+
+        @if (media().length) {
+          <div class="flex flex-wrap items-center gap-1 flex-1 min-w-0">
+            @for (item of media(); track $index; let idx = $index) {
+              <span class="nm-media-chip px-1.5 py-0.5 text-[9.5px]">
+                <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : item.kind === 'IMAGE' ? '🖼️' : '📄' }}</span>
+                <span class="truncate max-w-[110px]">{{ item.filename || item.caption || 'медиа' }}</span>
+                <button type="button" class="bs-icon-btn" (click)="removeMedia(idx)" aria-label="Убрать">✕</button>
+              </span>
+            }
+          </div>
+          <button
+            type="button"
+            class="board-chat-dock__media-btn board-chat-dock__media-btn--send"
+            [disabled]="busy() || uploading()"
+            (click)="sendMediaOnly()"
+            title="Отправить только прикреплённые файлы"
+          >
+            Отправить медиа
+          </button>
+        }
+      </div>
+
       <lemon-chat-composer
         class="board-chat-dock__composer"
         [actors]="chatActors()"
         [actorId]="selectedActorId()"
-        [busy]="busy()"
+        [busy]="busy() || uploading()"
         placeholder="Написать в чат доски…"
         tagsPlaceholder="#теги через запятую"
-        hint="Ctrl+Enter — отправить"
+        hint="Ctrl+Enter — отправить · Ctrl+V — скриншот"
         sendLabel="В чат"
         (send)="onComposerSend($event)"
         (actorChange)="actorChange.emit($event)"

@@ -32,8 +32,10 @@ export class BoardTopbarComponent {
   readonly stackOpen = input(false);
   readonly resourceCount = input(0);
   readonly activeFilterCount = input(0);
+  readonly activeTag = input<string | null>(null);
   readonly viewMode = input<BoardViewMode>('board');
   readonly dayTime = input<HorizontalDayTimeSnapshot | null>(null);
+  readonly isDark = input(false);
   /** Collapsed single-row header used when the user wants the canvas to breathe. */
   readonly compact = input(false);
 
@@ -45,6 +47,8 @@ export class BoardTopbarComponent {
   readonly toggleCompact = output<void>();
   readonly hidePanels = output<void>();
   readonly toggleBoardFavorite = output<void>();
+  readonly toggleTheme = output<void>();
+  readonly clearTag = output<void>();
 
   readonly privacyLabel = computed(() => (this.board().privacy === 'PUBLIC' ? 'Публичная' : 'Приватная'));
   readonly boardDescription = computed(() => this.board().description?.trim() ?? '');

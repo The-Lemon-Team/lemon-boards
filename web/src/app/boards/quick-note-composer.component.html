@@ -5,6 +5,7 @@
   [class.composer-popover--flip-x]="flipX()"
   [class.composer-popover--flip-y]="flipY()"
   (keydown)="onKeydown($event)"
+  (paste)="onPaste($event)"
 >
   <div class="nm-divider flex items-center gap-2 border-b px-2.5 py-2">
     <app-actor-avatar
@@ -226,6 +227,22 @@
             <span class="truncate">{{ item.filename || item.caption || 'медиа' }}</span>
             <button type="button" class="bs-icon-btn" (click)="removeMedia(index)" aria-label="Убрать">✕</button>
           </span>
+        }
+      </div>
+    }
+
+    @if (simpleBoards().length) {
+      <div class="mt-1.5 flex flex-wrap items-center gap-1">
+        <span class="text-[9px] font-semibold opacity-70">📋 На доску:</span>
+        @for (sb of simpleBoards(); track sb.id) {
+          <button
+            type="button"
+            class="nm-toggle px-1.5 py-0.5 text-[9px]"
+            [class.is-active]="targetSimpleBoardIds().includes(sb.id)"
+            (click)="toggleSimpleBoardTarget(sb.id)"
+          >
+            {{ sb.icon }} {{ sb.title }}
+          </button>
         }
       </div>
     }

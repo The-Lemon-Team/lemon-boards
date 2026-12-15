@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   BoardActor,
   BoardCrossRefView,
+  BoardFolderView,
   BoardListFilters,
   BoardMemberInput,
   BoardMemberView,
@@ -11,12 +12,14 @@ import {
   BoardNoteMedia,
   BoardNoteView,
   BoardView,
+  CreateBoardFolderInput,
   CreateBoardFromTimelinesInput,
   CreateBoardInput,
   CreateNoteInput,
   MoveNoteInput,
   SeasonsSyncResult,
   TimelinesSyncReport,
+  UpdateBoardFolderInput,
   UpdateBoardInput,
   UpdateNoteInput,
 } from '@lemon/boards-sdk';
@@ -91,11 +94,34 @@ export class BoardsApiService {
         : includeArchivedOrFilters;
     let params = new HttpParams().set('includeArchived', String(Boolean(opts.includeArchived)));
     if (opts.favoriteOnly) params = params.set('favorite', 'true');
+    if (opts.folderId !== undefined) {
+      params = params.set('folderId', opts.folderId === null ? '__none__' : opts.folderId);
+    }
     return this.request<BoardView[]>('GET', '/boards', undefined, params);
   }
 
   favoriteBoard(slug: string, favorite?: boolean): Promise<BoardView> {
     return this.request<BoardView>('PATCH', `/boards/${encodeURIComponent(slug)}/favorite`, { favorite });
+  }
+
+  setBoardFolder(slug: string, folderId: string | null): Promise<BoardView> {
+    return this.request<BoardView>('PATCH', `/boards/${encodeURIComponent(slug)}/folder`, { folderId });
+  }
+
+  listFolders(): Promise<BoardFolderView[]> {
+    return this.request<BoardFolderView[]>('GET', '/board-folders');
+  }
+
+  createFolder(input: CreateBoardFolderInput): Promise<BoardFolderView> {
+    return this.request<BoardFolderView>('POST', '/board-folders', input);
+  }
+
+  updateFolder(id: string, patch: UpdateBoardFolderInput): Promise<BoardFolderView> {
+    return this.request<BoardFolderView>('PATCH', `/board-folders/${encodeURIComponent(id)}`, patch);
+  }
+
+  deleteFolder(id: string): Promise<{ deleted: boolean }> {
+    return this.request<{ deleted: boolean }>('DELETE', `/board-folders/${encodeURIComponent(id)}`);
   }
 
   getBoard(slug: string): Promise<BoardView> {

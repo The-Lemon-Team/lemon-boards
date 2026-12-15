@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { BoardCrossRefView, BoardNoteView } from '@lemon/boards-sdk';
+import { BoardCrossRefView, BoardNoteView, SimpleBoardTab } from '@lemon/boards-sdk';
 import {
   DiaryDay,
   diaryTimeLabel,
@@ -50,6 +50,7 @@ export class BoardFeedViewComponent {
   private lastHeadId: string | null = null;
 
   readonly notes = input.required<BoardNoteView[]>();
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly canPost = input(true);
   readonly canPin = input(true);
   readonly canEdit = input(true);
@@ -62,6 +63,7 @@ export class BoardFeedViewComponent {
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
   readonly tagClick = output<string>();

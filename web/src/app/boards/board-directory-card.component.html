@@ -1,11 +1,12 @@
 <article
   class="board-island board-dir-card group relative cursor-pointer overflow-hidden rounded-xl"
   [class.board-dir-card--favorite]="board().isFavorite"
-  role="button"
-  tabindex="0"
-  (click)="open.emit(board())"
-  (keydown)="onCardKeydown($event)"
 >
+  <a
+    [routerLink]="['/boards', board().slug]"
+    class="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+    [attr.aria-label]="'Открыть доску ' + board().title"
+  ></a>
   <div
     class="relative h-[72px] w-full overflow-hidden"
     [style.background]="previewGradient()"
@@ -32,7 +33,7 @@
       }
     </span>
 
-    <div class="absolute right-1.5 top-1.5 flex items-center gap-1">
+    <div class="absolute right-1.5 top-1.5 z-20 flex items-center gap-1">
       <span
         class="rounded-md px-1.5 py-0.5 text-[9px] font-bold shadow-sm"
         [class.bg-emerald-50]="board().allowAgents"
@@ -59,7 +60,7 @@
 
     <button
       type="button"
-      class="board-dir-poster-dl board-dir-card__badge absolute bottom-1.5 right-2 rounded-md px-1.5 py-0.5 text-[9px] font-bold shadow-sm opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus:opacity-100"
+      class="board-dir-poster-dl board-dir-card__badge absolute bottom-1.5 right-2 z-20 rounded-md px-1.5 py-0.5 text-[9px] font-bold shadow-sm opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus:opacity-100"
       (click)="onPosterClick($event)"
       (keydown)="$event.stopPropagation()"
       title="Скачать постер"
@@ -97,5 +98,29 @@
       <span class="truncate">🕒 {{ updatedLabel() }}</span>
       <span class="board-dir-card__open ml-auto shrink-0 text-[10px] font-bold opacity-0 transition-opacity duration-150 group-hover:opacity-100">→</span>
     </div>
+
+    @if (folders().length > 0) {
+      <div
+        class="relative z-20 mt-1.5 flex items-center gap-1 border-t border-slate-500/15 pt-1.5"
+        (click)="$event.stopPropagation()"
+        (keydown)="$event.stopPropagation()"
+      >
+        <span class="text-[10px] opacity-80" aria-hidden="true">{{ currentFolder()?.icon || '📂' }}</span>
+        <select
+          class="min-w-0 flex-1 cursor-pointer truncate rounded-md bg-transparent text-[10px] font-semibold outline-none opacity-80 hover:opacity-100"
+          [value]="board().folderId ?? ''"
+          aria-label="Папка доски"
+          title="Переместить доску в папку"
+          (change)="onFolderSelect($event)"
+        >
+          <option value="">Без папки</option>
+          @for (folder of folders(); track folder.id) {
+            <option [value]="folder.id" [selected]="folder.id === board().folderId">
+              {{ folder.icon }} {{ folder.name }}
+            </option>
+          }
+        </select>
+      </div>
+    }
   </div>
 </article>

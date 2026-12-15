@@ -5,6 +5,7 @@
     aria-modal="true"
     aria-labelledby="note-edit-title"
     (click)="$event.stopPropagation()"
+    (paste)="onPaste($event)"
   >
     <header class="board-settings__head">
       <span class="board-settings__icon" aria-hidden="true">✎</span>

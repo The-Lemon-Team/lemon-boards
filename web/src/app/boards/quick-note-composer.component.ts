@@ -23,10 +23,17 @@ import {
   CreateNoteMediaInput,
   NOTE_ACCENT_TOKENS,
   NoteStyle,
+  SimpleBoardTab,
   normalizeTags,
 } from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
 import { NOTE_STYLE_META, toDatetimeLocalValue } from '../core/board-style.utils';
+import { extractTodoItemsFromText } from '../core/board-workspace.types';
+import {
+  extractImageFilesFromClipboard,
+  inferStyleFromMedia,
+  uploadMediaBatch,
+} from '../core/clipboard-media.utils';
 import { ToastService } from '../core/toast.service';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 
@@ -37,6 +44,11 @@ export interface ComposerPoint {
   clientY: number;
   dateKey?: string;
   time?: string;
+}
+
+export interface QuickNoteSubmitEvent {
+  input: CreateNoteInput;
+  pinToSimpleBoardIds: string[];
 }
 
 @Component({
@@ -57,6 +69,8 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly point = input.required<ComposerPoint>();
   readonly board = input.required<BoardView>();
   readonly actors = input<BoardActor[]>([]);
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
+  readonly defaultSimpleBoardId = input<string | null>(null);
   readonly busy = input(false);
   readonly actorId = model<string | null>(null);
   readonly initialStyle = input<NoteStyle>('MESSAGE');
@@ -66,7 +80,7 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly initialEventAt = input<string | null>(null);
   readonly replyToNote = input<BoardNoteView | null>(null);
 
-  readonly create = output<CreateNoteInput>();
+  readonly create = output<QuickNoteSubmitEvent>();
   readonly cancel = output<void>();
 
   readonly title = signal('');
@@ -86,6 +100,7 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly showLink = signal(false);
   readonly uploading = signal(false);
   readonly media = signal<CreateNoteMediaInput[]>([]);
+  readonly targetSimpleBoardIds = signal<string[]>([]);
 
   readonly styles: readonly NoteStyle[] = NOTE_STYLES;
   readonly accents: readonly AccentColor[] = ACCENT_COLORS;
@@ -126,6 +141,16 @@ export class QuickNoteComposerComponent implements OnInit {
     }
     if (this.point().dateKey) this.dateKey.set(this.point().dateKey!);
     if (this.point().time) this.time.set(this.point().time!);
+    const defaultSb = this.defaultSimpleBoardId();
+    if (defaultSb && this.simpleBoards().some((sb) => sb.id === defaultSb)) {
+      this.targetSimpleBoardIds.set([defaultSb]);
+    }
+  }
+
+  toggleSimpleBoardTarget(id: string): void {
+    this.targetSimpleBoardIds.update((list) =>
+      list.includes(id) ? list.filter((item) => item !== id) : [...list, id],
+    );
   }
 
   setTitle(event: Event): void {
@@ -172,21 +197,30 @@ export class QuickNoteComposerComponent implements OnInit {
   async onFiles(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
+    input.value = '';
     if (!files.length) return;
+    await this.uploadFiles(files);
+  }
+
+  async onPaste(event: ClipboardEvent): Promise<void> {
+    const files = extractImageFilesFromClipboard(event);
+    if (!files.length) return;
+    event.preventDefault();
+    await this.uploadFiles(files);
+  }
+
+  private async uploadFiles(files: readonly File[]): Promise<void> {
     this.uploading.set(true);
     try {
-      for (const file of files.slice(0, 4)) {
-        const uploaded = await this.api.uploadMedia(file, this.content().slice(0, 120) || undefined);
-        this.media.update((list) => [...list, uploaded]);
-        if (this.style() === 'MESSAGE' || this.style() === 'STICKY' || this.style() === 'CLUSTER') {
-          this.style.set(uploaded.kind === 'AUDIO' ? 'AUDIO' : uploaded.kind === 'VIDEO' ? 'VIDEO' : 'PHOTO');
-        }
+      const uploaded = await uploadMediaBatch(this.api, files, this.content().slice(0, 120) || undefined);
+      if (uploaded.length) {
+        this.media.update((list) => [...list, ...uploaded]);
+        this.style.update((cur) => inferStyleFromMedia(cur, uploaded));
       }
     } catch (err) {
       this.toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       this.uploading.set(false);
-      input.value = '';
     }
   }
 
@@ -196,11 +230,13 @@ export class QuickNoteComposerComponent implements OnInit {
 
   submit(): void {
     if (!this.canSubmit()) return;
-    const todoItems = this.todoText()
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((title) => ({ title }));
+    const explicitTodos = extractTodoItemsFromText(this.todoText());
+    const todoItems =
+      explicitTodos.length > 0
+        ? explicitTodos
+        : this.style() === 'TODO'
+          ? extractTodoItemsFromText(this.content())
+          : [];
     const replyTarget = this.replyToNote();
     const input: CreateNoteInput = {
       x: this.point().x,
@@ -223,7 +259,7 @@ export class QuickNoteComposerComponent implements OnInit {
       eventAt: this.style() === 'CALENDAR' ? this.eventAt() : null,
       hasPin: true,
     };
-    this.create.emit(input);
+    this.create.emit({ input, pinToSimpleBoardIds: this.targetSimpleBoardIds() });
   }
 
   onKeydown(event: KeyboardEvent): void {

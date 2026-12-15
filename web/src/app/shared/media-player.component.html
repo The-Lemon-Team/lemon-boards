@@ -3,21 +3,59 @@
     @switch (item.kind) {
       @case ('IMAGE') {
         <img
-          [src]="item.url"
+          [src]="imageSrc(item)"
           [alt]="item.caption || item.filename || 'Фото'"
           class="block max-h-56 w-full object-cover"
           loading="lazy"
+          decoding="async"
+          (error)="onImageError(item)"
         />
-        <div class="flex items-center gap-2 bg-black/40 px-3 py-2 text-[11px] text-white/90">
-          <span class="truncate">{{ item.caption || item.filename || 'Изображение' }}</span>
+        <div class="flex items-center gap-2 bg-black/45 px-3 py-2 text-[11px] text-white/90">
+          <span class="min-w-0 flex-1 truncate">{{ item.caption || item.filename || 'Изображение' }}</span>
+          @if (canToggleFullRes(item)) {
+            <button
+              type="button"
+              class="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] transition hover:bg-white/25"
+              (click)="toggleFullRes(item)"
+              [title]="isFullRes(item) ? 'Переключить на быстрое превью' : 'Загрузить оригинал'"
+            >
+              {{ isFullRes(item) ? '⚡ Превью' : '🔍 Оригинал' }}
+            </button>
+          }
           @if (hasPlaylist()) {
-            <div class="ml-auto flex items-center gap-1">
-              <button type="button" class="rounded-full bg-white/15 px-2 py-0.5" (click)="previous()" aria-label="Предыдущее медиа">‹</button>
+            <div class="flex shrink-0 items-center gap-1">
+              <button type="button" class="rounded-full bg-white/15 px-2 py-0.5 hover:bg-white/25" (click)="previous()" aria-label="Предыдущее медиа">‹</button>
               <span class="font-mono text-[10px]">{{ safeIndex() + 1 }}/{{ media().length }}</span>
-              <button type="button" class="rounded-full bg-white/15 px-2 py-0.5" (click)="next()" aria-label="Следующее медиа">›</button>
+              <button type="button" class="rounded-full bg-white/15 px-2 py-0.5 hover:bg-white/25" (click)="next()" aria-label="Следующее медиа">›</button>
             </div>
           }
         </div>
+        @if (hasThumbStrip()) {
+          <div class="player-thumbs board-scroll--compact">
+            @for (entry of media(); track entry.id; let idx = $index) {
+              <button
+                type="button"
+                class="player-thumb"
+                [class.is-active]="idx === safeIndex()"
+                (click)="select(idx)"
+                [title]="entry.caption || entry.filename || 'Вложение ' + (idx + 1)"
+              >
+                @if (entry.kind === 'IMAGE') {
+                  <img
+                    [src]="thumbSrc(entry)"
+                    [alt]="entry.filename || 'thumb'"
+                    class="h-full w-full object-cover"
+                    loading="lazy"
+                    decoding="async"
+                    (error)="onImageError(entry)"
+                  />
+                } @else {
+                  <span class="text-[11px]">{{ entry.kind === 'VIDEO' ? '🎬' : entry.kind === 'AUDIO' ? '🎧' : '📄' }}</span>
+                }
+              </button>
+            }
+          </div>
+        }
       }
 
       @case ('VIDEO') {

@@ -52,11 +52,22 @@
         [class.board-topbar__icon--active]="activePanel() === 'filters' || activeFilterCount() > 0"
         [attr.aria-expanded]="activePanel() === 'filters'"
         (click)="panelToggle.emit('filters')"
-        title="Фильтры доски"
+        [title]="activeTag() ? 'Фильтры доски · #' + activeTag() : 'Фильтры доски'"
         aria-label="Фильтры доски"
       >
         🎛️
       </button>
+
+      @if (activeTag(); as tag) {
+        <button
+          type="button"
+          class="board-topbar__tag-badge"
+          (click)="clearTag.emit()"
+          [title]="'Активный тег #' + tag + ' (нажмите, чтобы сбросить)'"
+        >
+          #{{ tag }} ✕
+        </button>
+      }
 
       <button
         type="button"
@@ -68,17 +79,31 @@
         ⚙
       </button>
 
-      <button
-        type="button"
-        class="board-topbar__icon"
-        [class.board-topbar__icon--active]="activePanel() === 'daytime' || activeDayTime().mode === 'manual'"
-        [attr.aria-expanded]="activePanel() === 'daytime'"
-        (click)="panelToggle.emit('daytime')"
-        [title]="'Время суток: ' + activeDayTime().timeLabel + ' · ' + activeDayTime().phaseLabel"
-        aria-label="Время суток и тема"
-      >
-        {{ activeDayTime().phaseEmoji }}
-      </button>
+      @if (viewMode() === 'horizontal') {
+        <button
+          type="button"
+          class="board-topbar__icon"
+          [class.board-topbar__icon--active]="activePanel() === 'daytime' || activeDayTime().mode === 'manual'"
+          [attr.aria-expanded]="activePanel() === 'daytime'"
+          (click)="panelToggle.emit('daytime')"
+          [title]="'Время суток: ' + activeDayTime().timeLabel + ' · ' + activeDayTime().phaseLabel"
+          aria-label="Время суток и тема"
+        >
+          {{ activeDayTime().phaseEmoji }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="board-topbar__icon"
+          [class.board-topbar__icon--active]="isDark()"
+          [attr.aria-pressed]="isDark()"
+          (click)="toggleTheme.emit()"
+          [title]="isDark() ? 'Светлая тема' : 'Тёмная тема'"
+          [attr.aria-label]="isDark() ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'"
+        >
+          {{ isDark() ? '🌙' : '☀️' }}
+        </button>
+      }
 
       @if (viewMode() !== 'feed') {
         <button type="button" class="board-topbar__icon" (click)="addNote.emit()" title="Добавить заметку" aria-label="Добавить заметку">
@@ -261,28 +286,43 @@
         <button
           type="button"
           class="board-topbar__chip board-topbar__chip--panel"
-          [class.board-topbar__chip--active]="activePanel() === 'filters'"
+          [class.board-topbar__chip--active]="activePanel() === 'filters' || activeFilterCount() > 0"
           [attr.aria-expanded]="activePanel() === 'filters'"
           [attr.aria-controls]="activePanel() === 'filters' ? 'board-panel-section' : null"
           title="Фильтры: персонаж, стиль, теги и закреплённые"
           (click)="panelToggle.emit('filters')"
         >
           🎛️ Фильтры
-          @if (activeFilterCount() > 0) {
+          @if (activeTag(); as tag) {
+            <span class="board-topbar__tag-badge">#{{ tag }}</span>
+          } @else if (activeFilterCount() > 0) {
             <span class="board-topbar__count">{{ activeFilterCount() }}</span>
           }
         </button>
-        <button
-          type="button"
-          class="board-topbar__chip board-topbar__chip--panel"
-          [class.board-topbar__chip--active]="activePanel() === 'daytime'"
-          [attr.aria-expanded]="activePanel() === 'daytime'"
-          [attr.aria-controls]="activePanel() === 'daytime' ? 'board-panel-section' : null"
-          [title]="'Время суток (' + activeDayTime().phaseLabel + ')'"
-          (click)="panelToggle.emit('daytime')"
-        >
-          {{ activeDayTime().phaseEmoji }} {{ activeDayTime().timeLabel }}
-        </button>
+        @if (viewMode() === 'horizontal') {
+          <button
+            type="button"
+            class="board-topbar__chip board-topbar__chip--panel"
+            [class.board-topbar__chip--active]="activePanel() === 'daytime'"
+            [attr.aria-expanded]="activePanel() === 'daytime'"
+            [attr.aria-controls]="activePanel() === 'daytime' ? 'board-panel-section' : null"
+            [title]="'Время суток (' + activeDayTime().phaseLabel + ')'"
+            (click)="panelToggle.emit('daytime')"
+          >
+            {{ activeDayTime().phaseEmoji }} {{ activeDayTime().timeLabel }}
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="board-topbar__chip board-topbar__chip--panel"
+            [class.board-topbar__chip--active]="isDark()"
+            [attr.aria-pressed]="isDark()"
+            [title]="isDark() ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'"
+            (click)="toggleTheme.emit()"
+          >
+            {{ isDark() ? '🌙 Тёмная' : '☀️ Светлая' }}
+          </button>
+        }
       </div>
     </div>
   </section>

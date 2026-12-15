@@ -1,8 +1,9 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { registerRealActorAvatars } from '@lemon/universe-ui';
 import {
   BoardActor,
   BoardDesktopConfig,
+  BoardDesktopWidget,
   BoardFilterPreset,
   BoardFilterPresetCriteria,
   BoardMemberInput,
@@ -10,14 +11,21 @@ import {
   BoardView,
   CreateNoteInput,
   NoteStyle,
+  SimpleBoardPlacement,
+  SimpleBoardTab,
   UpdateBoardInput,
   UpdateNoteInput,
   canManageBoardMembers,
   canPinNotes,
   canPostToBoard,
+  clampNotePosition,
   computeTodoProgress,
+  defaultSimpleBoardTab,
   isSameTag,
+  normalizeDesktopConfig,
+  normalizeSimpleBoards,
 } from '@lemon/boards-sdk';
+import { findSmartSlotForNewNote } from './board-columns.utils';
 import {
   BoardIntegrations,
   BoardSeasonsStatus,
@@ -84,8 +92,10 @@ const DEFAULT_FILTERS: WorkspaceFilters = {
   search: '',
 };
 
+const LIVE_POLL_INTERVAL_MS = 12_000;
+
 @Injectable()
-export class BoardWorkspaceStore {
+export class BoardWorkspaceStore implements OnDestroy {
   private readonly api = inject(BoardsApiService);
   private readonly toast = inject(ToastService);
   private readonly identity = inject(IdentityService);
@@ -105,10 +115,15 @@ export class BoardWorkspaceStore {
   readonly totalNotes = signal(0);
   readonly hasMoreNotes = signal(false);
   readonly lastCreatedNoteId = signal<string | null>(null);
+  readonly liveNewNoteIds = signal<string[]>([]);
+  readonly livePollingEnabled = signal(true);
+  readonly activeSimpleBoardId = signal<string>('main');
   readonly canUndoDelete = signal(false);
   private fullLoaded = false;
   private loadMorePromise: Promise<void> | null = null;
   private loadAllPromise: Promise<void> | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollingInFlight = false;
   private undoStack: DeletedNoteUndoEntry[] = [];
   private readonly restoringIds = new Set<string>();
   private togglingBoardFavorite = false;
@@ -141,6 +156,17 @@ export class BoardWorkspaceStore {
       .filter((note) => note.isPinned && !note.hiddenAt)
       .sort((a, b) => (b.pinnedAt || '').localeCompare(a.pinnedAt || '')),
   );
+
+  readonly simpleBoards = computed<SimpleBoardTab[]>(() => {
+    const board = this.board();
+    return board ? normalizeSimpleBoards(board.simpleBoards, board.width, board.height) : [];
+  });
+
+  readonly activeSimpleBoard = computed<SimpleBoardTab | null>(() => {
+    const tabs = this.simpleBoards();
+    const id = this.activeSimpleBoardId();
+    return tabs.find((tab) => tab.id === id) ?? tabs[0] ?? null;
+  });
 
   readonly favoriteNotes = computed(() =>
     this.notes()
@@ -237,7 +263,8 @@ export class BoardWorkspaceStore {
         this.fullLoaded = true;
         registerRealActorAvatars(actors);
         this.actors.set(actors);
-        this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
+        this.selectedActorId.set(this.resolveDefaultActorId(board, actors));
+        this.restoreActiveSimpleBoard(board);
       } else {
         const [board, page, actors] = await Promise.all([
           this.api.getBoard(slug),
@@ -251,15 +278,83 @@ export class BoardWorkspaceStore {
         this.fullLoaded = !page.hasMore;
         registerRealActorAvatars(actors);
         this.actors.set(actors);
-        this.selectedActorId.set(board.defaultActorId ?? actors[0]?.id ?? null);
+        this.selectedActorId.set(this.resolveDefaultActorId(board, actors));
+        this.restoreActiveSimpleBoard(board);
       }
       void this.loadIntegrations();
+      this.startLivePolling();
     } catch (err) {
       const message = toErrorMessage(err);
       this.error.set(message);
       this.toast.error(message);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.stopLivePolling();
+  }
+
+  acknowledgeLiveNotes(noteIds?: readonly string[]): void {
+    if (!noteIds?.length) {
+      this.liveNewNoteIds.set([]);
+      return;
+    }
+    const ack = new Set(noteIds);
+    this.liveNewNoteIds.update((list) => list.filter((id) => !ack.has(id)));
+  }
+
+  toggleLivePolling(): void {
+    const next = !this.livePollingEnabled();
+    this.livePollingEnabled.set(next);
+    if (next) {
+      this.startLivePolling();
+    } else {
+      this.stopLivePolling();
+    }
+  }
+
+  private startLivePolling(): void {
+    this.stopLivePolling();
+    if (typeof window === 'undefined' || !this.livePollingEnabled()) return;
+    this.pollTimer = setInterval(() => {
+      void this.pollUpdates();
+    }, LIVE_POLL_INTERVAL_MS);
+  }
+
+  private stopLivePolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  private async pollUpdates(): Promise<void> {
+    if (
+      this.pollingInFlight ||
+      !this.livePollingEnabled() ||
+      !this.slug() ||
+      this.loading() ||
+      this.busy()
+    ) {
+      return;
+    }
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    this.pollingInFlight = true;
+    const prevIds = new Set(this.notes().map((n) => n.id));
+    try {
+      await this.reloadNotes(true);
+      const arrived = this.notes()
+        .filter((n) => !prevIds.has(n.id))
+        .map((n) => n.id);
+      if (arrived.length) {
+        this.liveNewNoteIds.update((current) =>
+          Array.from(new Set([...current, ...arrived])).slice(-100),
+        );
+      }
+    } finally {
+      this.pollingInFlight = false;
     }
   }
 
@@ -378,15 +473,200 @@ export class BoardWorkspaceStore {
     return this.saveBoard({ filterPresets });
   }
 
-  async saveDesktopConfig(patch: Partial<BoardDesktopConfig>): Promise<boolean> {
+  async saveDesktopConfig(
+    patch: Partial<BoardDesktopConfig>,
+    opts?: { silent?: boolean },
+  ): Promise<boolean> {
     const board = this.board();
     if (!board) return false;
+    const base = normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
     const next: BoardDesktopConfig = {
-      ...board.desktopConfig,
+      ...base,
       ...patch,
     };
     this.board.update((b) => (b ? { ...b, desktopConfig: next } : b));
-    return this.saveBoard({ desktopConfig: next });
+    return this.saveBoard({ desktopConfig: next }, { silent: opts?.silent ?? true });
+  }
+
+  private restoreActiveSimpleBoard(board: BoardView): void {
+    const tabs = normalizeSimpleBoards(board.simpleBoards, board.width, board.height);
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(`lemon-boards:simple-board:${board.slug}`);
+    } catch {
+      saved = null;
+    }
+    const target = tabs.find((tab) => tab.id === saved) ?? tabs[0];
+    if (target) this.activeSimpleBoardId.set(target.id);
+  }
+
+  selectSimpleBoard(id: string): void {
+    const board = this.board();
+    if (!board) return;
+    const tabs = this.simpleBoards();
+    if (!tabs.some((tab) => tab.id === id)) return;
+    this.activeSimpleBoardId.set(id);
+    try {
+      localStorage.setItem(`lemon-boards:simple-board:${board.slug}`, id);
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  async saveSimpleBoards(tabs: SimpleBoardTab[], opts?: { silent?: boolean }): Promise<boolean> {
+    const board = this.board();
+    if (!board) return false;
+    const normalized = normalizeSimpleBoards(tabs, board.width, board.height);
+    this.board.update((b) => (b ? { ...b, simpleBoards: normalized } : b));
+    return this.saveBoard({ simpleBoards: normalized }, { silent: opts?.silent ?? true });
+  }
+
+  async createSimpleBoard(title: string, icon = '📌'): Promise<SimpleBoardTab | null> {
+    const board = this.board();
+    const cleanTitle = title.trim().slice(0, 48);
+    if (!board || !cleanTitle) return null;
+    const current = this.simpleBoards();
+    if (current.length >= 12) {
+      this.toast.error('Можно создать не более 12 Simple Boards');
+      return null;
+    }
+    const id = `sb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const base = defaultSimpleBoardTab(board.width, board.height);
+    const created: SimpleBoardTab = {
+      id,
+      title: cleanTitle,
+      icon: icon.trim().slice(0, 8) || '📌',
+      pinnedNoteIds: [],
+      placements: {},
+      widgets: base.widgets,
+    };
+    const ok = await this.saveSimpleBoards([...current, created], { silent: true });
+    if (ok) {
+      this.selectSimpleBoard(created.id);
+      this.toast.success(`Создана доска «${created.title}»`);
+    }
+    return ok ? created : null;
+  }
+
+  async renameSimpleBoard(id: string, title: string, icon?: string): Promise<boolean> {
+    const cleanTitle = title.trim().slice(0, 48);
+    if (!cleanTitle) return false;
+    const next = this.simpleBoards().map((tab) =>
+      tab.id === id ? { ...tab, title: cleanTitle, icon: icon?.trim().slice(0, 8) || tab.icon } : tab,
+    );
+    return this.saveSimpleBoards(next, { silent: true });
+  }
+
+  async deleteSimpleBoard(id: string): Promise<boolean> {
+    const current = this.simpleBoards();
+    if (current.length <= 1) {
+      this.toast.error('Должна остаться хотя бы одна Simple Board');
+      return false;
+    }
+    const next = current.filter((tab) => tab.id !== id);
+    if (this.activeSimpleBoardId() === id && next[0]) {
+      this.selectSimpleBoard(next[0].id);
+    }
+    const ok = await this.saveSimpleBoards(next, { silent: true });
+    if (ok) this.toast.success('Доска удалена');
+    return ok;
+  }
+
+  async toggleNoteOnSimpleBoard(
+    note: BoardNoteView,
+    simpleBoardId?: string,
+    explicitPos?: { x: number; y: number },
+  ): Promise<void> {
+    const board = this.board();
+    if (!board) return;
+    const tabs = this.simpleBoards();
+    const target = tabs.find((tab) => tab.id === (simpleBoardId ?? this.activeSimpleBoardId())) ?? tabs[0];
+    if (!target) return;
+    const alreadyPinned = target.pinnedNoteIds.includes(note.id);
+    let nextPinned: string[];
+    let nextPlacements: Record<string, SimpleBoardPlacement>;
+
+    if (alreadyPinned && !explicitPos) {
+      nextPinned = target.pinnedNoteIds.filter((id) => id !== note.id);
+      nextPlacements = { ...target.placements };
+      delete nextPlacements[note.id];
+    } else {
+      nextPinned = alreadyPinned ? target.pinnedNoteIds : [...target.pinnedNoteIds, note.id];
+      const byId = new Map(this.notes().map((n) => [n.id, n]));
+      const pinnedNotes = target.pinnedNoteIds
+        .map((id) => {
+          const item = byId.get(id);
+          if (!item) return null;
+          const pos = target.placements[id];
+          return pos ? { ...item, x: pos.x, y: pos.y } : item;
+        })
+        .filter((item): item is BoardNoteView => Boolean(item));
+      const rawPos =
+        explicitPos ??
+        target.placements[note.id] ??
+        findSmartSlotForNewNote(board.width, board.height, pinnedNotes, note.style);
+      const clamped = clampNotePosition({
+        x: rawPos.x,
+        y: rawPos.y,
+        boardWidth: board.width,
+        boardHeight: board.height,
+        noteWidth: note.width,
+      });
+      nextPlacements = { ...target.placements, [note.id]: { x: clamped.x, y: clamped.y } };
+    }
+
+    const nextTabs = tabs.map((tab) =>
+      tab.id === target.id ? { ...tab, pinnedNoteIds: nextPinned, placements: nextPlacements } : tab,
+    );
+    await this.saveSimpleBoards(nextTabs, { silent: true });
+  }
+
+  async moveNoteOnSimpleBoard(simpleBoardId: string, note: BoardNoteView, x: number, y: number): Promise<void> {
+    const board = this.board();
+    if (!board) return;
+    const clamped = clampNotePosition({
+      x,
+      y,
+      boardWidth: board.width,
+      boardHeight: board.height,
+      noteWidth: note.width,
+    });
+    const nextTabs = this.simpleBoards().map((tab) => {
+      if (tab.id !== simpleBoardId) return tab;
+      const pinnedNoteIds = tab.pinnedNoteIds.includes(note.id)
+        ? tab.pinnedNoteIds
+        : [...tab.pinnedNoteIds, note.id];
+      return {
+        ...tab,
+        pinnedNoteIds,
+        placements: { ...tab.placements, [note.id]: { x: clamped.x, y: clamped.y } },
+      };
+    });
+    await this.saveSimpleBoards(nextTabs, { silent: true });
+  }
+
+  async setSimpleBoardNotes(
+    simpleBoardId: string,
+    pinnedNoteIds: string[],
+    placements?: Record<string, SimpleBoardPlacement>,
+  ): Promise<boolean> {
+    const nextTabs = this.simpleBoards().map((tab) =>
+      tab.id === simpleBoardId
+        ? {
+            ...tab,
+            pinnedNoteIds,
+            placements: placements ?? tab.placements,
+          }
+        : tab,
+    );
+    return this.saveSimpleBoards(nextTabs, { silent: true });
+  }
+
+  async saveSimpleBoardWidgets(simpleBoardId: string, widgets: BoardDesktopWidget[]): Promise<boolean> {
+    const nextTabs = this.simpleBoards().map((tab) =>
+      tab.id === simpleBoardId ? { ...tab, widgets } : tab,
+    );
+    return this.saveSimpleBoards(nextTabs, { silent: true });
   }
 
   async arrangeNotes(moves: Array<{ note: BoardNoteView; x: number; y: number }>): Promise<void> {
@@ -409,6 +689,26 @@ export class BoardWorkspaceStore {
 
   selectActor(actorId: string | null): void {
     this.selectedActorId.set(actorId);
+    this.identity.setPreferredActorId(actorId);
+  }
+
+  private resolveDefaultActorId(board: BoardView, actors: BoardActor[]): string | null {
+    const preferred = this.identity.preferredActorId();
+    if (preferred && actors.some((a) => a.id === preferred)) {
+      return preferred;
+    }
+    const profileName = this.identity.profileName().trim().toLowerCase();
+    const profileId = this.identity.identity().profileId.trim().toLowerCase();
+    const matchedByIdentity = actors.find(
+      (a) =>
+        a.id.toLowerCase() === profileId ||
+        a.handle.toLowerCase() === profileName ||
+        a.name.trim().toLowerCase() === profileName,
+    );
+    if (matchedByIdentity) {
+      return matchedByIdentity.id;
+    }
+    return board.defaultActorId ?? actors[0]?.id ?? null;
   }
 
   bringToFront(noteId: string): void {
@@ -432,7 +732,10 @@ export class BoardWorkspaceStore {
     );
   }
 
-  async createNote(input: CreateNoteInput): Promise<BoardNoteView | null> {
+  async createNote(
+    input: CreateNoteInput,
+    opts?: { pinToSimpleBoardIds?: string[] },
+  ): Promise<BoardNoteView | null> {
     if (!this.canPost()) {
       this.toast.error('Нет прав на добавление заметок');
       return null;
@@ -451,6 +754,24 @@ export class BoardWorkspaceStore {
         this.board.update((b) => (b ? { ...b, notesCount: b.notesCount + 1 } : b));
       }
       this.refreshCounters();
+      if (opts?.pinToSimpleBoardIds?.length) {
+        const board = this.board();
+        if (board) {
+          const ids = new Set(opts.pinToSimpleBoardIds);
+          const nextTabs = this.simpleBoards().map((tab) => {
+            if (!ids.has(tab.id)) return tab;
+            const pinnedNoteIds = tab.pinnedNoteIds.includes(note.id)
+              ? tab.pinnedNoteIds
+              : [...tab.pinnedNoteIds, note.id];
+            return {
+              ...tab,
+              pinnedNoteIds,
+              placements: { ...tab.placements, [note.id]: { x: note.x, y: note.y } },
+            };
+          });
+          void this.saveSimpleBoards(nextTabs, { silent: true });
+        }
+      }
       this.toast.success('Заметка добавлена');
       return note;
     } catch (err) {
@@ -716,20 +1037,22 @@ export class BoardWorkspaceStore {
     }
   }
 
-  async saveBoard(patch: UpdateBoardInput): Promise<boolean> {
-    this.busy.set(true);
+  async saveBoard(patch: UpdateBoardInput, opts?: { silent?: boolean }): Promise<boolean> {
+    if (!opts?.silent) this.busy.set(true);
     try {
       const board = await this.api.updateBoard(this.slug(), patch);
       this.board.set(board);
       this.refreshCounters();
-      void this.loadIntegrations();
-      this.toast.success('Доска обновлена');
+      if (!opts?.silent) {
+        void this.loadIntegrations();
+        this.toast.success('Доска обновлена');
+      }
       return true;
     } catch (err) {
       this.toast.error(toErrorMessage(err));
       return false;
     } finally {
-      this.busy.set(false);
+      if (!opts?.silent) this.busy.set(false);
     }
   }
 

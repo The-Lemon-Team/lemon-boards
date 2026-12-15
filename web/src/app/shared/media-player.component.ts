@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, input, signal, viewChild } from '@angular/core';
 import { BoardNoteMedia } from '@lemon/boards-sdk';
 import { formatSeconds } from '../core/board-style.utils';
 
@@ -10,16 +10,21 @@ import { formatSeconds } from '../core/board-style.utils';
 })
 export class MediaPlayerComponent {
   readonly media = input.required<BoardNoteMedia[]>();
+  readonly preferThumb = input(true);
 
   private readonly audioRef = viewChild<ElementRef<HTMLAudioElement>>('audioEl');
   private readonly videoRef = viewChild<ElementRef<HTMLVideoElement>>('videoEl');
+  private readonly preloadedUrls = new Set<string>();
 
   readonly activeIndex = signal(0);
+  readonly fullResIds = signal<Record<string, boolean>>({});
+  readonly thumbFailedIds = signal<Record<string, boolean>>({});
   readonly safeIndex = computed(() =>
     Math.min(this.activeIndex(), Math.max(0, this.media().length - 1)),
   );
   readonly active = computed<BoardNoteMedia | null>(() => this.media()[this.safeIndex()] ?? null);
   readonly hasPlaylist = computed(() => this.media().length > 1);
+  readonly hasThumbStrip = computed(() => this.media().length > 1 && this.media().some((m) => m.kind === 'IMAGE'));
   readonly playing = signal(false);
   readonly muted = signal(false);
   readonly volume = signal(0.85);
@@ -28,6 +33,62 @@ export class MediaPlayerComponent {
   readonly duration = signal(0);
   readonly effectiveDuration = computed(() => this.duration() || this.active()?.durationSeconds || 0);
   readonly rates = [0.75, 1, 1.25, 1.5, 2];
+
+  constructor() {
+    effect(() => {
+      const list = this.media();
+      const idx = this.safeIndex();
+      if (list.length <= 1 || typeof Image === 'undefined') return;
+      const neighbors = [(idx + 1) % list.length, (idx - 1 + list.length) % list.length];
+      for (const nIdx of neighbors) {
+        const item = list[nIdx];
+        if (!item || item.kind !== 'IMAGE') continue;
+        this.preloadUrl(this.imageSrc(item));
+      }
+    });
+  }
+
+  private preloadUrl(url: string): void {
+    if (!url || this.preloadedUrls.has(url)) return;
+    this.preloadedUrls.add(url);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+  }
+
+  imageSrc(item: BoardNoteMedia): string {
+    const useThumb =
+      this.preferThumb() &&
+      Boolean(item.thumbnailUrl) &&
+      !this.fullResIds()[item.id] &&
+      !this.thumbFailedIds()[item.id];
+    return useThumb ? item.thumbnailUrl! : item.url;
+  }
+
+  thumbSrc(item: BoardNoteMedia): string {
+    if (item.thumbnailUrl && !this.thumbFailedIds()[item.id]) {
+      return item.thumbnailUrl;
+    }
+    return item.url;
+  }
+
+  canToggleFullRes(item: BoardNoteMedia): boolean {
+    return Boolean(item.thumbnailUrl && item.thumbnailUrl !== item.url && !this.thumbFailedIds()[item.id]);
+  }
+
+  isFullRes(item: BoardNoteMedia): boolean {
+    return Boolean(this.fullResIds()[item.id]) || !this.preferThumb();
+  }
+
+  toggleFullRes(item: BoardNoteMedia): void {
+    this.fullResIds.update((map) => ({ ...map, [item.id]: !map[item.id] }));
+  }
+
+  onImageError(item: BoardNoteMedia): void {
+    if (item.thumbnailUrl && !this.thumbFailedIds()[item.id]) {
+      this.thumbFailedIds.update((map) => ({ ...map, [item.id]: true }));
+    }
+  }
 
   private element(): HTMLMediaElement | null {
     return this.audioRef()?.nativeElement ?? this.videoRef()?.nativeElement ?? null;

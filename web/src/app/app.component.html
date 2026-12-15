@@ -26,6 +26,16 @@
     </nav>
 
     <div class="ml-auto flex items-center gap-3">
+      <button
+        type="button"
+        class="app-header__ws-btn rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-tile transition-colors"
+        [attr.aria-pressed]="isDark()"
+        (click)="toggleTheme()"
+        [title]="isDark() ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'"
+      >
+        {{ isDark() ? '🌙 Тёмная' : '☀️ Светлая' }}
+      </button>
+
       <div class="hidden items-center gap-2 md:flex">
         <span class="app-header__ws-label text-[11px] font-semibold uppercase tracking-wide">Рабочая станция</span>
         <div class="app-header__pill-group flex items-center gap-0.5 rounded-full border p-0.5 shadow-tile">

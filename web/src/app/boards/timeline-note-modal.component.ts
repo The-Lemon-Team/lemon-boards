@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { BoardCrossRefView, BoardNoteView } from '@lemon/boards-sdk';
+import { BoardCrossRefView, BoardNoteView, SimpleBoardTab } from '@lemon/boards-sdk';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { BoardNoteCardComponent } from './board-note-card.component';
 
@@ -24,8 +24,10 @@ export interface TimelineModalListItem {
 })
 export class TimelineNoteModalComponent {
   private lastInitSignature = '';
+  private readonly preloadedUrls = new Set<string>();
 
   readonly notes = input.required<BoardNoteView[]>();
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly title = input('Сообщения в слоте');
   readonly subtitle = input('');
   readonly initialIndex = input(0);
@@ -38,6 +40,7 @@ export class TimelineNoteModalComponent {
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
   readonly tagClick = output<string>();
@@ -86,6 +89,27 @@ export class TimelineNoteModalComponent {
       },
       { allowSignalWrites: true },
     );
+
+    effect(() => {
+      const list = this.notes();
+      const idx = this.activeIndex();
+      if (list.length <= 1 || typeof Image === 'undefined') return;
+      const neighbors = [(idx + 1) % list.length, (idx - 1 + list.length) % list.length];
+      for (const nIdx of neighbors) {
+        const note = list[nIdx];
+        if (!note) continue;
+        for (const item of note.media) {
+          if (item.kind !== 'IMAGE') continue;
+          const url = item.thumbnailUrl || item.url;
+          if (!url || this.preloadedUrls.has(url)) continue;
+          this.preloadedUrls.add(url);
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = url;
+          break;
+        }
+      }
+    });
   }
 
   selectIndex(idx: number): void {

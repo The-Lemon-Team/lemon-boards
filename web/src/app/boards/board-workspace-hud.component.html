@@ -11,8 +11,10 @@
       [stackOpen]="leftOpen()"
       [resourceCount]="resourceCount()"
       [activeFilterCount]="activeFilterCount()"
+      [activeTag]="filters().tag"
       [viewMode]="viewMode()"
       [dayTime]="dayTime()"
+      [isDark]="isDark()"
       [compact]="headerCompact()"
       (settings)="openSettings.emit()"
       (togglePinned)="toggleLeft.emit()"
@@ -22,6 +24,8 @@
       (toggleCompact)="toggleCompact.emit()"
       (hidePanels)="hideChrome.emit()"
       (toggleBoardFavorite)="toggleBoardFavorite.emit()"
+      (toggleTheme)="toggleTheme.emit()"
+      (clearTag)="filterPatch.emit({ tag: null })"
     >
       @if (headerCompact()) {
         <app-board-search-island
@@ -37,9 +41,9 @@
     </app-board-topbar>
   </div>
 
-  @if (headerPanel() === 'filters' || headerPanel() === 'daytime') {
+  @if (headerPanel() === 'filters' || (headerPanel() === 'daytime' && viewMode() === 'horizontal')) {
     <div id="board-panel-section" class="board-panel-slot" role="region" aria-label="Панель доски">
-      @if (headerPanel() === 'daytime') {
+      @if (headerPanel() === 'daytime' && viewMode() === 'horizontal') {
         @defer (when headerPanel() === 'daytime') {
           <app-board-horizontal-daytime-bar
             [state]="dayTime()"
@@ -83,6 +87,7 @@
   <app-board-filter-presets-bar
     [presets]="board().filterPresets"
     [notes]="notes()"
+    [actors]="actors()"
     [filters]="filters()"
     [activePresetId]="activePresetId()"
     [hasActiveFilters]="hasActiveFilters()"
@@ -90,6 +95,7 @@
     (selectPreset)="selectPreset.emit($event)"
     (createPreset)="createPreset.emit($event)"
     (removePreset)="removePreset.emit($event)"
+    (filterPatch)="filterPatch.emit($event)"
   />
 </div>
 
@@ -177,6 +183,7 @@
     (send)="chatSend.emit($event)"
     (actorChange)="actorChange.emit($event)"
     (pickMacro)="pickMacro.emit($event)"
+    (openNoteComposer)="addNote.emit()"
     (toggle)="toggleChat.emit()"
   />
 }

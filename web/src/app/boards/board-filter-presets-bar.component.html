@@ -1,3 +1,4 @@
+<div class="board-presets-bar-wrap">
 <nav class="board-presets-bar board-scroll--compact" aria-label="Умные папки и пресеты фильтров">
   <button
     type="button"
@@ -38,47 +39,108 @@
     </div>
   }
 
-  @if (canManage() && !creating()) {
+  @if (filters().tag; as activeTag) {
+    <button
+      type="button"
+      class="board-preset-chip board-preset-chip--active-filter"
+      (click)="filterPatch.emit({ tag: null })"
+      [title]="'Сбросить фильтр по тегу #' + activeTag"
+    >
+      <span>#{{ activeTag }}</span>
+      <span aria-hidden="true">✕</span>
+    </button>
+  }
+
+  @if (!activePresetId()) {
+    @if (activeActorName(); as actorName) {
+      <button
+        type="button"
+        class="board-preset-chip board-preset-chip--active-filter"
+        (click)="filterPatch.emit({ actorId: null })"
+        [title]="'Сбросить фильтр по персонажу: ' + actorName"
+      >
+        <span>👤 {{ actorName }}</span>
+        <span aria-hidden="true">✕</span>
+      </button>
+    }
+    @if (activeStyleMeta(); as sm) {
+      <button
+        type="button"
+        class="board-preset-chip board-preset-chip--active-filter"
+        (click)="filterPatch.emit({ style: null })"
+        [title]="'Сбросить фильтр по стилю: ' + sm.label"
+      >
+        <span>{{ sm.icon }} {{ sm.label }}</span>
+        <span aria-hidden="true">✕</span>
+      </button>
+    }
+    @if (filters().favoriteOnly) {
+      <button
+        type="button"
+        class="board-preset-chip board-preset-chip--active-filter"
+        (click)="filterPatch.emit({ favoriteOnly: false })"
+        title="Сбросить фильтр «Избранное»"
+      >
+        <span>⭐ Избранное</span>
+        <span aria-hidden="true">✕</span>
+      </button>
+    }
+    @if (filters().pinnedOnly) {
+      <button
+        type="button"
+        class="board-preset-chip board-preset-chip--active-filter"
+        (click)="filterPatch.emit({ pinnedOnly: false })"
+        title="Сбросить фильтр «Закреплённые»"
+      >
+        <span>📌 Закреплённые</span>
+        <span aria-hidden="true">✕</span>
+      </button>
+    }
+  }
+
+  @if (canManage()) {
     <button
       type="button"
       class="board-preset-chip board-preset-chip--add"
-      (click)="openCreate()"
+      [class.is-active]="creating()"
+      (click)="creating() ? cancelCreate() : openCreate()"
       [title]="hasActiveFilters() ? 'Сохранить текущий фильтр как глобальную папку доски' : 'Создать новую папку-тег для всей доски'"
     >
       ＋ Папка
     </button>
   }
-
-  @if (creating()) {
-    <form class="board-preset-create" (submit)="$event.preventDefault(); submitCreate()">
-      <div class="board-preset-create__icons">
-        @for (ic of icons; track ic) {
-          <button
-            type="button"
-            class="board-preset-create__icon"
-            [class.is-active]="draftIcon() === ic"
-            (click)="draftIcon.set(ic)"
-          >
-            {{ ic }}
-          </button>
-        }
-      </div>
-      <input
-        type="text"
-        class="board-preset-create__input"
-        placeholder="Название папки (или #тег)..."
-        [value]="draftName()"
-        (input)="onNameInput($event)"
-        (keydown.escape)="cancelCreate()"
-        maxlength="48"
-        autofocus
-      />
-      <button type="submit" class="board-preset-create__save" [disabled]="!draftName().trim()">
-        Сохранить
-      </button>
-      <button type="button" class="board-preset-create__cancel" (click)="cancelCreate()" aria-label="Отмена">
-        ✕
-      </button>
-    </form>
-  }
 </nav>
+
+@if (creating()) {
+  <form class="board-preset-create" (submit)="$event.preventDefault(); submitCreate()">
+    <div class="board-preset-create__icons">
+      @for (ic of icons; track ic) {
+        <button
+          type="button"
+          class="board-preset-create__icon"
+          [class.is-active]="draftIcon() === ic"
+          (click)="draftIcon.set(ic)"
+        >
+          {{ ic }}
+        </button>
+      }
+    </div>
+    <input
+      type="text"
+      class="board-preset-create__input"
+      placeholder="Название папки (или #тег)..."
+      [value]="draftName()"
+      (input)="onNameInput($event)"
+      (keydown.escape)="cancelCreate()"
+      maxlength="48"
+      autofocus
+    />
+    <button type="submit" class="board-preset-create__save" [disabled]="!draftName().trim()">
+      Сохранить
+    </button>
+    <button type="button" class="board-preset-create__cancel" (click)="cancelCreate()" aria-label="Отмена">
+      ✕
+    </button>
+  </form>
+}
+</div>

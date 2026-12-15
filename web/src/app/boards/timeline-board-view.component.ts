@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { BoardActor, BoardCrossRefView, BoardNoteView, BoardView, CreateNoteInput } from '@lemon/boards-sdk';
+import { BoardActor, BoardCrossRefView, BoardNoteView, BoardView, CreateNoteInput, SimpleBoardTab } from '@lemon/boards-sdk';
 import { relativeTime } from '../core/board-style.utils';
 import {
   diaryDayKey,
@@ -48,6 +48,7 @@ export class TimelineBoardViewComponent implements OnDestroy {
   readonly board = input.required<BoardView>();
   readonly notes = input.required<BoardNoteView[]>();
   readonly actors = input<BoardActor[]>([]);
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly selectedActorId = input<string | null>(null);
   readonly recentNoteId = input<string | null>(null);
   readonly replyToNote = input<BoardNoteView | null>(null);
@@ -59,6 +60,7 @@ export class TimelineBoardViewComponent implements OnDestroy {
   readonly hasMore = input(false);
   readonly loadingMore = input(false);
   readonly totalCount = input<number | null>(null);
+  readonly composerOpen = input(false);
 
   readonly refresh = output<void>();
   readonly refreshFull = output<void>();
@@ -67,6 +69,7 @@ export class TimelineBoardViewComponent implements OnDestroy {
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
   readonly clearReply = output<void>();
@@ -79,6 +82,7 @@ export class TimelineBoardViewComponent implements OnDestroy {
   readonly quickCreate = output<CreateNoteInput>();
   readonly actorChange = output<string | null>();
   readonly openComposer = output<DiaryOpenComposerEvent>();
+  readonly closeComposer = output<void>();
 
   readonly showHidden = signal(false);
   readonly showScrollTop = signal(false);
@@ -159,48 +163,51 @@ export class TimelineBoardViewComponent implements OnDestroy {
       onCleanup(() => root.removeEventListener('scroll', onScroll));
     });
 
-    effect(() => {
-      const recentId = this.recentNoteId();
-      if (!this.initializedRecentTracking) {
-        this.initializedRecentTracking = true;
+    effect(
+      () => {
+        const recentId = this.recentNoteId();
+        if (!this.initializedRecentTracking) {
+          this.initializedRecentTracking = true;
+          this.lastSeenRecentId = recentId;
+          return;
+        }
+        if (!recentId) {
+          this.lastSeenRecentId = null;
+          return;
+        }
+        if (recentId === this.lastSeenRecentId) return;
         this.lastSeenRecentId = recentId;
-        return;
-      }
-      if (!recentId) {
-        this.lastSeenRecentId = null;
-        return;
-      }
-      if (recentId === this.lastSeenRecentId) return;
-      this.lastSeenRecentId = recentId;
 
-      if (this.pendingAddSource === 'top') {
-        this.topResetToken.update((n) => n + 1);
-      } else if (this.pendingAddSource === 'day') {
-        this.inlineResetToken.update((n) => n + 1);
-        this.inlineAddDayKey.set(null);
-      }
-      this.pendingAddSource = null;
+        if (this.pendingAddSource === 'top') {
+          this.topResetToken.update((n) => n + 1);
+        } else if (this.pendingAddSource === 'day') {
+          this.inlineResetToken.update((n) => n + 1);
+          this.inlineAddDayKey.set(null);
+        }
+        this.pendingAddSource = null;
 
-      const allNotes = untracked(() => this.notes());
-      const note = allNotes.find((item) => item.id === recentId);
-      if (!note) return;
+        const allNotes = untracked(() => this.notes());
+        const note = allNotes.find((item) => item.id === recentId);
+        if (!note) return;
 
-      const noteDay = diaryDayKey(note);
-      const currentDayFilter = untracked(() => this.selectedDay());
-      if (currentDayFilter && currentDayFilter !== noteDay) {
-        this.selectedDay.set(noteDay);
-      }
+        const noteDay = diaryDayKey(note);
+        const currentDayFilter = untracked(() => this.selectedDay());
+        if (currentDayFilter && currentDayFilter !== noteDay) {
+          this.selectedDay.set(noteDay);
+        }
 
-      const dayNoteCount = allNotes.filter((item) => !item.hiddenAt && diaryDayKey(item) === noteDay).length;
-      if (dayNoteCount === 1) {
-        this.markDayEntering(noteDay);
-      }
-      this.markNoteEntering(recentId);
+        const dayNoteCount = allNotes.filter((item) => !item.hiddenAt && diaryDayKey(item) === noteDay).length;
+        if (dayNoteCount === 1) {
+          this.markDayEntering(noteDay);
+        }
+        this.markNoteEntering(recentId);
 
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => this.scrollNoteIntoView(recentId));
-      });
-    });
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => this.scrollNoteIntoView(recentId));
+        });
+      },
+      { allowSignalWrites: true },
+    );
   }
 
   ngOnDestroy(): void {

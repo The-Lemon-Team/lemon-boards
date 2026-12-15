@@ -32,9 +32,11 @@
       [removeIcon]="removeIcon()"
       [confirmRemove]="confirmRemove()"
       [stashTitle]="stashTitle()"
+      [simpleBoards]="simpleBoards()"
       (inspect)="inspect.emit($event)"
       (favorite)="favorite.emit($event)"
       (pin)="pin.emit($event)"
+      (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
       (reply)="reply.emit($event)"
       (edit)="edit.emit($event)"
       (stash)="stash.emit($event)"
@@ -109,9 +111,11 @@
       [removeIcon]="removeIcon()"
       [confirmRemove]="confirmRemove()"
       [stashTitle]="stashTitle()"
+      [simpleBoards]="simpleBoards()"
       (inspect)="inspect.emit($event)"
       (favorite)="favorite.emit($event)"
       (pin)="pin.emit($event)"
+      (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
       (reply)="reply.emit($event)"
       (edit)="edit.emit($event)"
       (stash)="stash.emit($event)"
@@ -156,6 +160,7 @@
         [class.text-center]="isCluster()"
         [class.font-display]="isSticky()"
         [innerHTML]="displayContent() | noteMarkdown"
+        (click)="onContentClick($event)"
       ></div>
     }
 
@@ -207,6 +212,16 @@
     @if (!isMediaFirst() && note().media.length) {
       <div class="mt-2" data-no-drag>
         <app-media-player [media]="note().media" />
+      </div>
+    }
+
+    @if (youtubeVideos().length) {
+      <div class="mt-2" data-no-drag>
+        <app-youtube-preview
+          [videos]="youtubeVideos()"
+          [focusVideoId]="focusedYtId()"
+          [focusCounter]="focusedYtCounter()"
+        />
       </div>
     }
 

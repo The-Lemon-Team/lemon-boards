@@ -117,6 +117,14 @@
       >
         Анимации
       </button>
+      <button
+        type="button"
+        class="hline-btn"
+        (click)="action.emit({ type: 'reset' })"
+        title="Сбросить время суток и тему по умолчанию"
+      >
+        ↺ Сбросить
+      </button>
     </div>
   </div>
 </ng-template>

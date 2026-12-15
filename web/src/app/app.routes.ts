@@ -8,6 +8,11 @@ export const routes: Routes = [
       import('./pages/boards-directory/boards-directory.page').then((m) => m.BoardsDirectoryPage),
   },
   {
+    path: 'boards/:slug/:mode',
+    loadComponent: () =>
+      import('./pages/board-workspace/board-workspace.page').then((m) => m.BoardWorkspacePage),
+  },
+  {
     path: 'boards/:slug',
     loadComponent: () =>
       import('./pages/board-workspace/board-workspace.page').then((m) => m.BoardWorkspacePage),

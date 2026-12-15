@@ -1,18 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, viewChild } from '@angular/core';
-import { BoardNoteView } from '@lemon/boards-sdk';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal, viewChild } from '@angular/core';
+import { BoardNoteMedia, BoardNoteView, SimpleBoardTab } from '@lemon/boards-sdk';
 import { NoteMarkdownPipe } from '../core/note-markdown.pipe';
 import {
   formatEventDate,
   resolveActorImageUrl,
   stripDuplicateLeadingHeading,
 } from '../core/board-style.utils';
+import { extractYouTubeLinks } from '../core/youtube.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
+import { YouTubePreviewComponent } from '../shared/youtube-preview.component';
 import { BoardNoteActionsComponent } from './board-note-actions.component';
 
 @Component({
   selector: 'app-board-note-bubble',
   standalone: true,
-  imports: [NoteMarkdownPipe, ActorAvatarComponent, BoardNoteActionsComponent],
+  imports: [NoteMarkdownPipe, ActorAvatarComponent, BoardNoteActionsComponent, YouTubePreviewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-note-bubble.component.html',
 })
@@ -35,10 +37,12 @@ export class BoardNoteBubbleComponent {
   readonly removeIcon = input('🗑️');
   readonly confirmRemove = input(true);
   readonly stashTitle = input('Убрать со стола в стопку');
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
 
   readonly inspect = output<BoardNoteView>();
   readonly favorite = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly reply = output<BoardNoteView>();
   readonly edit = output<BoardNoteView>();
   readonly stash = output<BoardNoteView>();
@@ -57,8 +61,18 @@ export class BoardNoteBubbleComponent {
   readonly hiddenBubbleTags = computed(() =>
     Math.max(0, this.note().tags.length - this.bubbleTags().length),
   );
-  readonly firstImageMedia = computed(
-    () => this.note().media.find((item) => item.kind === 'IMAGE') ?? null,
+  readonly thumbFailedIds = signal<Record<string, boolean>>({});
+  readonly imageMediaPreview = computed(() =>
+    this.note().media.filter((item) => item.kind === 'IMAGE').slice(0, 4),
+  );
+  readonly extraImageCount = computed(() =>
+    Math.max(0, this.note().media.filter((item) => item.kind === 'IMAGE').length - 4),
+  );
+  readonly nonImageMedia = computed(() =>
+    this.note().media.filter((item) => item.kind !== 'IMAGE'),
+  );
+  readonly youtubeVideos = computed(() =>
+    extractYouTubeLinks(this.note().content, this.note().linkUrl, this.note().linkTitle),
   );
   readonly isCalendar = computed(() => this.note().style === 'CALENDAR');
   readonly eventLabel = computed(() => formatEventDate(this.note().eventAt));
@@ -66,6 +80,16 @@ export class BoardNoteBubbleComponent {
   readonly displayContent = computed(() =>
     stripDuplicateLeadingHeading(this.note().content, this.note().title),
   );
+
+  mediaThumbSrc(item: BoardNoteMedia): string {
+    return item.thumbnailUrl && !this.thumbFailedIds()[item.id] ? item.thumbnailUrl : item.url;
+  }
+
+  onThumbError(item: BoardNoteMedia): void {
+    if (item.thumbnailUrl && !this.thumbFailedIds()[item.id]) {
+      this.thumbFailedIds.update((map) => ({ ...map, [item.id]: true }));
+    }
+  }
 
   disarmDelete(): void {
     this.actions()?.disarmDelete();

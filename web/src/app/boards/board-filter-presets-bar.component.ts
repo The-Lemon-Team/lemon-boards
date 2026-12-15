@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { BoardFilterPreset, BoardNoteView, NoteStyle } from '@lemon/boards-sdk';
+import { BoardActor, BoardFilterPreset, BoardNoteView, NoteStyle } from '@lemon/boards-sdk';
+import { NOTE_STYLE_META } from '../core/board-style.utils';
 import { WorkspaceFilters, filterNotesByCriteria } from '../core/board-workspace.store';
 
 const PRESET_ICONS = ['📁', '💡', '✅', '⭐', '📌', '💬', '🎬', '🧬', '📅'] as const;
@@ -13,6 +14,7 @@ const PRESET_ICONS = ['📁', '💡', '✅', '⭐', '📌', '💬', '🎬', '�
 export class BoardFilterPresetsBarComponent {
   readonly presets = input<BoardFilterPreset[]>([]);
   readonly notes = input<BoardNoteView[]>([]);
+  readonly actors = input<BoardActor[]>([]);
   readonly filters = input.required<WorkspaceFilters>();
   readonly activePresetId = input<string | null>(null);
   readonly hasActiveFilters = input(false);
@@ -21,6 +23,7 @@ export class BoardFilterPresetsBarComponent {
   readonly selectPreset = output<BoardFilterPreset | null>();
   readonly createPreset = output<BoardFilterPreset>();
   readonly removePreset = output<string>();
+  readonly filterPatch = output<Partial<WorkspaceFilters>>();
 
   readonly creating = signal(false);
   readonly draftName = signal('');
@@ -28,6 +31,17 @@ export class BoardFilterPresetsBarComponent {
   readonly icons = PRESET_ICONS;
 
   readonly totalCount = computed(() => this.notes().filter((n) => !n.hiddenAt).length);
+
+  readonly activeActorName = computed(() => {
+    const id = this.filters().actorId;
+    if (!id) return null;
+    return this.actors().find((a) => a.id === id)?.name ?? id;
+  });
+
+  readonly activeStyleMeta = computed(() => {
+    const style = this.filters().style;
+    return style ? NOTE_STYLE_META[style] ?? null : null;
+  });
 
   readonly presetCounts = computed(() => {
     const all = this.notes();

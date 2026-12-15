@@ -1,17 +1,15 @@
-@let day = daySnapshot();
 <div
   class="board-dir-page relative min-h-[calc(100vh-4rem)]"
   [style]="styleVars()"
   [class.board-dir-page--dark]="isDark()"
-  [class.board-fullscreen--no-animations]="!dayTime.showRays()"
   [attr.data-board-dark]="isDark() ? 'true' : 'false'"
 >
   <div class="board-dir-backdrop" aria-hidden="true">
     <div class="board-backdrop__sky">
       <app-board-celestial-orb
         [orb]="backdropOrb()"
-        [showRays]="dayTime.showRays()"
-        [timeLabel]="day.timeLabel"
+        [showRays]="true"
+        [timeLabel]="isDark() ? '00:00' : '12:00'"
         [interactive]="false"
       />
     </div>
@@ -116,12 +114,12 @@
         <button
           type="button"
           class="board-topbar__chip board-topbar__chip--panel"
-          [class.board-topbar__chip--active]="dayTimeOpen()"
-          [attr.aria-expanded]="dayTimeOpen()"
-          [title]="'Время суток: ' + day.timeLabel + ' · ' + day.phaseLabel"
-          (click)="dayTimeOpen.set(!dayTimeOpen())"
+          [class.board-topbar__chip--active]="isDark()"
+          [attr.aria-pressed]="isDark()"
+          [title]="isDark() ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'"
+          (click)="appTheme.toggle()"
         >
-          {{ day.phaseEmoji }} {{ day.timeLabel }}
+          {{ isDark() ? '🌙 Тёмная' : '☀️ Светлая' }}
         </button>
 
         <button
@@ -134,15 +132,142 @@
       </div>
     </section>
 
-    @if (dayTimeOpen()) {
-      <app-board-horizontal-daytime-bar
-        class="mb-4 block"
-        [state]="day"
-        layout="section"
-        [closable]="true"
-        (action)="dayTime.dispatch($event)"
-        (close)="dayTimeOpen.set(false)"
-      />
+    <!-- Topic Folders Bar -->
+    <section
+      class="board-island mb-4 flex flex-wrap items-center gap-1.5 rounded-2xl px-3 py-2"
+      aria-label="Папки досок"
+    >
+      <span class="board-dir-meta mr-1 text-[10px] font-bold uppercase tracking-wider">Папки</span>
+
+      <button
+        type="button"
+        class="board-dir-segment inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition"
+        [class.is-active]="selectedFolderId() === 'ALL'"
+        (click)="selectedFolderId.set('ALL')"
+      >
+        <span>🗂️</span>
+        <span>Все</span>
+        <span class="opacity-65">({{ boards().length }})</span>
+      </button>
+
+      @for (folder of folders(); track folder.id) {
+        <div class="inline-flex items-center gap-0.5 rounded-full">
+          <button
+            type="button"
+            class="board-dir-segment inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition"
+            [class.is-active]="selectedFolderId() === folder.id"
+            [style.border-color]="selectedFolderId() === folder.id ? folder.color : null"
+            (click)="selectedFolderId.set(folder.id)"
+          >
+            <span>{{ folder.icon }}</span>
+            <span>{{ folder.name }}</span>
+            <span class="opacity-65">({{ folderCounts().counts.get(folder.id) ?? 0 }})</span>
+          </button>
+          @if (selectedFolderId() === folder.id) {
+            <button
+              type="button"
+              class="board-dir-meta rounded-full px-1.5 py-0.5 text-[10px] hover:opacity-100"
+              title="Редактировать папку"
+              aria-label="Редактировать папку"
+              (click)="openEditFolder(folder)"
+            >
+              ✏️
+            </button>
+            <button
+              type="button"
+              class="board-dir-meta rounded-full px-1.5 py-0.5 text-[10px] hover:text-rose-500"
+              title="Удалить папку (доски сохранятся)"
+              aria-label="Удалить папку"
+              (click)="deleteFolder(folder)"
+            >
+              ✕
+            </button>
+          }
+        </div>
+      }
+
+      @if (folders().length > 0) {
+        <button
+          type="button"
+          class="board-dir-segment inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition"
+          [class.is-active]="selectedFolderId() === '__none__'"
+          (click)="selectedFolderId.set('__none__')"
+        >
+          <span>📂</span>
+          <span>Без папки</span>
+          <span class="opacity-65">({{ folderCounts().uncategorized }})</span>
+        </button>
+      }
+
+      <button
+        type="button"
+        class="board-dir-reset ml-auto inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition"
+        (click)="openCreateFolder()"
+      >
+        ＋ Папка
+      </button>
+    </section>
+
+    @if (folderEditorOpen()) {
+      <section class="board-island mb-4 flex flex-wrap items-center gap-2 rounded-2xl px-3.5 py-2.5" aria-label="Редактор папки">
+        <span class="text-[11px] font-bold">
+          {{ editingFolderId() ? 'Редактировать папку:' : 'Новая папка:' }}
+        </span>
+        <input
+          type="text"
+          class="board-dir-search__input min-w-[180px] flex-1 rounded-xl border border-slate-300/60 bg-white/80 px-3 py-1.5 text-[12px] font-semibold text-slate-900 outline-none"
+          placeholder="Например: Проекты, Дизайн, Личное…"
+          [value]="folderDraftName()"
+          (input)="setFolderDraftName($event)"
+          (keydown.enter)="saveFolder()"
+          maxlength="80"
+        />
+        <div class="flex flex-wrap items-center gap-1">
+          @for (icon of folderIconPresets; track icon) {
+            <button
+              type="button"
+              class="flex h-7 w-7 items-center justify-center rounded-lg border text-sm transition"
+              [class.border-violet-500]="folderDraftIcon() === icon"
+              [class.bg-violet-100]="folderDraftIcon() === icon"
+              [class.border-transparent]="folderDraftIcon() !== icon"
+              (click)="folderDraftIcon.set(icon)"
+            >
+              {{ icon }}
+            </button>
+          }
+        </div>
+        <div class="flex items-center gap-1">
+          @for (color of folderColorPresets; track color) {
+            <button
+              type="button"
+              class="h-5 w-5 rounded-full border-2 transition"
+              [style.background]="color"
+              [class.border-slate-900]="folderDraftColor() === color"
+              [class.scale-110]="folderDraftColor() === color"
+              [class.border-white]="folderDraftColor() !== color"
+              (click)="folderDraftColor.set(color)"
+              [attr.aria-label]="'Цвет ' + color"
+            ></button>
+          }
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            class="board-dir-reset rounded-full border px-3 py-1 text-[11px] font-semibold"
+            (click)="closeFolderEditor()"
+          >
+            Отмена
+          </button>
+          <button
+            type="button"
+            class="board-dir-cta rounded-full px-3.5 py-1 text-[11px] font-semibold text-white disabled:opacity-45"
+            [disabled]="savingFolder() || !folderDraftName().trim()"
+            (click)="saveFolder()"
+          >
+            {{ savingFolder() ? '…' : 'Сохранить' }}
+          </button>
+        </div>
+      </section>
     }
 
     @if (loading()) {
@@ -205,12 +330,14 @@
         @for (board of filteredBoards(); track board.id) {
           <app-board-directory-card
             [board]="board"
+            [folders]="folders()"
             [previewGradient]="preview(board.style)"
             [posterUrl]="poster(board.style)"
             [nightFactor]="cardNightFactor(board.style)"
             (open)="openBoard($event)"
             (favoriteToggle)="toggleFavorite($event)"
             (posterDownload)="downloadPoster($event)"
+            (folderAssign)="assignBoardFolder($event.board, $event.folderId)"
           />
         }
       </div>
@@ -218,6 +345,12 @@
   </div>
 
   @if (createOpen()) {
-    <app-board-create-modal [actors]="actors()" (created)="onCreated($event)" (closed)="createOpen.set(false)" />
+    <app-board-create-modal
+      [actors]="actors()"
+      [folders]="folders()"
+      [initialFolderId]="activeFolder()?.id ?? null"
+      (created)="onCreated($event)"
+      (closed)="createOpen.set(false)"
+    />
   }
 </div>

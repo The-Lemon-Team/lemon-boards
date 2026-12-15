@@ -14,9 +14,11 @@
   [removeIcon]="removeIcon()"
   [confirmRemove]="confirmRemove()"
   [stashTitle]="stashTitle()"
+  [simpleBoards]="simpleBoards()"
   (inspect)="inspect.emit($event)"
   (favorite)="favorite.emit($event)"
   (pin)="pin.emit($event)"
+  (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
   (reply)="reply.emit($event)"
   (edit)="edit.emit($event)"
   (stash)="stash.emit($event)"
@@ -96,16 +98,55 @@
       }
     }
 
-    @if (note().media.length || note().todoItems.length || note().tags.length || note().linkUrl || (note().crossRefs && note().crossRefs.length) || (isCalendar() && eventLabel())) {
+    @if (imageMediaPreview().length) {
+      <div class="hbubble__media-strip" data-no-drag>
+        @for (img of imageMediaPreview(); track img.id; let idx = $index) {
+          <button
+            type="button"
+            class="hbubble__media-thumb"
+            (click)="$event.stopPropagation(); inspect.emit(note())"
+            [title]="img.caption || img.filename || 'Открыть вложение'"
+          >
+            <img
+              [src]="mediaThumbSrc(img)"
+              [alt]="img.caption || img.filename || 'media'"
+              class="h-full w-full object-cover"
+              loading="lazy"
+              decoding="async"
+              (error)="onThumbError(img)"
+            />
+            @if (idx === imageMediaPreview().length - 1 && extraImageCount() > 0) {
+              <span class="hbubble__media-more">+{{ extraImageCount() }}</span>
+            }
+          </button>
+        }
+      </div>
+    }
+
+    @if (youtubeVideos().length) {
+      <div class="pt-0.5" (click)="$event.stopPropagation(); inspect.emit(note())">
+        <app-youtube-preview [videos]="youtubeVideos()" [compact]="true" />
+      </div>
+    }
+
+    @if (nonImageMedia().length || note().todoItems.length || note().tags.length || note().linkUrl || (note().crossRefs && note().crossRefs.length) || (isCalendar() && eventLabel())) {
       <div class="flex flex-wrap items-center gap-1 pt-0.5">
         @if (isCalendar() && eventLabel()) {
           <span class="text-[9px] font-semibold opacity-85">📅 {{ eventLabel() }}</span>
         }
-        @if (firstImageMedia(); as thumb) {
-          <img [src]="thumb.thumbnailUrl || thumb.url" [alt]="thumb.filename || 'media'" class="h-4 w-4 rounded object-cover" />
+        @for (asset of nonImageMedia().slice(0, 2); track asset.id) {
+          <button
+            type="button"
+            class="hbubble__asset-chip"
+            (click)="$event.stopPropagation(); inspect.emit(note())"
+            [title]="asset.caption || asset.filename || asset.kind"
+          >
+            <span>{{ asset.kind === 'VIDEO' ? '🎬' : asset.kind === 'AUDIO' ? '🎧' : '📄' }}</span>
+            <span class="truncate max-w-[96px]">{{ asset.filename || asset.kind }}</span>
+          </button>
         }
-        @if (note().media.length) {
-          <span class="text-[9px] font-semibold opacity-80">📎 {{ note().media.length }}</span>
+        @if (nonImageMedia().length > 2) {
+          <span class="text-[9px] font-semibold opacity-80">📎 +{{ nonImageMedia().length - 2 }}</span>
         }
         @if (note().todoItems.length) {
           <span class="text-[9px] font-semibold opacity-80">✅ {{ note().todoStats.completed }}/{{ note().todoStats.total }}</span>

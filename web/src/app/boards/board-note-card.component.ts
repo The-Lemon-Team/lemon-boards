@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, viewChild } from '@angular/core';
-import { BoardCrossRefView, BoardNoteView } from '@lemon/boards-sdk';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal, viewChild } from '@angular/core';
+import { BoardCrossRefView, BoardNoteView, SimpleBoardTab } from '@lemon/boards-sdk';
 import { NoteMarkdownPipe } from '../core/note-markdown.pipe';
 import {
   formatEventDate,
@@ -7,9 +7,11 @@ import {
   resolveActorImageUrl,
   stripDuplicateLeadingHeading,
 } from '../core/board-style.utils';
+import { extractYouTubeLinks } from '../core/youtube.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 import { MediaPlayerComponent } from '../shared/media-player.component';
 import { TodoProgressComponent } from '../shared/todo-progress.component';
+import { YouTubePreviewComponent } from '../shared/youtube-preview.component';
 import { BoardNoteActionsComponent } from './board-note-actions.component';
 import { BoardNoteBubbleComponent } from './board-note-bubble.component';
 
@@ -29,6 +31,7 @@ const SEMANTIC_TYPE_META: Record<string, { icon: string; label: string }> = {
     ActorAvatarComponent,
     MediaPlayerComponent,
     TodoProgressComponent,
+    YouTubePreviewComponent,
     BoardNoteActionsComponent,
     BoardNoteBubbleComponent,
   ],
@@ -59,12 +62,14 @@ export class BoardNoteCardComponent {
   readonly removeIcon = input('🗑️');
   readonly confirmRemove = input(true);
   readonly stashTitle = input('Убрать со стола в стопку');
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
 
   readonly edit = output<BoardNoteView>();
   readonly inspect = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
   readonly stash = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
   readonly tagClick = output<string>();
@@ -95,6 +100,11 @@ export class BoardNoteCardComponent {
   readonly displayContent = computed(() =>
     stripDuplicateLeadingHeading(this.note().content, this.note().title),
   );
+  readonly youtubeVideos = computed(() =>
+    extractYouTubeLinks(this.note().content, this.note().linkUrl, this.note().linkTitle),
+  );
+  readonly focusedYtId = signal<string | null>(null);
+  readonly focusedYtCounter = signal(0);
   readonly semanticMeta = computed(() => {
     const type = this.note().semanticType;
     return type && type !== 'thought' ? SEMANTIC_TYPE_META[type] ?? null : null;
@@ -113,6 +123,18 @@ export class BoardNoteCardComponent {
   disarmDelete(): void {
     this.bubble()?.disarmDelete();
     this.actions()?.disarmDelete();
+  }
+
+  onContentClick(event: MouseEvent): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+    const chip = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a.yt-chip[data-yt-id]');
+    if (!chip) return;
+    const videoId = chip.dataset['ytId'];
+    if (!videoId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.focusedYtId.set(videoId);
+    this.focusedYtCounter.update((n) => n + 1);
   }
 
   toggleTodo(todoId: string): void {

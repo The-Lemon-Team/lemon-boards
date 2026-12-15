@@ -3,19 +3,23 @@ import {
   BoardActor,
   BoardCrossRefView,
   BoardDesktopConfig,
+  BoardDesktopWidget,
   BoardNoteView,
   BoardStyleConfig,
   BoardView,
   CelestialOrbState,
   CreateNoteInput,
   NoteStyle,
+  SimpleBoardPlacement,
+  SimpleBoardTab,
 } from '@lemon/boards-sdk';
 import { BoardViewMode } from '../core/board-view-mode';
 import { HorizontalDayTimeAction, HorizontalDayTimeSnapshot } from '../core/horizontal-daytime.service';
 import { BoardSceneryComponent } from '../shared/board-scenery.component';
-import { BoardCanvasComponent, ColumnAddRequest } from './board-canvas.component';
+import { BoardCanvasComponent } from './board-canvas.component';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import { BoardDesktopViewComponent } from './board-desktop-view.component';
+import { StackFolderOpenRequest } from './board-desktop-widget.component';
 import { BoardFeedViewComponent } from './board-feed-view.component';
 import {
   BoardHorizontalTimelineComponent,
@@ -54,6 +58,8 @@ export class BoardWorkspaceStageComponent {
   readonly visibleNotes = input.required<BoardNoteView[]>();
   readonly feedNotes = input.required<BoardNoteView[]>();
   readonly allNotes = input.required<BoardNoteView[]>();
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
+  readonly activeSimpleBoardId = input<string>('main');
   readonly actors = input<BoardActor[]>([]);
   readonly selectedActorId = input<string | null>(null);
   readonly replyingNote = input<BoardNoteView | null>(null);
@@ -66,11 +72,15 @@ export class BoardWorkspaceStageComponent {
   readonly hasMore = input(false);
   readonly loadingMore = input(false);
   readonly totalCount = input(0);
+  readonly composerOpen = input(false);
+  readonly liveNewNoteIds = input<string[]>([]);
+  readonly livePollingEnabled = input(true);
 
   readonly switchToBoard = output<void>();
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
   readonly pin = output<BoardNoteView>();
+  readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
   readonly favorite = output<BoardNoteView>();
   readonly reply = output<BoardNoteView>();
   readonly clearReply = output<void>();
@@ -89,13 +99,27 @@ export class BoardWorkspaceStageComponent {
   readonly quickCreate = output<CreateNoteInput>();
   readonly actorChange = output<string | null>();
   readonly openComposer = output<{ dateKey?: string; time?: string; content?: string; tags?: string; style?: NoteStyle } | void>();
+  readonly closeComposer = output<void>();
   readonly dayTimeAction = output<HorizontalDayTimeAction>();
   readonly addHorizontalNote = output<HorizontalAddRequest>();
   readonly desktopConfigChange = output<Partial<BoardDesktopConfig>>();
   readonly desktopNoteMoved = output<{ note: BoardNoteView; x: number; y: number }>();
+  readonly openFolderModal = output<StackFolderOpenRequest>();
+  readonly acknowledgeNotes = output<string[]>();
+  readonly toggleLivePolling = output<void>();
   readonly canvasClick = output<ComposerPoint>();
-  readonly addInColumn = output<ColumnAddRequest>();
-  readonly canvasNoteMoved = output<{ note: BoardNoteView; x: number; y: number; style?: NoteStyle }>();
+  readonly selectSimpleBoard = output<string>();
+  readonly createSimpleBoard = output<{ title: string; icon: string }>();
+  readonly renameSimpleBoard = output<{ id: string; title: string; icon: string }>();
+  readonly deleteSimpleBoard = output<string>();
+  readonly simpleBoardNoteMoved = output<{ simpleBoardId: string; note: BoardNoteView; x: number; y: number }>();
+  readonly simpleBoardPinAtPoint = output<{ simpleBoardId: string; note: BoardNoteView; x: number; y: number }>();
+  readonly simpleBoardWidgetsChange = output<{ simpleBoardId: string; widgets: BoardDesktopWidget[] }>();
+  readonly simpleBoardNotesReset = output<{
+    simpleBoardId: string;
+    pinnedNoteIds: string[];
+    placements?: Record<string, SimpleBoardPlacement>;
+  }>();
   readonly notesArranged = output<Array<{ note: BoardNoteView; x: number; y: number }>>();
   readonly noteActivated = output<string>();
 

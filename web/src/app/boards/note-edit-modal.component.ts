@@ -15,6 +15,7 @@ import {
 } from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
 import { NOTE_STYLE_META, toDatetimeLocalValue } from '../core/board-style.utils';
+import { extractImageFilesFromClipboard, uploadMediaBatch } from '../core/clipboard-media.utils';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { ToastService } from '../core/toast.service';
 
@@ -181,18 +182,29 @@ export class NoteEditModalComponent implements OnInit {
   async onFiles(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
+    input.value = '';
     if (!files.length) return;
+    await this.uploadFiles(files);
+  }
+
+  async onPaste(event: ClipboardEvent): Promise<void> {
+    const files = extractImageFilesFromClipboard(event);
+    if (!files.length) return;
+    event.preventDefault();
+    await this.uploadFiles(files);
+  }
+
+  private async uploadFiles(files: readonly File[]): Promise<void> {
     this.uploading.set(true);
     try {
-      for (const file of files.slice(0, 4)) {
-        const uploaded = await this.api.uploadMedia(file);
-        this.media.update((list) => [...list, uploaded]);
+      const uploaded = await uploadMediaBatch(this.api, files);
+      if (uploaded.length) {
+        this.media.update((list) => [...list, ...uploaded]);
       }
     } catch (err) {
       this.toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       this.uploading.set(false);
-      input.value = '';
     }
   }
 

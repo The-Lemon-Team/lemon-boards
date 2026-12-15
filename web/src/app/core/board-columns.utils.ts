@@ -79,13 +79,34 @@ export function nearestColumnCenter(x: number, columns: readonly CanvasColumnGui
 }
 
 function rowSlotsY(boardHeight: number): number[] {
-  const maxY = Math.max(CANVAS_FIRST_ROW_Y, boardHeight - 60);
+  const firstRowY = Math.max(380, Math.min(CANVAS_FIRST_ROW_Y, Math.round(boardHeight * 0.4)));
+  const maxY = Math.max(firstRowY, boardHeight - 100);
   const slots: number[] = [];
-  for (let y = CANVAS_FIRST_ROW_Y; y <= maxY; y += CANVAS_ROW_STEP) {
+  for (let y = firstRowY; y <= maxY; y += CANVAS_ROW_STEP) {
     slots.push(y);
   }
-  if (!slots.length) slots.push(Math.round(boardHeight / 2));
+  if (!slots.length) slots.push(Math.max(380, Math.round(boardHeight / 2)));
   return slots;
+}
+
+function clampToSafePlacementZone(
+  x: number,
+  y: number,
+  boardWidth: number,
+  boardHeight: number,
+  noteWidth = CANVAS_COLUMN_WIDTH,
+): { x: number; y: number } {
+  const minSafeX = Math.min(220, Math.round(boardWidth / 3));
+  const maxSafeX = Math.max(minSafeX, boardWidth - minSafeX);
+  const minSafeY = Math.min(380, Math.max(240, Math.round(boardHeight * 0.28)));
+  const maxSafeY = Math.max(minSafeY, boardHeight - 100);
+  return clampNotePosition({
+    x: Math.max(minSafeX, Math.min(maxSafeX, x)),
+    y: Math.max(minSafeY, Math.min(maxSafeY, y)),
+    boardWidth,
+    boardHeight,
+    noteWidth,
+  });
 }
 
 function isSlotFree(
@@ -171,13 +192,7 @@ export function findSmartSlotForNewNote(
   for (const rowY of slots) {
     for (const col of orderedCols) {
       if (isSlotFree(col.centerX, rowY, existingNotes)) {
-        return clampNotePosition({
-          x: col.centerX,
-          y: rowY,
-          boardWidth,
-          boardHeight,
-          noteWidth: CANVAS_COLUMN_WIDTH,
-        });
+        return clampToSafePlacementZone(col.centerX, rowY, boardWidth, boardHeight);
       }
     }
   }
@@ -185,13 +200,12 @@ export function findSmartSlotForNewNote(
   // Fallback: stack below the last row in the least crowded column with mild stagger.
   const col = orderedCols[existingNotes.length % orderedCols.length] ?? columns[0];
   const lastY = slots[slots.length - 1] ?? Math.round(boardHeight / 2);
-  return clampNotePosition({
-    x: col.centerX,
-    y: lastY - ((existingNotes.length % 3) * 32),
+  return clampToSafePlacementZone(
+    col.centerX,
+    lastY - ((existingNotes.length % 3) * 32),
     boardWidth,
     boardHeight,
-    noteWidth: CANVAS_COLUMN_WIDTH,
-  });
+  );
 }
 
 /**
@@ -287,6 +301,91 @@ export function arrangeNotesInColumns(
   });
 
   return { moves, headers };
+}
+
+export function arrangeGridPlacements(
+  notes: readonly BoardNoteView[],
+  boardWidth: number,
+  boardHeight: number,
+): Record<string, { x: number; y: number }> {
+  const columns = computeBoardColumns(boardWidth, boardHeight);
+  const slots = rowSlotsY(boardHeight);
+  const sorted = [...notes].sort((a, b) => {
+    if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
+    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+    return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+  });
+  const placements: Record<string, { x: number; y: number }> = {};
+  const colCounts = new Array<number>(columns.length).fill(0);
+  sorted.forEach((note, index) => {
+    const colIdx = index % columns.length;
+    const rowIdx = colCounts[colIdx];
+    colCounts[colIdx] += 1;
+    const col = columns[colIdx];
+    const y = slots[rowIdx] ?? Math.min(boardHeight - 100, (slots[0] ?? 420) + rowIdx * 96);
+    const pos = clampToSafePlacementZone(col.centerX, y, boardWidth, boardHeight, note.width);
+    placements[note.id] = { x: pos.x, y: pos.y };
+  });
+  return placements;
+}
+
+export function findDropStackWidgetAt(
+  widgets: readonly { id: string; kind: string; x: number; y: number; width: number; height?: number | null }[],
+  x: number,
+  y: number,
+): string | null {
+  for (const w of widgets) {
+    if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'FILTER_STACK') continue;
+    const half = w.width / 2;
+    const height = w.height ?? 360;
+    if (x >= w.x - half && x <= w.x + half && y >= w.y - height && y <= w.y + 24) {
+      return w.id;
+    }
+  }
+  return null;
+}
+
+export function resolveFreeCanvasSlot(input: {
+  x: number;
+  y: number;
+  occupied: ReadonlyArray<{ x: number; y: number }>;
+  boardWidth: number;
+  boardHeight: number;
+  noteWidth: number;
+  clearX?: number;
+  clearY?: number;
+}): { x: number; y: number } {
+  const clearX = input.clearX ?? 270;
+  const clearY = input.clearY ?? 190;
+  const fits = (cx: number, cy: number) =>
+    !input.occupied.some((p) => Math.abs(p.x - cx) < clearX && Math.abs(p.y - cy) < clearY);
+  const origin = clampNotePosition({
+    x: input.x,
+    y: input.y,
+    boardWidth: input.boardWidth,
+    boardHeight: input.boardHeight,
+    noteWidth: input.noteWidth,
+  });
+  if (fits(origin.x, origin.y)) return origin;
+  for (let ring = 1; ring <= 4; ring += 1) {
+    const offsets: ReadonlyArray<[number, number]> = [
+      [clearX * ring, 0],
+      [-clearX * ring, 0],
+      [0, clearY * ring],
+      [0, -clearY * ring],
+    ];
+    for (const [dx, dy] of offsets) {
+      const cand = clampNotePosition({
+        x: origin.x + dx,
+        y: origin.y + dy,
+        boardWidth: input.boardWidth,
+        boardHeight: input.boardHeight,
+        noteWidth: input.noteWidth,
+      });
+      if (fits(cand.x, cand.y)) return cand;
+    }
+  }
+  return origin;
 }
 
 export interface FramedBoardColumn {

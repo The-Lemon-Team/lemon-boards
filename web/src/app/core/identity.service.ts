@@ -9,6 +9,7 @@ export interface BoardIdentity {
 }
 
 const STORAGE_KEY = 'lemon_boards_identity';
+const ACTOR_STORAGE_KEY = 'lemon_boards_selected_actor';
 
 const DEFAULT_IDENTITY: BoardIdentity = {
   profileId: '1f3e6a64-721c-4d1d-8d52-6c3f4e30d30b',
@@ -43,6 +44,24 @@ export class IdentityService {
 
   setProfileType(type: ProfileType): void {
     this.patch({ profileType: type });
+  }
+
+  preferredActorId(): string | null {
+    try {
+      const saved = localStorage.getItem(ACTOR_STORAGE_KEY)?.trim();
+      return saved || null;
+    } catch {
+      return null;
+    }
+  }
+
+  setPreferredActorId(actorId: string | null): void {
+    try {
+      if (actorId) localStorage.setItem(ACTOR_STORAGE_KEY, actorId);
+      else localStorage.removeItem(ACTOR_STORAGE_KEY);
+    } catch {
+      // private mode / storage disabled
+    }
   }
 
   headers(): Record<string, string> {

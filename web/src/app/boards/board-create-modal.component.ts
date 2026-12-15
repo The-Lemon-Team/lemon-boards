@@ -1,5 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { BoardActor, BoardMode, BoardPrivacy, BoardThemePreset, BoardView, CreateBoardInput } from '@lemon/boards-sdk';
+import {
+  BoardActor,
+  BoardFolderView,
+  BoardMode,
+  BoardPrivacy,
+  BoardThemePreset,
+  BoardView,
+  CreateBoardInput,
+} from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { PRESET_META, presetPeek, resolveBoardPosterUrl } from '../core/board-style.utils';
@@ -34,6 +42,8 @@ export class BoardCreateModalComponent {
   private readonly toast = inject(ToastService);
 
   readonly actors = input<BoardActor[]>([]);
+  readonly folders = input<BoardFolderView[]>([]);
+  readonly initialFolderId = input<string | null>(null);
   readonly created = output<BoardView>();
   readonly closed = output<void>();
 
@@ -51,6 +61,7 @@ export class BoardCreateModalComponent {
   readonly allowAgents = signal(true);
   readonly size = signal<BoardSize>('standard');
   readonly defaultActorId = signal<string>('');
+  readonly folderId = signal<string>('');
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -73,14 +84,24 @@ export class BoardCreateModalComponent {
     this.defaultActorId.set((event.target as HTMLSelectElement).value);
   }
 
+  setFolder(event: Event): void {
+    this.folderId.set((event.target as HTMLSelectElement).value);
+  }
+
+  selectedFolderId(): string {
+    return this.folderId() || this.initialFolderId() || '';
+  }
+
   async submit(): Promise<void> {
     if (!this.canSubmit()) return;
     this.saving.set(true);
     this.error.set(null);
     const dimensions = this.dimensions();
+    const chosenFolder = this.selectedFolderId().trim();
     const input: CreateBoardInput = {
       title: this.title().trim(),
       description: this.description().trim() || undefined,
+      folderId: chosenFolder || null,
       boardMode: this.boardMode(),
       style: { preset: this.preset(), posterUrl: this.posterUrl() },
       privacy: this.privacy(),

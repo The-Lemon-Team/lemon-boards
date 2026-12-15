@@ -1,192 +1,226 @@
-<div
-  class="board-stage"
-  [style]="styleVars()"
-  [class.pattern-grid]="pattern() === 'grid'"
-  [class.pattern-dots]="pattern() === 'dots'"
-  [class.pattern-waves]="pattern() === 'waves'"
-  [class.pattern-stars]="pattern() === 'stars'"
->
-  <div class="board-backdrop">
-    @if (celestialOrb(); as orb) {
-      <div class="board-backdrop__sky">
-        <app-board-celestial-orb
-          [orb]="orb"
-          [showRays]="showRays()"
-          [timeLabel]="orbTimeLabel()"
-          [interactive]="false"
-        />
-      </div>
-    }
-    <app-board-scenery
-      [preset]="effectiveStyle().preset"
-      [hideCelestial]="hideCelestial()"
-      [nightFactor]="nightFactor()"
-    />
-  </div>
-
-  <div class="board-frame-wrap" [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'">
-    <section class="board-frame" aria-label="Рабочая рамка доски">
-      <header class="board-frame__bar">
-        <div class="board-frame__summary">
-          <span>{{ notesCountLabel() }}</span>
-          @if (density() === 'columns') {
-            <span class="opacity-50">·</span>
-            <span>{{ sortByType() ? 'Группировка по Type' : columnsCountLabel() }}</span>
-          } @else {
-            <span class="opacity-50">·</span>
-            <span>Список</span>
-          }
-          <span class="hidden opacity-60 sm:inline">· клик открывает полностью, перетаскивание меняет колонку</span>
+<section class="board-canvas-shell" [style]="styleVars()">
+  <div
+    #stageEl
+    class="board-stage"
+    [class.is-panning]="isDraggingCard()"
+    [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : null"
+    [attr.data-board-preset]="effectiveStyle().preset"
+  >
+    <div class="board-backdrop">
+      @if (!hideCelestial() && celestialOrb(); as orb) {
+        <div class="board-backdrop__sky">
+          <app-board-celestial-orb
+            [orb]="orb"
+            [showRays]="showRays()"
+            [timeLabel]="orbTimeLabel()"
+            [interactive]="false"
+          />
         </div>
+      }
+      <app-board-scenery
+        [preset]="effectiveStyle().preset"
+        [hideCelestial]="hideCelestial()"
+        [nightFactor]="nightFactor()"
+      />
+    </div>
 
-        <div class="board-frame__actions">
-          <button
-            type="button"
-            class="board-canvas-ctrl"
-            [class.is-active]="sortByType()"
-            (click)="toggleSortByType()"
-            title="Сортировать и группировать колонки по типу (Type)"
+    <div class="board-stage__center">
+    <div #scaleEl class="board-scale" [style.width.px]="boardWidth()" [style.height.px]="boardHeight()">
+      <div
+        #surfaceEl
+        class="board-surface board-surface--full board-surface--pattern-{{ effectiveStyle().pattern }}"
+        [style.width.px]="boardWidth()"
+        [style.height.px]="boardHeight()"
+        (dblclick)="onSurfaceDoubleClick($event)"
+      >
+
+        @for (widget of activeTab().widgets; track widget.id; let idx = $index) {
+          <div
+            class="note-anchor desktop-widget-anchor"
+            [style.left.px]="widget.x"
+            [style.top.px]="widget.y"
+            [style.zIndex]="activeWidgetId() === widget.id ? 6000 : 5000 + idx"
+            [appBoardDrag]="widget"
+            [boardWidth]="boardWidth()"
+            [boardHeight]="boardHeight()"
+            (activated)="activeWidgetId.set($event)"
+            (moved)="moveWidget(widget, $event)"
           >
-            🧩 По Type
-          </button>
-          <button
-            type="button"
-            class="board-canvas-ctrl"
-            [class.is-active]="density() === 'list'"
-            (click)="toggleDensity()"
-            title="Переключить плотность: колонки или единый список"
+            <app-board-desktop-widget
+              [widget]="widget"
+              [notes]="widget.kind === 'ALL_NOTES_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
+              [presets]="filterPresets()"
+              [pinnedNoteIds]="activeTab().pinnedNoteIds"
+              [simpleBoards]="simpleBoards()"
+              [liveNewNoteIds]="liveNewNoteIds()"
+              [hideNotes]="true"
+              [canManage]="canManage()"
+              [canPost]="canEdit()"
+              [canPin]="canPin()"
+              [dropHighlight]="dropTargetWidgetId() === widget.id"
+              (removeWidget)="removeWidget($event)"
+              (updateWidget)="updateWidget($event)"
+              (toggleNoteOnDesktop)="toggleSimpleBoardPin.emit({ note: $event, simpleBoardId: activeTab().id })"
+              (placeNoteAtClientPoint)="placeNoteFromStack($event)"
+              (openFolderModal)="openStackFolder($event)"
+              (acknowledgeNotes)="acknowledgeNotes.emit($event)"
+              (openModal)="openModal.emit($event)"
+              (edit)="noteEdit.emit($event)"
+              (removeNote)="noteDelete.emit($event)"
+              (pin)="notePin.emit($event)"
+              (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
+              (favorite)="noteFavorite.emit($event)"
+              (reply)="noteReply.emit($event)"
+              (crossRefClick)="crossRefClick.emit($event)"
+              (tagClick)="tagClick.emit($event)"
+              (todoToggle)="todoToggle.emit($event)"
+            />
+          </div>
+        }
+
+        @for (entry of pinnedNotes(); track entry.note.id) {
+          <div
+            class="note-anchor"
+            [class.animate-note-in]="recentNoteId() === entry.note.id"
+            [class.note-anchor--focused]="focusedNoteId() === entry.note.id"
+            [attr.data-note-id]="entry.note.id"
+            [style.left.px]="entry.x"
+            [style.top.px]="entry.y"
+            [style.zIndex]="entry.note.zIndex > 4000 ? 4000 : entry.note.zIndex"
+            [appBoardDrag]="entry.note"
+            [boardWidth]="boardWidth()"
+            [boardHeight]="boardHeight()"
+            (dragHover)="onNoteDragHover($event)"
+            (moved)="onNoteMoved(entry.note, $event)"
+            (activated)="noteActivated.emit($event)"
           >
-            {{ density() === 'list' ? '▥ Колонки' : '☰ Список' }}
-          </button>
-          @if (density() === 'columns' && !sortByType()) {
-            <button
-              type="button"
-              class="board-canvas-ctrl"
-              (click)="arrangeCurrent()"
-              title="Равномерно распределить карточки по колонкам"
-            >
-              📐 Выровнять
-            </button>
-          }
-        </div>
-      </header>
-
-      <div #frameScroll class="board-frame__scroll board-scroll">
-        @if (!notes().length) {
-          <div class="board-frame__empty">
-            <span class="flex h-14 w-14 items-center justify-center rounded-3xl bg-white/60 text-2xl shadow-glass">📝</span>
-            <p class="font-display text-[17px] font-bold">Здесь пока пусто</p>
-            <p class="max-w-sm text-[12px] opacity-75">
-              Нажмите «＋» в любой колонке или воспользуйтесь быстрым вводом внизу, чтобы добавить карточку.
-            </p>
-          </div>
-        } @else if (density() === 'list') {
-          <div class="board-frame-list">
-            @for (note of listNotes(); track note.id) {
-              <div
-                class="board-frame-card"
-                [class.animate-note-in]="recentNoteId() === note.id"
-                [class.is-focused]="focusedNoteId() === note.id"
-                [attr.data-note-id]="note.id"
-                (pointerdown)="onCardPointerDown($event, note)"
-              >
-                <app-board-note-card
-                  [note]="note"
-                  variant="horizontal-bubble"
-                  [fluid]="true"
-                  [showPin]="false"
-                  [showFavorite]="true"
-                  [canPin]="canPin()"
-                  [canFavorite]="canEdit()"
-                  [canReply]="canReply()"
-                  [canInspect]="true"
-                  [canEdit]="canEdit()"
-                  [canDelete]="canDelete()"
-                  (inspect)="noteInspect.emit($event)"
-                  (reply)="noteReply.emit($event)"
-                  (edit)="noteEdit.emit($event)"
-                  (remove)="noteDelete.emit($event)"
-                  (pin)="notePin.emit($event)"
-                  (favorite)="noteFavorite.emit($event)"
-                  (crossRefClick)="crossRefClick.emit($event)"
-                  (tagClick)="tagClick.emit($event)"
-                  (todoToggle)="todoToggle.emit($event)"
-                />
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="board-frame-grid" [style.--frame-cols]="columns().length">
-            @for (col of columns(); track col.id) {
-              <section
-                class="board-frame-col"
-                [class.is-drop-target]="dropTargetColId() === col.id"
-                [attr.data-frame-col-id]="col.id"
-                [attr.aria-label]="col.title"
-              >
-                <header class="board-frame-col__head">
-                  <span class="board-frame-col__title">
-                    <span aria-hidden="true">{{ col.icon }}</span>
-                    <span>{{ col.title }}</span>
-                    <span class="board-frame-col__count">{{ col.notes.length }}</span>
-                  </span>
-                  @if (canEdit()) {
-                    <button
-                      type="button"
-                      class="board-frame-col__add"
-                      (click)="onAddInColumn(col, $event)"
-                      [title]="'Добавить карточку в «' + col.title + '»'"
-                      aria-label="Добавить в колонку"
-                    >
-                      ＋
-                    </button>
-                  }
-                </header>
-
-                <div class="board-frame-col__cards">
-                  @for (note of col.notes; track note.id) {
-                    <div
-                      class="board-frame-card"
-                      [class.animate-note-in]="recentNoteId() === note.id"
-                      [class.is-focused]="focusedNoteId() === note.id"
-                      [class.is-dragging-source]="draggingNoteId() === note.id"
-                      [attr.data-note-id]="note.id"
-                      (pointerdown)="onCardPointerDown($event, note)"
-                    >
-                      <app-board-note-card
-                        [note]="note"
-                        variant="canvas"
-                        [fluid]="true"
-                        [showPin]="false"
-                        [showFavorite]="true"
-                        [canPin]="canPin()"
-                        [canFavorite]="canEdit()"
-                        [canReply]="canReply()"
-                        [canInspect]="true"
-                        [canEdit]="canEdit()"
-                        [canDelete]="canDelete()"
-                        (inspect)="noteInspect.emit($event)"
-                        (reply)="noteReply.emit($event)"
-                        (edit)="noteEdit.emit($event)"
-                        (remove)="noteDelete.emit($event)"
-                        (pin)="notePin.emit($event)"
-                        (favorite)="noteFavorite.emit($event)"
-                        (crossRefClick)="crossRefClick.emit($event)"
-                        (tagClick)="tagClick.emit($event)"
-                        (todoToggle)="todoToggle.emit($event)"
-                      />
-                    </div>
-                  } @empty {
-                    <div class="board-frame-col__empty">
-                      <span>Пусто</span>
-                    </div>
-                  }
-                </div>
-              </section>
-            }
+            <app-board-note-card
+              [note]="entry.note"
+              variant="canvas"
+              [showPin]="true"
+              [showFavorite]="true"
+              [canPin]="canPin()"
+              [canFavorite]="canEdit()"
+              [canReply]="canReply()"
+              [canInspect]="true"
+              [canStash]="canPin()"
+              stashTitle="Убрать с этой Simple Board"
+              [canEdit]="canEdit()"
+              [canDelete]="canDelete()"
+              [simpleBoards]="simpleBoards()"
+              (inspect)="noteInspect.emit($event)"
+              (stash)="toggleSimpleBoardPin.emit({ note: $event, simpleBoardId: activeTab().id })"
+              (reply)="noteReply.emit($event)"
+              (edit)="noteEdit.emit($event)"
+              (remove)="noteDelete.emit($event)"
+              (pin)="notePin.emit($event)"
+              (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
+              (favorite)="noteFavorite.emit($event)"
+              (crossRefClick)="crossRefClick.emit($event)"
+              (tagClick)="tagClick.emit($event)"
+              (todoToggle)="todoToggle.emit($event)"
+            />
           </div>
         }
       </div>
-    </section>
+    </div>
+    </div>
   </div>
-</div>
+
+  <div class="simple-boards-overlay-top">
+    <div class="simple-boards-dock-wrap">
+    <nav class="simple-boards-dock board-scroll--compact" aria-label="Simple Boards доски">
+      @for (tab of simpleBoards(); track tab.id) {
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="activeTab().id === tab.id"
+          (click)="selectSimpleBoard.emit(tab.id)"
+        >
+          <span>{{ tab.icon }}</span>
+          <span>{{ tab.title }}</span>
+          <span class="board-preset-chip__count">{{ tab.pinnedNoteIds.length }}</span>
+        </button>
+      }
+      @if (canManage()) {
+        <button type="button" class="board-preset-chip" title="Переименовать текущую доску" (click)="openRenameTab()">
+          ✎
+        </button>
+        @if (simpleBoards().length > 1) {
+          <button
+            type="button"
+            class="board-preset-chip text-rose-500"
+            title="Удалить текущую Simple Board"
+            (click)="deleteSimpleBoard.emit(activeTab().id)"
+          >
+            🗑️
+          </button>
+        }
+        <button
+          type="button"
+          class="board-preset-chip board-preset-chip--add"
+          [class.is-active]="tabFormMode() === 'create'"
+          (click)="tabFormMode() === 'create' ? tabFormMode.set(null) : openCreateTab()"
+        >
+          ＋ Доска
+        </button>
+      }
+    </nav>
+
+    @if (tabFormMode()) {
+      <form class="board-preset-create simple-boards-form" (submit)="$event.preventDefault(); submitTabForm()">
+        <div class="board-preset-create__icons">
+          @for (ic of iconChoices; track ic) {
+            <button type="button" class="board-preset-create__icon" [class.is-active]="draftIcon() === ic" (click)="draftIcon.set(ic)">
+              {{ ic }}
+            </button>
+          }
+        </div>
+        <input
+          type="text"
+          class="board-preset-create__input"
+          [placeholder]="tabFormMode() === 'rename' ? 'Новое имя доски…' : 'Название Simple Board…'"
+          [value]="draftTitle()"
+          (input)="draftTitle.set($any($event.target).value)"
+          (keydown.escape)="tabFormMode.set(null)"
+          maxlength="48"
+          autofocus
+        />
+        <button type="submit" class="board-preset-create__save" [disabled]="!draftTitle().trim()">Сохранить</button>
+        <button type="button" class="board-preset-create__cancel" (click)="tabFormMode.set(null)" aria-label="Отмена">✕</button>
+      </form>
+    }
+  </div>
+
+  <div class="board-canvas-controls board-canvas-controls--simple" aria-label="Управление Simple Board">
+    @if (pinnedNotes().length && canPin()) {
+      <button type="button" class="board-canvas-ctrl" (click)="stashAllNotes()" title="Убрать карточки этой Simple Board обратно в стопку">
+        📥 Все в стопку ({{ pinnedNotes().length }})
+      </button>
+    }
+    @if (canPin() && notes().length) {
+      <button type="button" class="board-canvas-ctrl" (click)="arrangePinnedNotes()" title="Разложить заметки аккуратно по сетке">
+        ✨ Разложить
+      </button>
+    }
+    @if (canManage() && !hasAllNotesStack()) {
+      <button type="button" class="board-canvas-ctrl" (click)="addWidget('ALL_NOTES_STACK')">＋ 📚 Все Notes</button>
+    }
+    @if (canManage()) {
+      <button type="button" class="board-canvas-ctrl" (click)="addWidget('FILTER_STACK')">＋ 🗂️ Стек фильтра</button>
+    }
+    <button
+      type="button"
+      class="board-canvas-ctrl"
+      [class.is-active]="livePollingEnabled()"
+      (click)="toggleLivePolling.emit()"
+      [title]="livePollingEnabled() ? 'Автообновление каждые 12 с включено' : 'Автообновление на паузе'"
+    >
+      {{ livePollingEnabled() ? '🔴 Live' : '⏸️ Пауза' }}
+      @if (liveNewNoteIds().length) {
+        <span class="board-preset-chip__count">+{{ liveNewNoteIds().length }}</span>
+      }
+    </button>
+  </div>
+  </div>
+</section>
