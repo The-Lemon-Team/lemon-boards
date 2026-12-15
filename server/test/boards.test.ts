@@ -605,3 +605,35 @@ test('seed media: restores demo svg and wav on startup even when boards already 
     await fs.rm(tmpMediaDir, { recursive: true, force: true });
   }
 });
+
+test('board folders: CRUD, board assignment, filtering and safe deletion', async () => {
+  const folder = await boards.createFolder(
+    { name: 'Тестовая тема', icon: '🚀', color: '#2481cc' },
+    OWNER,
+  );
+  assert.ok(folder.id.startsWith('folder-'));
+  assert.equal(folder.icon, '🚀');
+  assert.equal(folder.color, '#2481cc');
+
+  const assigned = await boards.setFolder(PUBLIC_SLUG, folder.id, OWNER);
+  assert.equal(assigned.folderId, folder.id);
+  assert.equal(assigned.folderName, 'Тестовая тема');
+
+  const inFolder = await boards.listBoards(OWNER, { folderId: folder.id });
+  assert.equal(inFolder.some((b) => b.slug === PUBLIC_SLUG), true);
+
+  const foldersList = await boards.listFolders(OWNER);
+  const found = foldersList.find((f) => f.id === folder.id);
+  assert.ok(found && found.boardsCount >= 1);
+
+  const renamed = await boards.updateFolder(folder.id, { name: 'Обновлённая тема', icon: '🎨' }, OWNER);
+  assert.equal(renamed.name, 'Обновлённая тема');
+  assert.equal(renamed.icon, '🎨');
+
+  const del = await boards.deleteFolder(folder.id, OWNER);
+  assert.equal(del.deleted, true);
+
+  const afterDelete = await boards.getBoard(PUBLIC_SLUG, OWNER);
+  assert.equal(afterDelete.folderId, null);
+  assert.equal(afterDelete.folderName, null);
+});

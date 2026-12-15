@@ -111,3 +111,58 @@ test('MediaIntegrationService.fetchProxyFile refreshes Media Hub auth token afte
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('MediaIntegrationService.fetchProxyFile falls back to /file when /file/thumb 404s and works when auth fails', async () => {
+  const requestedPaths: string[] = [];
+
+  const server = http.createServer((req, res) => {
+    requestedPaths.push(req.url || '');
+    if (req.url === '/api/auth/login' && req.method === 'POST') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'bad credentials' }));
+      return;
+    }
+    if (req.url === '/api/media/asset-2/file/thumb' && req.method === 'GET') {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    if (req.url === '/api/media/asset-2/file' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'image/webp' });
+      res.end(Buffer.from([0x52, 0x49, 0x46, 0x46]));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  const prevUrl = process.env.LEMON_MEDIA_HUB_URL;
+  const prevUser = process.env.LEMON_MEDIA_HUB_USERNAME;
+  const prevPass = process.env.LEMON_MEDIA_HUB_PASSWORD;
+  process.env.LEMON_MEDIA_HUB_URL = `http://127.0.0.1:${port}`;
+  process.env.LEMON_MEDIA_HUB_USERNAME = 'admin';
+  process.env.LEMON_MEDIA_HUB_PASSWORD = 'wrong';
+
+  const media = new MediaIntegrationService();
+  try {
+    const result = await media.fetchProxyFile('asset-2', { variant: 'thumb' });
+    assert.ok(result, 'expected fallback to original /file when /file/thumb returns 404');
+    assert.equal(result.upstream.status, 200);
+    const bytes = Buffer.from(await result.upstream.arrayBuffer());
+    assert.deepEqual(bytes, Buffer.from([0x52, 0x49, 0x46, 0x46]));
+    assert.ok(requestedPaths.includes('/api/media/asset-2/file/thumb'));
+    assert.ok(requestedPaths.includes('/api/media/asset-2/file'));
+  } finally {
+    media.onModuleDestroy();
+    if (prevUrl === undefined) delete process.env.LEMON_MEDIA_HUB_URL;
+    else process.env.LEMON_MEDIA_HUB_URL = prevUrl;
+    if (prevUser === undefined) delete process.env.LEMON_MEDIA_HUB_USERNAME;
+    else process.env.LEMON_MEDIA_HUB_USERNAME = prevUser;
+    if (prevPass === undefined) delete process.env.LEMON_MEDIA_HUB_PASSWORD;
+    else process.env.LEMON_MEDIA_HUB_PASSWORD = prevPass;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

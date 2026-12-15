@@ -207,6 +207,36 @@ test('unified modes: SIMPLE, VERTICAL_TIMELINE, and HORIZONTAL_TIMELINE support 
   assert.deepEqual(updatedBoard.desktopConfig.pinnedNoteIds, [sNote.id]);
   assert.equal(updatedBoard.desktopConfig.widgets.length, 2);
 
+  // Multiple simpleBoards persistence + clamped placement
+  const withSimpleBoards = await boards.updateBoard(
+    SIMPLE_SLUG,
+    {
+      simpleBoards: [
+        {
+          id: 'main',
+          title: 'Основная',
+          icon: '📌',
+          pinnedNoteIds: [sNote.id],
+          placements: { [sNote.id]: { x: 420, y: 540 } },
+          widgets: [{ id: 'w-sb-all', kind: 'ALL_NOTES_STACK', title: 'Все Notes', x: 240, y: 460, width: 292 }],
+        },
+        {
+          id: 'sb-ideas',
+          title: 'Идеи',
+          icon: '💡',
+          pinnedNoteIds: [],
+          placements: {},
+          widgets: [{ id: 'w-sb-flt', kind: 'FILTER_STACK', title: 'Идеи', x: 320, y: 480, width: 292, presetId: 'ideas' }],
+        },
+      ],
+    },
+    OWNER,
+  );
+  assert.equal(withSimpleBoards.simpleBoards.length, 2);
+  assert.equal(withSimpleBoards.simpleBoards[0].pinnedNoteIds[0], sNote.id);
+  assert.deepEqual(withSimpleBoards.simpleBoards[0].placements[sNote.id], { x: 420, y: 540 });
+  assert.equal(withSimpleBoards.simpleBoards[1].title, 'Идеи');
+
   // MCP agent summary
   const summary = (await mcp.executeTool(
     'boards_post_agent_summary',
