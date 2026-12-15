@@ -40,6 +40,7 @@ export interface BoardDesktopWidget {
   x: number;
   y: number;
   width: number;
+  height?: number | null;
   presetId?: string | null;
   criteria?: BoardFilterPresetCriteria | null;
   location?: string | null;
@@ -48,6 +49,20 @@ export interface BoardDesktopWidget {
 export interface BoardDesktopConfig {
   hideNotes: boolean;
   pinnedNoteIds: string[];
+  widgets: BoardDesktopWidget[];
+}
+
+export interface SimpleBoardPlacement {
+  x: number;
+  y: number;
+}
+
+export interface SimpleBoardTab {
+  id: string;
+  title: string;
+  icon: string;
+  pinnedNoteIds: string[];
+  placements: Record<string, SimpleBoardPlacement>;
   widgets: BoardDesktopWidget[];
 }
 /** Semantic category of a board (compatible with TimeLines board taxonomy). */
@@ -178,11 +193,43 @@ export interface TimelineAppearanceConfig {
   dayTimeTransition?: 'smooth' | 'instant';
 }
 
+export interface BoardFolderView {
+  id: string;
+  slug: string;
+  name: string;
+  icon: string;
+  color: string;
+  sortOrder: number;
+  ownerProfileId: string | null;
+  boardsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBoardFolderInput {
+  name: string;
+  slug?: string;
+  icon?: string;
+  color?: string;
+  sortOrder?: number;
+}
+
+export interface UpdateBoardFolderInput {
+  name?: string;
+  icon?: string;
+  color?: string;
+  sortOrder?: number;
+}
+
 export interface BoardView {
   id: string;
   slug: string;
   title: string;
   description: string | null;
+  folderId: string | null;
+  folderName?: string | null;
+  folderIcon?: string | null;
+  folderColor?: string | null;
   boardKind: BoardKind;
   boardMode: BoardMode;
   semanticKind: BoardSemanticKind;
@@ -191,6 +238,7 @@ export interface BoardView {
   timelineAppearance: TimelineAppearanceConfig;
   filterPresets: BoardFilterPreset[];
   desktopConfig: BoardDesktopConfig;
+  simpleBoards: SimpleBoardTab[];
   flowId: string | null;
   width: number;
   height: number;
@@ -351,6 +399,7 @@ export interface CreateBoardInput {
   title: string;
   slug?: string;
   description?: string;
+  folderId?: string | null;
   boardMode?: BoardMode;
   semanticKind?: BoardSemanticKind;
   hashtags?: string[];
@@ -358,6 +407,7 @@ export interface CreateBoardInput {
   timelineAppearance?: TimelineAppearanceConfig;
   filterPresets?: BoardFilterPreset[];
   desktopConfig?: BoardDesktopConfig;
+  simpleBoards?: SimpleBoardTab[];
   flowId?: string | null;
   width?: number;
   height?: number;
@@ -381,6 +431,7 @@ export interface CreateBoardInput {
 export interface BoardListFilters {
   includeArchived?: boolean;
   favoriteOnly?: boolean;
+  folderId?: string | null;
 }
 
 export type UpdateBoardInput = Partial<CreateBoardInput> & {

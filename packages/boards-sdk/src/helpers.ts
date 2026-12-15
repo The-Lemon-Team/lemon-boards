@@ -23,6 +23,8 @@ import {
   NoteSemanticType,
   NoteStyle,
   ProfileType,
+  SimpleBoardPlacement,
+  SimpleBoardTab,
   TimelineAppearanceConfig,
   TodoPriority,
   TowerElement,
@@ -116,6 +118,29 @@ export function normalizeBoardSlug(input: string): string {
     .slice(0, 48)
     .replace(/-+$/g, '');
   return slug || 'board';
+}
+
+export const BOARD_FOLDER_ICON_PRESETS: readonly string[] = [
+  '📁', '🚀', '🎨', '💡', '📚', '🏠', '🛠️', '🎮', '🌿', '⭐', '💼', '🧪',
+];
+
+export const BOARD_FOLDER_COLOR_PRESETS: readonly string[] = [
+  '#7c3aed', '#2481cc', '#059669', '#d97706', '#e11d48', '#0891b2', '#65a30d', '#9333ea',
+];
+
+export function normalizeFolderSlug(input: string): string {
+  const slug = normalizeBoardSlug(input);
+  return slug === 'board' ? 'folder' : slug;
+}
+
+export function normalizeFolderIcon(raw?: string | null): string {
+  const clean = typeof raw === 'string' ? raw.trim() : '';
+  return clean ? Array.from(clean).slice(0, 4).join('') : '📁';
+}
+
+export function normalizeFolderColor(raw?: string | null): string {
+  const clean = typeof raw === 'string' ? raw.trim() : '';
+  return /^#[0-9a-f]{3,8}$/i.test(clean) ? clean : '#7c3aed';
 }
 
 export function withSlugSuffix(slug: string, index: number): string {
@@ -617,7 +642,7 @@ export function defaultDesktopWidgets(boardWidth: number = BOARD_LIMITS.defaultW
   const height = clamp(boardHeight, BOARD_LIMITS.minHeight, BOARD_LIMITS.maxHeight);
   const pos = clampNotePosition({
     x: Math.round(width / 2),
-    y: Math.round(Math.min(height - 90, Math.max(540, height * 0.68))),
+    y: Math.round(Math.min(height - 120, Math.max(460, height * 0.54))),
     boardWidth: width,
     boardHeight: height,
     noteWidth: 320,
@@ -635,6 +660,58 @@ export function defaultDesktopWidgets(boardWidth: number = BOARD_LIMITS.defaultW
       location: null,
     },
   ];
+}
+
+function normalizeWidgetsList(
+  rawWidgets: unknown[],
+  boardWidth: number,
+  boardHeight: number,
+): BoardDesktopWidget[] {
+  const widgets: BoardDesktopWidget[] = [];
+  const seen = new Set<string>();
+  for (const entry of rawWidgets) {
+    if (!entry || typeof entry !== 'object') continue;
+    const w = entry as Record<string, unknown>;
+    const kind = VALID_WIDGET_KINDS.has(w.kind as BoardDesktopWidgetKind)
+      ? (w.kind as BoardDesktopWidgetKind)
+      : null;
+    if (!kind) continue;
+    const id = typeof w.id === 'string' && w.id.trim() ? w.id.trim().slice(0, 64) : `widget-${widgets.length + 1}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const widgetWidth = clamp(Number(w.width) || 320, 240, 640);
+    const rawHeight = Number(w.height);
+    const widgetHeight = Number.isFinite(rawHeight) && rawHeight > 0 ? clamp(Math.round(rawHeight), 180, 680) : null;
+    const pos = clampNotePosition({
+      x: Number(w.x ?? boardWidth / 2),
+      y: Number(w.y ?? boardHeight / 2),
+      boardWidth,
+      boardHeight,
+      noteWidth: widgetWidth,
+    });
+    const defaultTitle =
+      kind === 'ALL_NOTES_STACK'
+        ? 'Все Notes'
+        : kind === 'FILTER_STACK'
+          ? 'Стек по фильтру'
+          : kind === 'MEDIA_GALLERY'
+            ? 'Галерея медиа'
+            : 'Спутник погоды';
+    widgets.push({
+      id,
+      kind,
+      title: typeof w.title === 'string' && w.title.trim() ? w.title.trim().slice(0, 64) : defaultTitle,
+      x: pos.x,
+      y: pos.y,
+      width: widgetWidth,
+      height: widgetHeight,
+      presetId: typeof w.presetId === 'string' && w.presetId.trim() ? w.presetId.trim().slice(0, 64) : null,
+      criteria: w.criteria ? normalizeFilterCriteria(w.criteria) : null,
+      location: typeof w.location === 'string' && w.location.trim() ? w.location.trim().slice(0, 80) : null,
+    });
+    if (widgets.length >= 24) break;
+  }
+  return widgets;
 }
 
 export function normalizeDesktopConfig(
@@ -656,59 +733,89 @@ export function normalizeDesktopConfig(
         : {}
   ) as Record<string, unknown>;
 
-  const hideNotes = typeof src.hideNotes === 'boolean' ? src.hideNotes : false;
+  const hideNotes = typeof src.hideNotes === 'boolean' ? src.hideNotes : true;
   const pinnedNoteIds = Array.isArray(src.pinnedNoteIds)
     ? Array.from(new Set(src.pinnedNoteIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim()))).slice(0, 200)
     : [];
 
   const rawWidgets = Array.isArray(src.widgets) ? src.widgets : null;
-  const widgets: BoardDesktopWidget[] = [];
-  if (rawWidgets) {
-    const seen = new Set<string>();
-    for (const entry of rawWidgets) {
-      if (!entry || typeof entry !== 'object') continue;
-      const w = entry as Record<string, unknown>;
-      const kind = VALID_WIDGET_KINDS.has(w.kind as BoardDesktopWidgetKind)
-        ? (w.kind as BoardDesktopWidgetKind)
-        : null;
-      if (!kind) continue;
-      const id = typeof w.id === 'string' && w.id.trim() ? w.id.trim().slice(0, 64) : `widget-${widgets.length + 1}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const widgetWidth = clamp(Number(w.width) || 320, 240, 460);
-      const pos = clampNotePosition({
-        x: Number(w.x ?? boardWidth / 2),
-        y: Number(w.y ?? boardHeight / 2),
-        boardWidth,
-        boardHeight,
-        noteWidth: widgetWidth,
-      });
-      const defaultTitle =
-        kind === 'ALL_NOTES_STACK'
-          ? 'Все Notes'
-          : kind === 'FILTER_STACK'
-            ? 'Стек по фильтру'
-            : kind === 'MEDIA_GALLERY'
-              ? 'Галерея медиа'
-              : 'Спутник погоды';
-      widgets.push({
-        id,
-        kind,
-        title: typeof w.title === 'string' && w.title.trim() ? w.title.trim().slice(0, 64) : defaultTitle,
-        x: pos.x,
-        y: pos.y,
-        width: widgetWidth,
-        presetId: typeof w.presetId === 'string' && w.presetId.trim() ? w.presetId.trim().slice(0, 64) : null,
-        criteria: w.criteria ? normalizeFilterCriteria(w.criteria) : null,
-        location: typeof w.location === 'string' && w.location.trim() ? w.location.trim().slice(0, 80) : null,
-      });
-      if (widgets.length >= 24) break;
-    }
-  } else {
-    widgets.push(...defaultDesktopWidgets(boardWidth, boardHeight));
-  }
+  const widgets = rawWidgets
+    ? normalizeWidgetsList(rawWidgets, boardWidth, boardHeight)
+    : defaultDesktopWidgets(boardWidth, boardHeight);
 
   return { hideNotes, pinnedNoteIds, widgets };
+}
+
+export function defaultSimpleBoardTab(
+  boardWidth: number = BOARD_LIMITS.defaultWidth,
+  boardHeight: number = BOARD_LIMITS.defaultHeight,
+): SimpleBoardTab {
+  return {
+    id: 'simple-main',
+    title: 'Основная',
+    icon: '📌',
+    pinnedNoteIds: [],
+    placements: {},
+    widgets: defaultDesktopWidgets(boardWidth, boardHeight),
+  };
+}
+
+export function normalizeSimpleBoards(
+  raw: unknown,
+  boardWidth: number = BOARD_LIMITS.defaultWidth,
+  boardHeight: number = BOARD_LIMITS.defaultHeight,
+): SimpleBoardTab[] {
+  const parsed =
+    typeof raw === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(raw);
+          } catch {
+            return [];
+          }
+        })()
+      : raw;
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    return [defaultSimpleBoardTab(boardWidth, boardHeight)];
+  }
+  const tabs: SimpleBoardTab[] = [];
+  const seen = new Set<string>();
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, unknown>;
+    const rawId = typeof item.id === 'string' ? item.id.trim().slice(0, 64) : '';
+    const id = rawId || `simple-${tabs.length + 1}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const title = typeof item.title === 'string' && item.title.trim()
+      ? item.title.trim().slice(0, 48)
+      : `Доска ${tabs.length + 1}`;
+    const icon = typeof item.icon === 'string' && item.icon.trim() ? item.icon.trim().slice(0, 8) : '📌';
+    const pinnedNoteIds = Array.isArray(item.pinnedNoteIds)
+      ? Array.from(new Set(item.pinnedNoteIds.filter((n): n is string => typeof n === 'string' && n.trim().length > 0).map((n) => n.trim()))).slice(0, 200)
+      : [];
+    const placements: Record<string, SimpleBoardPlacement> = {};
+    if (item.placements && typeof item.placements === 'object' && !Array.isArray(item.placements)) {
+      for (const [noteId, pos] of Object.entries(item.placements as Record<string, unknown>)) {
+        if (!noteId || !pos || typeof pos !== 'object') continue;
+        const p = pos as Record<string, unknown>;
+        if (!Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) continue;
+        placements[noteId] = clampNotePosition({
+          x: Number(p.x),
+          y: Number(p.y),
+          boardWidth,
+          boardHeight,
+          noteWidth: 260,
+        });
+      }
+    }
+    const widgets = Array.isArray(item.widgets)
+      ? normalizeWidgetsList(item.widgets, boardWidth, boardHeight)
+      : defaultDesktopWidgets(boardWidth, boardHeight);
+    tabs.push({ id, title, icon, pinnedNoteIds, placements, widgets });
+    if (tabs.length >= 16) break;
+  }
+  return tabs.length ? tabs : [defaultSimpleBoardTab(boardWidth, boardHeight)];
 }
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;

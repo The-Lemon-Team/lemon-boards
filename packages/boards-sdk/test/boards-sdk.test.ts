@@ -38,6 +38,10 @@ import {
   normalizeBoardMode,
   normalizeFilterPresets,
   normalizeDesktopConfig,
+  normalizeFolderSlug,
+  normalizeFolderIcon,
+  normalizeFolderColor,
+  normalizeSimpleBoards,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -317,7 +321,7 @@ test('desktop mode, filter presets and desktop widgets normalize cleanly', () =>
   assert.equal(presets[0].criteria.favoriteOnly, true);
 
   const defaults = normalizeDesktopConfig(null, 1920, 1080);
-  assert.equal(defaults.hideNotes, false);
+  assert.equal(defaults.hideNotes, true);
   assert.equal(defaults.widgets.length, 1);
   assert.equal(defaults.widgets[0].kind, 'ALL_NOTES_STACK');
 
@@ -337,4 +341,40 @@ test('desktop mode, filter presets and desktop widgets normalize cleanly', () =>
   assert.deepEqual(custom.pinnedNoteIds, ['n1']);
   assert.equal(custom.widgets.length, 1);
   assert.ok(custom.widgets[0].x <= 1920 && custom.widgets[0].y >= 108);
+});
+
+test('board folder helpers normalize slug, icon and color safely', () => {
+  assert.equal(normalizeFolderSlug('Работа и проекты'), 'rabota-i-proekty');
+  assert.equal(normalizeFolderSlug('!!!'), 'folder');
+  assert.equal(normalizeFolderIcon('  🚀  '), '🚀');
+  assert.equal(normalizeFolderIcon(''), '📁');
+  assert.equal(normalizeFolderColor('#2481cc'), '#2481cc');
+  assert.equal(normalizeFolderColor('not-hex'), '#7c3aed');
+});
+
+test('simpleBoards normalize defaults, placements, and widgets cleanly', () => {
+  const defaults = normalizeSimpleBoards(null, 1920, 1080);
+  assert.equal(defaults.length, 1);
+  assert.equal(defaults[0].id, 'simple-main');
+  assert.equal(defaults[0].widgets.length, 1);
+
+  const custom = normalizeSimpleBoards(
+    [
+      {
+        id: 'ideas',
+        title: 'Идеи',
+        icon: '💡',
+        pinnedNoteIds: ['n1', 'n1'],
+        placements: { n1: { x: 9999, y: 10 } },
+        widgets: [],
+      },
+      { id: 'ideas', title: 'Duplicate' },
+    ],
+    1920,
+    1080,
+  );
+  assert.equal(custom.length, 1);
+  assert.deepEqual(custom[0].pinnedNoteIds, ['n1']);
+  assert.ok(custom[0].placements.n1.x <= 1920 && custom[0].placements.n1.y >= 108);
+  assert.equal(custom[0].widgets.length, 0);
 });
