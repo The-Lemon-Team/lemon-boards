@@ -80,10 +80,10 @@ export class MediaIntegrationService implements OnModuleDestroy {
       });
       const assetId = ingested.asset.id;
       const url = `/api/media/${assetId}/file`;
-      const thumbnailUrl = ingested.asset.thumbnailUrl
-        ? String(ingested.asset.thumbnailUrl)
-        : kind === 'IMAGE'
-          ? url
+      const rawThumb = ingested.asset.thumbnailUrl ? String(ingested.asset.thumbnailUrl).trim() : '';
+      const thumbnailUrl =
+        kind === 'IMAGE' || rawThumb
+          ? `/api/media/${assetId}/file/thumb`
           : null;
       return {
         id: `media-${assetId}`,
@@ -153,23 +153,49 @@ export class MediaIntegrationService implements OnModuleDestroy {
 
   async fetchProxyFile(
     assetId: string,
-    query: { variant?: string },
+    query: { variant?: string; range?: string },
   ): Promise<{ upstream: globalThis.Response } | null> {
+    const cleanId = encodeURIComponent(assetId);
     const qs = query.variant ? `/${encodeURIComponent(query.variant)}` : '';
-    const targetUrl = `${this.mediaHubUrl}/api/media/${encodeURIComponent(assetId)}/file${qs}`;
+    const primaryUrl = `${this.mediaHubUrl}/api/media/${cleanId}/file${qs}`;
+    const fallbackUrl = query.variant ? `${this.mediaHubUrl}/api/media/${cleanId}/file` : null;
+
+    // Best-effort auth: public Media Hub assets should still stream even if admin login fails.
     try {
       await this.ensureAuth();
+    } catch {
+      this.authPromise = null;
+    }
+
+    const requestUpstream = async (targetUrl: string): Promise<globalThis.Response> => {
+      const buildHeaders = (): Record<string, string> => {
+        const headers: Record<string, string> = { ...this.mediaAxon.apiClient.getAuthHeaders() };
+        if (query.range) headers.Range = query.range;
+        return headers;
+      };
       let upstream = await fetch(targetUrl, {
-        headers: this.mediaAxon.apiClient.getAuthHeaders(),
+        headers: buildHeaders(),
         signal: AbortSignal.timeout(15_000),
       });
       if (upstream.status === 401 && this.hasAdminCredentials()) {
         this.authPromise = null;
-        await this.ensureAuth();
-        upstream = await fetch(targetUrl, {
-          headers: this.mediaAxon.apiClient.getAuthHeaders(),
-          signal: AbortSignal.timeout(15_000),
-        });
+        try {
+          await this.ensureAuth();
+          upstream = await fetch(targetUrl, {
+            headers: buildHeaders(),
+            signal: AbortSignal.timeout(15_000),
+          });
+        } catch {
+          this.authPromise = null;
+        }
+      }
+      return upstream;
+    };
+
+    try {
+      let upstream = await requestUpstream(primaryUrl);
+      if (!upstream.ok && fallbackUrl) {
+        upstream = await requestUpstream(fallbackUrl);
       }
       if (!upstream.ok) return null;
       return { upstream };

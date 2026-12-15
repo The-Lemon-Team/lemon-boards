@@ -49,11 +49,29 @@ enum TowerElement {
   AIR
 }
 
+model BoardFolder {
+  id             String   @id
+  slug           String   @unique
+  name           String
+  icon           String   @default("📁")
+  color          String   @default("#7c3aed")
+  sortOrder      Int      @default(0) @map("sort_order")
+  ownerProfileId String?  @map("owner_profile_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  boards Board[]
+
+  @@index([sortOrder, name])
+  @@map("board_folders")
+}
+
 model Board {
   id                  String        @id
   slug                String        @unique
   title               String
   description         String?
+  folderId            String?       @map("folder_id")
   width               Int           @default(1920)
   height              Int           @default(1080)
   style               Json          @default("{}")
@@ -74,6 +92,7 @@ model Board {
   timelineAppearance  Json          @default("{}") @map("timeline_appearance")
   filterPresets       Json          @default("[]") @map("filter_presets")
   desktopConfig       Json          @default("{}") @map("desktop_config")
+  simpleBoards        Json          @default("[]") @map("simple_boards")
   flowId              String?       @map("flow_id")
   timelinesEnabled    Boolean       @default(false) @map("timelines_enabled")
   timelinesBoardId    String?       @map("timelines_board_id")
@@ -88,6 +107,7 @@ model Board {
   createdAt           DateTime      @default(now()) @map("created_at")
   updatedAt           DateTime      @updatedAt @map("updated_at")
 
+  folder              BoardFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
   members             BoardMember[]
   favorites           BoardFavorite[]
   notes               BoardNote[]
@@ -96,6 +116,7 @@ model Board {
   projectariumLinks   BoardProjectariumLinkBoard[]
 
   @@index([ownerProfileId])
+  @@index([folderId])
   @@map("boards")
 }
 

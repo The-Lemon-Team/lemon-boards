@@ -1,14 +1,17 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
+  BoardFolderView,
   BoardListFilters,
   BoardMemberView,
   BoardStyleConfig,
   BoardView,
+  CreateBoardFolderInput,
   CreateBoardFromTimelinesInput,
   CreateBoardInput,
   RequestIdentity,
   TimelinesSyncReport,
+  UpdateBoardFolderInput,
   UpdateBoardInput,
   clampBoardSize,
   normalizeBoardMode,
@@ -17,7 +20,11 @@ import {
   normalizeBoardStyle,
   normalizeDesktopConfig,
   normalizeFilterPresets,
+  normalizeFolderColor,
+  normalizeFolderIcon,
+  normalizeFolderSlug,
   normalizePrivacy,
+  normalizeSimpleBoards,
   normalizeTags,
   normalizeTimelineAppearance,
   normalizeTowerElement,
@@ -25,7 +32,7 @@ import {
   seasonsFeedSlugForBoard,
   withSlugSuffix,
 } from '@lemon/boards-sdk';
-import { BoardMemberRow, mapBoardRow, mapMemberRow } from '../common/rows';
+import { BoardMemberRow, mapBoardRow, mapFolderRow, mapMemberRow } from '../common/rows';
 import { DatabaseService } from '../database/database.service';
 import { SeasonsIntegrationService } from '../integrations/seasons-integration.service';
 import { TimelinesImportService } from '../integrations/timelines-import.service';
@@ -67,6 +74,13 @@ export class BoardsService {
     return rows
       .filter((row) => opts.includeArchived || !row.is_archived)
       .filter((row) => !opts.favoriteOnly || Boolean(row.is_favorite))
+      .filter((row) => {
+        if (opts.folderId === undefined) return true;
+        if (opts.folderId === null || opts.folderId === 'none' || opts.folderId === '__none__') {
+          return !row.folder_id;
+        }
+        return row.folder_id === opts.folderId;
+      })
       .filter((row) => this.access.canView(row, byBoard.get(row.id) ?? [], identity))
       .map((row) => mapBoardRow(row, byBoard.get(row.id) ?? []));
   }
@@ -93,11 +107,14 @@ export class BoardsService {
     const now = new Date().toISOString();
     const boardId = `board-${randomUUID()}`;
 
+    const folderId = await this.resolveFolderId(dto.folderId);
+
     await this.repo.createBoard({
       id: boardId,
       slug,
       title,
       description: dto.description?.trim() || null,
+      folder_id: folderId,
       width: size.width,
       height: size.height,
       style,
@@ -118,6 +135,7 @@ export class BoardsService {
       timeline_appearance: normalizeTimelineAppearance(dto.timelineAppearance),
       filter_presets: normalizeFilterPresets(dto.filterPresets),
       desktop_config: normalizeDesktopConfig(dto.desktopConfig, size.width, size.height),
+      simple_boards: normalizeSimpleBoards(dto.simpleBoards, size.width, size.height),
       flow_id: dto.flowId?.trim() || null,
       timelines_enabled: Boolean(dto.timelinesEnabled),
       timelines_board_id: dto.timelinesBoardId?.trim() || null,
@@ -280,6 +298,7 @@ export class BoardsService {
 
     if (dto.title !== undefined) fields.title = dto.title.trim();
     if (dto.description !== undefined) fields.description = dto.description?.trim() || null;
+    if (dto.folderId !== undefined) fields.folder_id = await this.resolveFolderId(dto.folderId);
     if (dto.boardMode !== undefined) fields.board_mode = normalizeBoardMode(dto.boardMode);
     if (dto.semanticKind !== undefined) fields.semantic_kind = normalizeBoardSemanticKind(dto.semanticKind);
     if (dto.hashtags !== undefined) fields.hashtags = normalizeTags(dto.hashtags);
@@ -301,6 +320,11 @@ export class BoardsService {
         targetWidth,
         targetHeight,
       );
+    }
+    if (dto.simpleBoards !== undefined) {
+      const targetWidth = Number(fields.width ?? context.view.width);
+      const targetHeight = Number(fields.height ?? context.view.height);
+      fields.simple_boards = normalizeSimpleBoards(dto.simpleBoards, targetWidth, targetHeight);
     }
     if (dto.flowId !== undefined) fields.flow_id = dto.flowId?.trim() || null;
     if (dto.width !== undefined || dto.height !== undefined) {
@@ -349,6 +373,100 @@ export class BoardsService {
     const row = await this.repo.findBoardById(context.row.id, identity.profileId);
     if (!row) throw new NotFoundException('Доска не найдена');
     return mapBoardRow(row, context.members);
+  }
+
+  async setFolder(slug: string, folderId: string | null | undefined, identity: RequestIdentity): Promise<BoardView> {
+    const context = await this.access.requireBoard(slug, identity, 'post');
+    const resolved = await this.resolveFolderId(folderId ?? null);
+    const updated = await this.repo.updateBoard(context.row.id, { folder_id: resolved }, identity.profileId);
+    if (!updated) throw new NotFoundException('Доска не найдена');
+    return mapBoardRow(updated, context.members);
+  }
+
+  /* ─────────────────────────── Board folders ─────────────────────────── */
+
+  async listFolders(identity: RequestIdentity): Promise<BoardFolderView[]> {
+    this.db.ensureAvailable();
+    const [folders, visibleBoards] = await Promise.all([
+      this.repo.listFolders(),
+      this.listBoards(identity, { includeArchived: false }),
+    ]);
+    const visibleCounts = new Map<string, number>();
+    for (const board of visibleBoards) {
+      if (board.folderId) {
+        visibleCounts.set(board.folderId, (visibleCounts.get(board.folderId) ?? 0) + 1);
+      }
+    }
+    return folders.map((row) => ({
+      ...mapFolderRow(row),
+      boardsCount: visibleCounts.get(row.id) ?? 0,
+    }));
+  }
+
+  async createFolder(dto: CreateBoardFolderInput, identity: RequestIdentity): Promise<BoardFolderView> {
+    this.db.ensureAvailable();
+    const name = dto.name?.trim();
+    if (!name) throw new BadRequestException('Название папки обязательно');
+
+    const baseSlug = dto.slug ? normalizeFolderSlug(dto.slug) : normalizeFolderSlug(name);
+    let slug = baseSlug;
+    for (let index = 2; await this.repo.folderSlugExists(slug); index += 1) {
+      slug = withSlugSuffix(baseSlug, index);
+    }
+
+    const existing = await this.repo.listFolders();
+    const sortOrder =
+      typeof dto.sortOrder === 'number' && Number.isFinite(dto.sortOrder)
+        ? Math.round(dto.sortOrder)
+        : existing.length;
+
+    const row = await this.repo.createFolder({
+      id: `folder-${randomUUID()}`,
+      slug,
+      name: name.slice(0, 80),
+      icon: normalizeFolderIcon(dto.icon),
+      color: normalizeFolderColor(dto.color),
+      sortOrder,
+      ownerProfileId: identity.profileId ?? null,
+    });
+    return mapFolderRow(row);
+  }
+
+  async updateFolder(id: string, dto: UpdateBoardFolderInput, _identity: RequestIdentity): Promise<BoardFolderView> {
+    this.db.ensureAvailable();
+    const existing = (await this.repo.findFolderById(id)) ?? (await this.repo.findFolderBySlug(id));
+    if (!existing) throw new NotFoundException(`Папка '${id}' не найдена`);
+
+    const fields: { name?: string; icon?: string; color?: string; sort_order?: number } = {};
+    if (dto.name !== undefined) {
+      const clean = dto.name.trim();
+      if (!clean) throw new BadRequestException('Название папки не может быть пустым');
+      fields.name = clean.slice(0, 80);
+    }
+    if (dto.icon !== undefined) fields.icon = normalizeFolderIcon(dto.icon);
+    if (dto.color !== undefined) fields.color = normalizeFolderColor(dto.color);
+    if (dto.sortOrder !== undefined && Number.isFinite(dto.sortOrder)) {
+      fields.sort_order = Math.round(dto.sortOrder);
+    }
+
+    const updated = await this.repo.updateFolder(existing.id, fields);
+    if (!updated) throw new NotFoundException(`Папка '${id}' не найдена`);
+    return mapFolderRow(updated);
+  }
+
+  async deleteFolder(id: string, _identity: RequestIdentity): Promise<{ deleted: boolean }> {
+    this.db.ensureAvailable();
+    const existing = (await this.repo.findFolderById(id)) ?? (await this.repo.findFolderBySlug(id));
+    if (!existing) throw new NotFoundException(`Папка '${id}' не найдена`);
+    return { deleted: await this.repo.deleteFolder(existing.id) };
+  }
+
+  private async resolveFolderId(raw: string | null | undefined): Promise<string | null> {
+    const clean = typeof raw === 'string' ? raw.trim() : '';
+    if (!clean || clean === 'none' || clean === '__none__') return null;
+    const found = (await this.repo.findFolderById(clean)) ?? (await this.repo.findFolderBySlug(clean));
+    if (!found) throw new BadRequestException(`Папка '${clean}' не найдена`);
+    return found.id;
   }
 
   /** Creates/links a TimeLine board on demand and persists the refs on the board row. */

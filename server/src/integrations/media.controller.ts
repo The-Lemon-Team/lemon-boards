@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   NotFoundException,
   Param,
   Post,
@@ -104,9 +105,10 @@ export class MediaController {
   async proxyFileVariant(
     @Param('id') id: string,
     @Param('variant') variant: string,
+    @Headers('range') range: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    await this.streamProxyFile(id, variant, res);
+    await this.streamProxyFile(id, variant, range, res);
   }
 
   @Get(':id/file')
@@ -114,21 +116,34 @@ export class MediaController {
   async proxyFile(
     @Param('id') id: string,
     @Query('variant') variant: string | undefined,
+    @Headers('range') range: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    await this.streamProxyFile(id, variant, res);
+    await this.streamProxyFile(id, variant, range, res);
   }
 
-  private async streamProxyFile(id: string, variant: string | undefined, res: Response): Promise<void> {
-    const result = await this.media.fetchProxyFile(id, { variant });
+  private async streamProxyFile(
+    id: string,
+    variant: string | undefined,
+    range: string | undefined,
+    res: Response,
+  ): Promise<void> {
+    const result = await this.media.fetchProxyFile(id, { variant, range });
     if (!result || !result.upstream.body) {
       throw new NotFoundException(`Media asset '${id}' unavailable`);
     }
-    const contentType = result.upstream.headers.get('content-type');
-    const contentLength = result.upstream.headers.get('content-length');
-    if (contentType) res.setHeader('Content-Type', contentType);
-    if (contentLength) res.setHeader('Content-Length', contentLength);
+    const { upstream } = result;
+    res.status(upstream.status);
+    for (const header of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag']) {
+      const value = upstream.headers.get(header);
+      if (value) res.setHeader(header, value);
+    }
     res.setHeader('Cache-Control', 'public, max-age=86400');
-    Readable.fromWeb(result.upstream.body as never).pipe(res);
+    const stream = Readable.fromWeb(upstream.body as never);
+    stream.on('error', () => {
+      if (!res.headersSent) res.status(502);
+      res.end();
+    });
+    stream.pipe(res);
   }
 }

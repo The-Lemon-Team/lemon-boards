@@ -139,6 +139,7 @@ export const BOARDS_MCP_TOOLS = [
       properties: {
         includeArchived: { type: 'boolean' },
         favoriteOnly: { type: 'boolean' },
+        folderId: { type: 'string' },
       },
     },
   },
@@ -169,6 +170,7 @@ export const BOARDS_MCP_TOOLS = [
         height: { type: 'number' },
         defaultActorId: { type: 'string' },
         towerElement: { type: 'string', enum: TOWER_ENUM },
+        folderId: { type: 'string' },
         isFavorite: { type: 'boolean' },
       },
       required: ['title'],
@@ -200,6 +202,7 @@ export const BOARDS_MCP_TOOLS = [
         timelinesBoardSlug: { type: 'string' },
         isArchived: { type: 'boolean' },
         isFavorite: { type: 'boolean' },
+        folderId: { type: 'string' },
       },
       required: ['slug'],
     },
@@ -445,6 +448,24 @@ export const BOARDS_MCP_TOOLS = [
     description: 'List canonical Lemon Heroes characters usable as note authors.',
     inputSchema: { type: 'object', properties: {} },
   },
+  {
+    name: 'boards_list_folders',
+    description: 'List board topic folders with board counts.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'boards_create_folder',
+    description: 'Create a board topic folder.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        icon: { type: 'string' },
+        color: { type: 'string' },
+      },
+      required: ['name'],
+    },
+  },
 ];
 
 @Injectable()
@@ -507,7 +528,19 @@ export class BoardsMcpExecutor {
         return this.boards.listBoards(identity, {
           includeArchived: Boolean(args.includeArchived),
           favoriteOnly: Boolean(args.favoriteOnly),
+          folderId: args.folderId !== undefined ? String(args.folderId) : undefined,
         });
+      case 'boards_list_folders':
+        return this.boards.listFolders(identity);
+      case 'boards_create_folder':
+        return this.boards.createFolder(
+          {
+            name: String(args.name),
+            icon: args.icon ? String(args.icon) : undefined,
+            color: args.color ? String(args.color) : undefined,
+          },
+          identity,
+        );
       case 'boards_get_board':
         return this.boards.getBoard(String(args.slug), identity);
       case 'boards_create_board': {
@@ -534,6 +567,7 @@ export class BoardsMcpExecutor {
           height: optionalFiniteNumber(args.height),
           defaultActorId: args.defaultActorId ? String(args.defaultActorId) : undefined,
           towerElement: args.towerElement as TowerElement | undefined,
+          folderId: args.folderId !== undefined ? (args.folderId ? String(args.folderId) : null) : undefined,
           style: args.stylePreset
             ? ({ preset: String(args.stylePreset) } as Partial<BoardStyleConfig>)
             : undefined,
@@ -562,6 +596,7 @@ export class BoardsMcpExecutor {
         if (args.timelinesBoardSlug !== undefined) patch.timelinesBoardSlug = String(args.timelinesBoardSlug);
         if (args.isArchived !== undefined) patch.isArchived = Boolean(args.isArchived);
         if (args.isFavorite !== undefined) patch.isFavorite = Boolean(args.isFavorite);
+        if (args.folderId !== undefined) patch.folderId = args.folderId ? String(args.folderId) : null;
         if (args.stylePreset) patch.style = { preset: String(args.stylePreset) } as Partial<BoardStyleConfig>;
         return this.boards.updateBoard(String(args.slug), patch, identity);
       }

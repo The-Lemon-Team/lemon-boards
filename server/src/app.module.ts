@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ActorsController } from './actors/actors.controller';
 import { ActorsService } from './actors/actors.service';
 import { BoardAccessService } from './boards/board-access.service';
+import { BoardFoldersController } from './boards/board-folders.controller';
 import { BoardsController } from './boards/boards.controller';
 import { BoardsMcpExecutor } from './mcp/boards-mcp.executor';
 import { BoardsMcpController } from './mcp/boards-mcp.controller';
@@ -24,6 +25,7 @@ import { SeedMediaService } from './seed-media/seed-media.service';
   imports: [DatabaseModule],
   controllers: [
     HealthController,
+    BoardFoldersController,
     BoardsController,
     NotesController,
     ActorsController,

@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { BoardNoteFilters, BoardNoteMedia, BoardTodoItem } from '@lemon/boards-sdk';
 import { DatabaseService } from '../database/database.service';
-import { BoardMemberRow, BoardRow, CrossLinkRow, NoteRow } from '../common/rows';
+import { BoardFolderRow, BoardMemberRow, BoardRow, CrossLinkRow, NoteRow } from '../common/rows';
 
 const BOARD_COLUMNS = new Set([
-  'id', 'slug', 'title', 'description', 'width', 'height', 'style', 'privacy', 'allow_agents',
+  'id', 'slug', 'title', 'description', 'folder_id', 'width', 'height', 'style', 'privacy', 'allow_agents',
   'owner_profile_id', 'owner_profile_name', 'default_actor_id', 'tower_element',
   'seasons_stream_slug', 'seasons_feed_slug', 'seasons_enabled', 'board_kind',
-  'board_mode', 'semantic_kind', 'hashtags', 'vibe_id', 'timeline_appearance', 'filter_presets', 'desktop_config', 'flow_id',
+  'board_mode', 'semantic_kind', 'hashtags', 'vibe_id', 'timeline_appearance', 'filter_presets', 'desktop_config', 'simple_boards', 'flow_id',
   'timelines_enabled', 'timelines_board_id', 'timelines_board_slug', 'timelines_board_url',
   'timelines_link', 'timelines_synced_at', 'timelines_backfilled_at', 'timelines_sync_error',
   'is_archived', 'is_default', 'created_at', 'updated_at',
@@ -39,6 +39,7 @@ function serialize(key: string, value: unknown): unknown {
     key === 'timeline_appearance' ||
     key === 'filter_presets' ||
     key === 'desktop_config' ||
+    key === 'simple_boards' ||
     key === 'weather' ||
     key === 'world_moment'
   ) {
@@ -53,12 +54,16 @@ export class BoardsRepository {
 
   private get boardSelect(): string {
     return `SELECT b.*,
+      fld.name AS folder_name,
+      fld.icon AS folder_icon,
+      fld.color AS folder_color,
       (bf.profile_id IS NOT NULL) AS is_favorite,
       bf.created_at AS favorited_at,
       (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS notes_count,
       (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.is_pinned = TRUE AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS pinned_count,
       (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.is_favorite = TRUE AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS favorite_count
       FROM boards b
+      LEFT JOIN board_folders fld ON fld.id = b.folder_id
       LEFT JOIN board_favorites bf ON bf.board_id = b.id AND bf.profile_id = $1::text`;
   }
 
@@ -96,6 +101,95 @@ export class BoardsRepository {
   async slugExists(slug: string): Promise<boolean> {
     const res = await this.db.query<{ exists: boolean }>('SELECT EXISTS(SELECT 1 FROM boards WHERE slug = $1) AS exists', [slug]);
     return Boolean(res.rows[0]?.exists);
+  }
+
+  /* ─────────────────────────── Board folders ─────────────────────────── */
+
+  async listFolders(): Promise<BoardFolderRow[]> {
+    const res = await this.db.query<BoardFolderRow>(
+      `SELECT f.*,
+              (SELECT COUNT(*) FROM boards b WHERE b.folder_id = f.id AND b.is_archived = FALSE) AS boards_count
+       FROM board_folders f
+       ORDER BY f.sort_order ASC, f.name ASC, f.created_at ASC`,
+    );
+    return res.rows;
+  }
+
+  async findFolderById(id: string): Promise<BoardFolderRow | null> {
+    const res = await this.db.query<BoardFolderRow>(
+      `SELECT f.*,
+              (SELECT COUNT(*) FROM boards b WHERE b.folder_id = f.id AND b.is_archived = FALSE) AS boards_count
+       FROM board_folders f
+       WHERE f.id = $1`,
+      [id],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async findFolderBySlug(slug: string): Promise<BoardFolderRow | null> {
+    const res = await this.db.query<BoardFolderRow>(
+      `SELECT f.*,
+              (SELECT COUNT(*) FROM boards b WHERE b.folder_id = f.id AND b.is_archived = FALSE) AS boards_count
+       FROM board_folders f
+       WHERE f.slug = $1`,
+      [slug],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async folderSlugExists(slug: string): Promise<boolean> {
+    const res = await this.db.query<{ exists: boolean }>(
+      'SELECT EXISTS(SELECT 1 FROM board_folders WHERE slug = $1) AS exists',
+      [slug],
+    );
+    return Boolean(res.rows[0]?.exists);
+  }
+
+  async createFolder(fields: {
+    id: string;
+    slug: string;
+    name: string;
+    icon: string;
+    color: string;
+    sortOrder: number;
+    ownerProfileId: string | null;
+  }): Promise<BoardFolderRow> {
+    const res = await this.db.query<BoardFolderRow>(
+      `INSERT INTO board_folders (id, slug, name, icon, color, sort_order, owner_profile_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *, 0::bigint AS boards_count`,
+      [
+        fields.id,
+        fields.slug,
+        fields.name,
+        fields.icon,
+        fields.color,
+        fields.sortOrder,
+        fields.ownerProfileId,
+      ],
+    );
+    return res.rows[0];
+  }
+
+  async updateFolder(
+    id: string,
+    fields: { name?: string; icon?: string; color?: string; sort_order?: number },
+  ): Promise<BoardFolderRow | null> {
+    const entries = Object.entries(fields).filter(([, value]) => value !== undefined);
+    if (entries.length === 0) return this.findFolderById(id);
+    const sets = entries.map(([key], idx) => `${key} = $${idx + 1}`);
+    const values = entries.map(([, value]) => value);
+    const res = await this.db.query<{ id: string }>(
+      `UPDATE board_folders SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length + 1} RETURNING id`,
+      [...values, id],
+    );
+    if (!res.rows[0]) return null;
+    return this.findFolderById(id);
+  }
+
+  async deleteFolder(id: string): Promise<boolean> {
+    const res = await this.db.query('DELETE FROM board_folders WHERE id = $1', [id]);
+    return (res.rowCount ?? 0) > 0;
   }
 
   async loadMembers(boardId?: string): Promise<BoardMemberRow[]> {

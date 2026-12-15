@@ -14,6 +14,7 @@ import { BoardsService } from './boards.service';
 import { NotesService } from './notes.service';
 import {
   AgentSummaryDto,
+  AssignBoardFolderDto,
   BoardMemberDto,
   CreateBoardDto,
   CreateBoardFromTimelinesDto,
@@ -37,10 +38,12 @@ export class BoardsController {
     @Req() req: Request,
     @Query('includeArchived') includeArchived?: string,
     @Query('favorite') favorite?: string,
+    @Query('folderId') folderId?: string,
   ) {
     return this.boards.listBoards(resolveIdentity(req), {
       includeArchived: includeArchived === 'true' || includeArchived === '1',
       favoriteOnly: favorite === 'true' || favorite === '1',
+      folderId: folderId !== undefined ? folderId : undefined,
     });
   }
 
@@ -72,6 +75,12 @@ export class BoardsController {
   @ApiOperation({ summary: 'Mark/unmark a board as favorite for the current profile' })
   favorite(@Param('slug') slug: string, @Body() dto: FavoriteBoardDto, @Req() req: Request) {
     return this.boards.setFavorite(slug, dto.favorite, resolveIdentity(req));
+  }
+
+  @Patch(':slug/folder')
+  @ApiOperation({ summary: 'Assign or remove a board folder (pass null to unassign)' })
+  setFolder(@Param('slug') slug: string, @Body() dto: AssignBoardFolderDto, @Req() req: Request) {
+    return this.boards.setFolder(slug, dto.folderId ?? null, resolveIdentity(req));
   }
 
   @Delete(':slug')

@@ -1,6 +1,7 @@
 import {
   AccentColor,
   BoardCrossRefView,
+  BoardFolderView,
   BoardMemberView,
   BoardNoteMedia,
   BoardNoteSource,
@@ -27,9 +28,12 @@ import {
   normalizeBoardStyle,
   normalizeDesktopConfig,
   normalizeFilterPresets,
+  normalizeFolderColor,
+  normalizeFolderIcon,
   normalizeNoteSemanticType,
   normalizeNoteStyle,
   normalizePrivacy,
+  normalizeSimpleBoards,
   normalizeTags,
   normalizeTimelineAppearance,
   normalizeTodoPriority,
@@ -39,11 +43,28 @@ import {
   parseTimeToMinutes,
 } from '@lemon/boards-sdk';
 
+export interface BoardFolderRow {
+  id: string;
+  slug: string;
+  name: string;
+  icon: string;
+  color: string;
+  sort_order: number;
+  owner_profile_id: string | null;
+  boards_count?: string | number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
 export interface BoardRow {
   id: string;
   slug: string;
   title: string;
   description: string | null;
+  folder_id?: string | null;
+  folder_name?: string | null;
+  folder_icon?: string | null;
+  folder_color?: string | null;
   width: number;
   height: number;
   style: unknown;
@@ -64,6 +85,7 @@ export interface BoardRow {
   timeline_appearance?: unknown;
   filter_presets?: unknown;
   desktop_config?: unknown;
+  simple_boards?: unknown;
   flow_id?: string | null;
   timelines_enabled: boolean;
   timelines_board_id: string | null;
@@ -194,6 +216,21 @@ export function mapMemberRow(row: BoardMemberRow): BoardMemberView {
   };
 }
 
+export function mapFolderRow(row: BoardFolderRow): BoardFolderView {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    icon: normalizeFolderIcon(row.icon),
+    color: normalizeFolderColor(row.color),
+    sortOrder: Number(row.sort_order ?? 0),
+    ownerProfileId: row.owner_profile_id ?? null,
+    boardsCount: Number(row.boards_count ?? 0),
+    createdAt: toIso(row.created_at) ?? new Date().toISOString(),
+    updatedAt: toIso(row.updated_at) ?? new Date().toISOString(),
+  };
+}
+
 export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView {
   const size = clampBoardSize(Number(row.width), Number(row.height));
   const boardKind = normalizeBoardKind(row.board_kind);
@@ -203,6 +240,10 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     slug: row.slug,
     title: row.title,
     description: row.description,
+    folderId: row.folder_id ?? null,
+    folderName: row.folder_name ?? null,
+    folderIcon: row.folder_icon ? normalizeFolderIcon(row.folder_icon) : null,
+    folderColor: row.folder_color ? normalizeFolderColor(row.folder_color) : null,
     boardKind,
     boardMode,
     semanticKind: normalizeBoardSemanticKind(row.semantic_kind),
@@ -211,6 +252,7 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     timelineAppearance: normalizeTimelineAppearance(row.timeline_appearance),
     filterPresets: normalizeFilterPresets(row.filter_presets),
     desktopConfig: normalizeDesktopConfig(row.desktop_config, size.width, size.height),
+    simpleBoards: normalizeSimpleBoards(row.simple_boards, size.width, size.height),
     flowId: row.flow_id ?? null,
     width: size.width,
     height: size.height,

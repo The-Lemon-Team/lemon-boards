@@ -4,11 +4,23 @@
  * runner; `prisma/schema.prisma` mirrors this file for documentation).
  */
 export const BOARDS_TABLE_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS board_folders (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT '📁',
+    color TEXT NOT NULL DEFAULT '#7c3aed',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    owner_profile_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
   `CREATE TABLE IF NOT EXISTS boards (
     id TEXT PRIMARY KEY,
     slug TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,
     description TEXT,
+    folder_id TEXT REFERENCES board_folders(id) ON DELETE SET NULL,
     width INTEGER NOT NULL DEFAULT 1920,
     height INTEGER NOT NULL DEFAULT 1080,
     style JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -29,6 +41,7 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     timeline_appearance JSONB NOT NULL DEFAULT '{}'::jsonb,
     filter_presets JSONB NOT NULL DEFAULT '[]'::jsonb,
     desktop_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    simple_boards JSONB NOT NULL DEFAULT '[]'::jsonb,
     flow_id TEXT,
     timelines_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     timelines_board_id TEXT,
@@ -152,7 +165,9 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS timeline_appearance JSONB NOT NULL DEFAULT '{}'::jsonb`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS filter_presets JSONB NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS desktop_config JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS simple_boards JSONB NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE boards ADD COLUMN IF NOT EXISTS flow_id TEXT`,
+  `ALTER TABLE boards ADD COLUMN IF NOT EXISTS folder_id TEXT REFERENCES board_folders(id) ON DELETE SET NULL`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS title TEXT`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS semantic_type TEXT NOT NULL DEFAULT 'thought'`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS mood_emoji TEXT`,
@@ -228,6 +243,8 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_board_members_profile ON board_members(profile_id)`,
   `CREATE INDEX IF NOT EXISTS idx_board_favorites_profile ON board_favorites(profile_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_boards_owner ON boards(owner_profile_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_boards_folder ON boards(folder_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_folders_sort ON board_folders(sort_order, name)`,
   `UPDATE board_notes
    SET date_key = to_char(COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
        time = to_char(COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow', 'HH24:MI'),

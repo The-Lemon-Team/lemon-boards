@@ -30,6 +30,7 @@ import {
   NoteStyle,
   NoteWeatherSnapshot,
   NoteWorldMomentSnapshot,
+  SimpleBoardTab,
   TimelineAppearanceConfig,
   TowerElement,
   WorkstationUser,
@@ -117,6 +118,11 @@ export class CreateBoardDto {
 
   @ApiPropertyOptional({ enum: BOARD_MODE_VALUES, description: 'Board view mode' })
   @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  folderId?: string | null;
+
+  @IsOptional()
   @IsIn(BOARD_MODE_VALUES)
   boardMode?: BoardMode;
 
@@ -148,6 +154,11 @@ export class CreateBoardDto {
   @IsOptional()
   @IsObject()
   desktopConfig?: BoardDesktopConfig;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(16)
+  simpleBoards?: SimpleBoardTab[];
 
   @IsOptional()
   @IsString()
@@ -244,6 +255,11 @@ export class UpdateBoardDto {
   description?: string | null;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  folderId?: string | null;
+
+  @IsOptional()
   @IsIn(BOARD_MODE_VALUES)
   boardMode?: BoardMode;
 
@@ -273,6 +289,11 @@ export class UpdateBoardDto {
   @IsOptional()
   @IsObject()
   desktopConfig?: BoardDesktopConfig;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(16)
+  simpleBoards?: SimpleBoardTab[];
 
   @IsOptional()
   @IsString()
@@ -365,6 +386,64 @@ export class FavoriteBoardDto {
   @IsOptional()
   @IsBoolean()
   favorite?: boolean;
+}
+
+export class AssignBoardFolderDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  folderId?: string | null;
+}
+
+export class CreateBoardFolderDto {
+  @IsString()
+  @Length(1, 80)
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { message: 'slug must be kebab-case latin' })
+  @Length(2, 48)
+  slug?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  icon?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  color?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(-1000)
+  @Max(10000)
+  sortOrder?: number;
+}
+
+export class UpdateBoardFolderDto {
+  @IsOptional()
+  @IsString()
+  @Length(1, 80)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  icon?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  color?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(-1000)
+  @Max(10000)
+  sortOrder?: number;
 }
 
 export class CreateBoardFromTimelinesDto {
