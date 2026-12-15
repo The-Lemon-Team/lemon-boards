@@ -85,6 +85,7 @@ export class BoardChatDockComponent {
     this.media.set([]);
     this.send.emit({
       ...event,
+      actorId: (event as BoardChatSendEvent).actorId ?? this.selectedActorId(),
       media: media.length ? media : undefined,
     });
   }

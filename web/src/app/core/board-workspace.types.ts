@@ -87,9 +87,10 @@ export function buildCenterComposerRequest(
   };
 }
 
-export interface BoardChatSendEvent extends ChatSendEvent {
+export type BoardChatSendEvent = ChatSendEvent & {
   media?: CreateNoteMediaInput[];
-}
+  actorId?: string | null;
+};
 
 export function extractTodoItemsFromText(raw: string): Array<{ title: string }> {
   return raw
