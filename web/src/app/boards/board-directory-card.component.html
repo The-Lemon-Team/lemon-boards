@@ -101,25 +101,59 @@
 
     @if (folders().length > 0) {
       <div
-        class="relative z-20 mt-1.5 flex items-center gap-1 border-t border-slate-500/15 pt-1.5"
+        class="relative z-20 mt-1.5 border-t border-slate-500/15 pt-1.5"
         (click)="$event.stopPropagation()"
         (keydown)="$event.stopPropagation()"
       >
-        <span class="text-[10px] opacity-80" aria-hidden="true">{{ currentFolder()?.icon || '📂' }}</span>
-        <select
-          class="min-w-0 flex-1 cursor-pointer truncate rounded-md bg-transparent text-[10px] font-semibold outline-none opacity-80 hover:opacity-100"
-          [value]="board().folderId ?? ''"
-          aria-label="Папка доски"
-          title="Переместить доску в папку"
-          (change)="onFolderSelect($event)"
-        >
-          <option value="">Без папки</option>
-          @for (folder of folders(); track folder.id) {
-            <option [value]="folder.id" [selected]="folder.id === board().folderId">
-              {{ folder.icon }} {{ folder.name }}
-            </option>
+        <div class="flex flex-wrap items-center gap-1">
+          @if (assignedFolders().length > 0) {
+            @for (folder of assignedFolders().slice(0, 2); track folder.id) {
+              <span
+                class="inline-flex max-w-[100px] items-center gap-0.5 truncate rounded-md px-1.5 py-0.5 text-[9.5px] font-semibold"
+                [style.background]="folder.color + '22'"
+                [style.color]="folder.color"
+              >
+                <span>{{ folder.icon }}</span>
+                <span class="truncate">{{ folder.name }}</span>
+              </span>
+            }
+            @if (assignedFolders().length > 2) {
+              <span class="rounded-md bg-slate-500/15 px-1 py-0.5 text-[9px] font-bold opacity-80">
+                +{{ assignedFolders().length - 2 }}
+              </span>
+            }
+          } @else {
+            <span class="text-[9.5px] opacity-65">📂 Без папки</span>
           }
-        </select>
+          <button
+            type="button"
+            class="ml-auto rounded-md border border-slate-500/20 px-1.5 py-0.5 text-[9.5px] font-semibold opacity-75 transition hover:opacity-100"
+            (click)="togglePicker($event)"
+            [attr.aria-expanded]="pickerOpen()"
+            title="Назначить папки"
+          >
+            {{ pickerOpen() ? 'Готово' : 'Папки ▾' }}
+          </button>
+        </div>
+
+        @if (pickerOpen()) {
+          <div class="mt-1.5 flex flex-wrap gap-1 pt-1">
+            @for (folder of folders(); track folder.id) {
+              @let active = isInFolder(folder.id);
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-semibold transition"
+                [style.border-color]="active ? folder.color : null"
+                [style.background]="active ? folder.color + '22' : null"
+                [style.color]="active ? folder.color : null"
+                (click)="toggleFolder($event, folder.id)"
+              >
+                <span>{{ active ? '✓' : folder.icon }}</span>
+                <span>{{ folder.name }}</span>
+              </button>
+            }
+          </div>
+        }
       </div>
     }
   </div>

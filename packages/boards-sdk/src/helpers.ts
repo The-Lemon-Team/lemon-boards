@@ -310,11 +310,23 @@ const PATTERNS = ['grid', 'dots', 'waves', 'stars', 'none'] as const;
 const DECORATIONS = ['city', 'clouds', 'leaves', 'sun', 'stars', 'none'] as const;
 const SAFE_POSTER_URL_RE = /^(?:\/(?!\/)|https?:\/\/)/i;
 
+export const BOARD_LOGO_ICON_PRESETS: readonly string[] = [
+  '🍋', '🚀', '💡', '🎨', '📓', '⚙️', '🌍', '💨', '🧬', '🔥',
+  '🛡️', '📦', '🧠', '💬', '🎬', '🎵', '📌', '🖥️', '🏠', '⭐',
+];
+
 export function sanitizePosterUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > 500) return null;
   return SAFE_POSTER_URL_RE.test(trimmed) ? trimmed : null;
+}
+
+export function sanitizeBoardIcon(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, 16);
 }
 
 /** Coerces any partial/legacy board style into a complete, safe config. */
@@ -343,6 +355,8 @@ export function normalizeBoardStyle(input?: Partial<BoardStyleConfig> | null): B
     isDark: input?.isDark ?? base.isDark,
     decorations: decorations.length > 0 ? decorations : base.decorations,
     posterUrl: sanitizePosterUrl(input?.posterUrl),
+    icon: sanitizeBoardIcon(input?.icon),
+    logoUrl: sanitizePosterUrl(input?.logoUrl),
   };
 }
 

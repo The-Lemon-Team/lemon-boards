@@ -78,8 +78,11 @@ export class BoardsController {
   }
 
   @Patch(':slug/folder')
-  @ApiOperation({ summary: 'Assign or remove a board folder (pass null to unassign)' })
+  @ApiOperation({ summary: 'Assign or remove board folders (supports folderIds array or folderId)' })
   setFolder(@Param('slug') slug: string, @Body() dto: AssignBoardFolderDto, @Req() req: Request) {
+    if (dto.folderIds !== undefined) {
+      return this.boards.setFolder(slug, dto.folderIds, resolveIdentity(req));
+    }
     return this.boards.setFolder(slug, dto.folderId ?? null, resolveIdentity(req));
   }
 

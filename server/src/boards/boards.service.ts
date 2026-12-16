@@ -76,10 +76,15 @@ export class BoardsService {
       .filter((row) => !opts.favoriteOnly || Boolean(row.is_favorite))
       .filter((row) => {
         if (opts.folderId === undefined) return true;
+        const ids = Array.isArray(row.folder_ids) && row.folder_ids.length
+          ? row.folder_ids
+          : row.folder_id
+            ? [row.folder_id]
+            : [];
         if (opts.folderId === null || opts.folderId === 'none' || opts.folderId === '__none__') {
-          return !row.folder_id;
+          return ids.length === 0;
         }
-        return row.folder_id === opts.folderId;
+        return ids.includes(opts.folderId);
       })
       .filter((row) => this.access.canView(row, byBoard.get(row.id) ?? [], identity))
       .map((row) => mapBoardRow(row, byBoard.get(row.id) ?? []));
@@ -107,7 +112,13 @@ export class BoardsService {
     const now = new Date().toISOString();
     const boardId = `board-${randomUUID()}`;
 
-    const folderId = await this.resolveFolderId(dto.folderId);
+    const folderIds =
+      dto.folderIds !== undefined
+        ? await this.resolveFolderIds(dto.folderIds)
+        : dto.folderId !== undefined
+          ? await this.resolveFolderIds(dto.folderId ? [dto.folderId] : [])
+          : [];
+    const folderId = folderIds[0] ?? null;
 
     await this.repo.createBoard({
       id: boardId,
@@ -157,6 +168,10 @@ export class BoardsService {
       canPin: true,
       addedByProfileId: identity.profileId,
     });
+
+    if (folderIds.length > 0) {
+      await this.repo.setBoardFolders(boardId, folderIds);
+    }
 
     if (dto.isFavorite) {
       await this.repo.setBoardFavorite(boardId, identity.profileId, true);
@@ -298,7 +313,15 @@ export class BoardsService {
 
     if (dto.title !== undefined) fields.title = dto.title.trim();
     if (dto.description !== undefined) fields.description = dto.description?.trim() || null;
-    if (dto.folderId !== undefined) fields.folder_id = await this.resolveFolderId(dto.folderId);
+    if (dto.folderIds !== undefined) {
+      const resolved = await this.resolveFolderIds(dto.folderIds);
+      await this.repo.setBoardFolders(context.row.id, resolved);
+      fields.folder_id = resolved[0] ?? null;
+    } else if (dto.folderId !== undefined) {
+      const resolved = await this.resolveFolderIds(dto.folderId ? [dto.folderId] : []);
+      await this.repo.setBoardFolders(context.row.id, resolved);
+      fields.folder_id = resolved[0] ?? null;
+    }
     if (dto.boardMode !== undefined) fields.board_mode = normalizeBoardMode(dto.boardMode);
     if (dto.semanticKind !== undefined) fields.semantic_kind = normalizeBoardSemanticKind(dto.semanticKind);
     if (dto.hashtags !== undefined) fields.hashtags = normalizeTags(dto.hashtags);
@@ -336,7 +359,12 @@ export class BoardsService {
       const requested = dto.style as Partial<BoardStyleConfig>;
       // A new preset brings its own gradient / dark flag; partial tweaks merge with the current style.
       const mergedStyle: Partial<BoardStyleConfig> = requested.preset
-        ? { posterUrl: context.view.style.posterUrl ?? null, ...requested }
+        ? {
+            posterUrl: context.view.style.posterUrl ?? null,
+            icon: context.view.style.icon ?? null,
+            logoUrl: context.view.style.logoUrl ?? null,
+            ...requested,
+          }
         : { ...context.view.style, ...requested };
       fields.style = normalizeBoardStyle(mergedStyle);
     }
@@ -375,10 +403,20 @@ export class BoardsService {
     return mapBoardRow(row, context.members);
   }
 
-  async setFolder(slug: string, folderId: string | null | undefined, identity: RequestIdentity): Promise<BoardView> {
+  async setFolder(
+    slug: string,
+    folderIdOrIds: string | string[] | null | undefined,
+    identity: RequestIdentity,
+  ): Promise<BoardView> {
     const context = await this.access.requireBoard(slug, identity, 'post');
-    const resolved = await this.resolveFolderId(folderId ?? null);
-    const updated = await this.repo.updateBoard(context.row.id, { folder_id: resolved }, identity.profileId);
+    const rawList = Array.isArray(folderIdOrIds)
+      ? folderIdOrIds
+      : folderIdOrIds
+        ? [folderIdOrIds]
+        : [];
+    const resolved = await this.resolveFolderIds(rawList);
+    await this.repo.setBoardFolders(context.row.id, resolved);
+    const updated = await this.repo.findBoardById(context.row.id, identity.profileId);
     if (!updated) throw new NotFoundException('Доска не найдена');
     return mapBoardRow(updated, context.members);
   }
@@ -393,8 +431,9 @@ export class BoardsService {
     ]);
     const visibleCounts = new Map<string, number>();
     for (const board of visibleBoards) {
-      if (board.folderId) {
-        visibleCounts.set(board.folderId, (visibleCounts.get(board.folderId) ?? 0) + 1);
+      const ids = board.folderIds?.length ? board.folderIds : board.folderId ? [board.folderId] : [];
+      for (const fid of ids) {
+        visibleCounts.set(fid, (visibleCounts.get(fid) ?? 0) + 1);
       }
     }
     return folders.map((row) => ({
@@ -467,6 +506,19 @@ export class BoardsService {
     const found = (await this.repo.findFolderById(clean)) ?? (await this.repo.findFolderBySlug(clean));
     if (!found) throw new BadRequestException(`Папка '${clean}' не найдена`);
     return found.id;
+  }
+
+  private async resolveFolderIds(rawList: string[]): Promise<string[]> {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of rawList) {
+      const id = await this.resolveFolderId(raw);
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
   }
 
   /** Creates/links a TimeLine board on demand and persists the refs on the board row. */

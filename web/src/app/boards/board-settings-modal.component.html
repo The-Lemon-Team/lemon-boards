@@ -41,20 +41,26 @@
         ></textarea>
         @if (folders().length > 0) {
           <div>
-            <label class="bs-label" for="settings-folder">Папка (тема)</label>
-            <select
-              id="settings-folder"
-              class="bs-input"
-              [value]="folderId()"
-              (change)="setFolder($event)"
-            >
-              <option value="">Без папки</option>
+            <p class="bs-label">Папки (можно несколько)</p>
+            <div class="mt-1 flex flex-wrap gap-1.5">
               @for (folder of folders(); track folder.id) {
-                <option [value]="folder.id" [selected]="folder.id === folderId()">
-                  {{ folder.icon }} {{ folder.name }}
-                </option>
+                @let active = folderIds().includes(folder.id);
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition"
+                  [class.border-violet-500]="active"
+                  [class.bg-violet-50]="active"
+                  [class.text-violet-900]="active"
+                  [class.border-slate-200]="!active"
+                  [class.bg-white]="!active"
+                  [class.text-text-muted]="!active"
+                  (click)="toggleFolder(folder.id)"
+                >
+                  <span>{{ active ? '✓' : folder.icon }}</span>
+                  <span>{{ folder.name }}</span>
+                </button>
               }
-            </select>
+            </div>
           </div>
         }
       </section>

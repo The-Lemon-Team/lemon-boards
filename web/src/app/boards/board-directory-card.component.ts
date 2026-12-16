@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { BoardFolderView, BoardView } from '@lemon/boards-sdk';
+import { BoardFolderRef, BoardFolderView, BoardView } from '@lemon/boards-sdk';
 import { relativeTime } from '../core/board-style.utils';
 
 export function boardModeBadge(board: BoardView): { icon: string; label: string } {
@@ -36,14 +36,26 @@ export class BoardDirectoryCardComponent {
   readonly open = output<BoardView>();
   readonly favoriteToggle = output<BoardView>();
   readonly posterDownload = output<BoardView>();
-  readonly folderAssign = output<{ board: BoardView; folderId: string | null }>();
+  readonly folderAssign = output<{ board: BoardView; folderIds: string[] }>();
+
+  readonly pickerOpen = signal(false);
 
   readonly badge = computed(() => boardModeBadge(this.board()));
   readonly updatedLabel = computed(() => relativeTime(this.board().updatedAt));
-  readonly currentFolder = computed(() => {
-    const id = this.board().folderId;
-    if (!id) return null;
-    return this.folders().find((f) => f.id === id) ?? null;
+  readonly boardFolderIds = computed(() => {
+    const b = this.board();
+    if (Array.isArray(b.folderIds) && b.folderIds.length > 0) return b.folderIds;
+    return b.folderId ? [b.folderId] : [];
+  });
+  readonly assignedFolders = computed<BoardFolderRef[]>(() => {
+    const b = this.board();
+    if (Array.isArray(b.folders) && b.folders.length > 0) return b.folders;
+    const ids = this.boardFolderIds();
+    const all = this.folders();
+    return ids
+      .map((id) => all.find((f) => f.id === id))
+      .filter((f): f is BoardFolderView => Boolean(f))
+      .map((f) => ({ id: f.id, name: f.name, icon: f.icon, color: f.color }));
   });
 
   onFavoriteClick(event: Event): void {
@@ -56,9 +68,21 @@ export class BoardDirectoryCardComponent {
     this.posterDownload.emit(this.board());
   }
 
-  onFolderSelect(event: Event): void {
+  togglePicker(event: Event): void {
     event.stopPropagation();
-    const raw = (event.target as HTMLSelectElement).value;
-    this.folderAssign.emit({ board: this.board(), folderId: raw ? raw : null });
+    this.pickerOpen.update((v) => !v);
+  }
+
+  isInFolder(folderId: string): boolean {
+    return this.boardFolderIds().includes(folderId);
+  }
+
+  toggleFolder(event: Event, folderId: string): void {
+    event.stopPropagation();
+    const current = this.boardFolderIds();
+    const next = current.includes(folderId)
+      ? current.filter((id) => id !== folderId)
+      : [...current, folderId];
+    this.folderAssign.emit({ board: this.board(), folderIds: next });
   }
 }

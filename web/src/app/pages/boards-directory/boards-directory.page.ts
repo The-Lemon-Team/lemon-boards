@@ -87,13 +87,21 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
   readonly nightFactor = this.appTheme.nightFactor;
   readonly backdropOrb = computed(() => computeCelestialOrb(this.isDark() ? 0 : 720, 0, 24));
 
+  private boardFolderIds(board: BoardView): string[] {
+    if (Array.isArray(board.folderIds) && board.folderIds.length > 0) {
+      return board.folderIds;
+    }
+    return board.folderId ? [board.folderId] : [];
+  }
+
   readonly filteredBoards = computed(() => {
     const query = this.search().trim().toLowerCase();
     const filter = this.filterMode();
     const folderFilter = this.selectedFolderId();
     return this.boards().filter((board) => {
-      if (folderFilter === '__none__' && board.folderId) return false;
-      if (folderFilter !== 'ALL' && folderFilter !== '__none__' && board.folderId !== folderFilter) {
+      const fIds = this.boardFolderIds(board);
+      if (folderFilter === '__none__' && fIds.length > 0) return false;
+      if (folderFilter !== 'ALL' && folderFilter !== '__none__' && !fIds.includes(folderFilter)) {
         return false;
       }
       if (filter === 'FAVORITES' && !board.isFavorite) return false;
@@ -101,7 +109,8 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
       if (filter === 'PRIVATE' && board.privacy !== 'PRIVATE') return false;
       if (filter === 'DIARY' && board.boardMode !== 'DIARY' && board.boardKind !== 'TIMELINE') return false;
       if (!query) return true;
-      const haystack = `${board.title} ${board.description ?? ''} ${board.slug} ${board.folderName ?? ''}`.toLowerCase();
+      const folderNames = (board.folders ?? []).map((f) => f.name).join(' ');
+      const haystack = `${board.title} ${board.description ?? ''} ${board.slug} ${board.folderName ?? ''} ${folderNames}`.toLowerCase();
       return haystack.includes(query);
     });
   });
@@ -110,8 +119,11 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
     const counts = new Map<string, number>();
     let uncategorized = 0;
     for (const board of this.boards()) {
-      if (board.folderId) {
-        counts.set(board.folderId, (counts.get(board.folderId) ?? 0) + 1);
+      const fIds = this.boardFolderIds(board);
+      if (fIds.length > 0) {
+        for (const fId of fIds) {
+          counts.set(fId, (counts.get(fId) ?? 0) + 1);
+        }
       } else {
         uncategorized += 1;
       }
@@ -188,11 +200,21 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
         });
         this.folders.update((list) => list.map((f) => (f.id === updated.id ? updated : f)));
         this.boards.update((list) =>
-          list.map((b) =>
-            b.folderId === updated.id
-              ? { ...b, folderName: updated.name, folderIcon: updated.icon, folderColor: updated.color }
-              : b,
-          ),
+          list.map((b) => {
+            const folders = (b.folders ?? []).map((f) =>
+              f.id === updated.id ? { ...f, name: updated.name, icon: updated.icon, color: updated.color } : f,
+            );
+            const primary = b.folderId === updated.id;
+            return primary || folders.some((f) => f.id === updated.id)
+              ? {
+                  ...b,
+                  folders,
+                  folderName: primary ? updated.name : b.folderName,
+                  folderIcon: primary ? updated.icon : b.folderIcon,
+                  folderColor: primary ? updated.color : b.folderColor,
+                }
+              : b;
+          }),
         );
         this.toast.success(`Папка «${updated.name}» обновлена`);
       } else {
@@ -220,11 +242,20 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
       await this.api.deleteFolder(folder.id);
       this.folders.update((list) => list.filter((f) => f.id !== folder.id));
       this.boards.update((list) =>
-        list.map((b) =>
-          b.folderId === folder.id
-            ? { ...b, folderId: null, folderName: null, folderIcon: null, folderColor: null }
-            : b,
-        ),
+        list.map((b) => {
+          const nextIds = this.boardFolderIds(b).filter((id) => id !== folder.id);
+          const nextFolders = (b.folders ?? []).filter((f) => f.id !== folder.id);
+          const first = nextFolders[0] ?? null;
+          return {
+            ...b,
+            folderIds: nextIds,
+            folders: nextFolders,
+            folderId: first?.id ?? null,
+            folderName: first?.name ?? null,
+            folderIcon: first?.icon ?? null,
+            folderColor: first?.color ?? null,
+          };
+        }),
       );
       if (this.selectedFolderId() === folder.id) {
         this.selectedFolderId.set('ALL');
@@ -240,30 +271,41 @@ export class BoardsDirectoryPage implements OnInit, OnDestroy {
     }
   }
 
-  async assignBoardFolder(board: BoardView, folderId: string | null): Promise<void> {
-    if ((board.folderId ?? null) === folderId) return;
+  async assignBoardFolders(board: BoardView, folderIds: string[]): Promise<void> {
+    const uniqueIds = Array.from(new Set(folderIds.map((id) => id.trim()).filter(Boolean)));
+    const prevIds = this.boardFolderIds(board);
+    if (uniqueIds.length === prevIds.length && uniqueIds.every((id, idx) => id === prevIds[idx])) {
+      return;
+    }
     const prevBoard = board;
-    const targetFolder = folderId ? this.folders().find((f) => f.id === folderId) ?? null : null;
+    const allFolders = this.folders();
+    const matchedFolders = uniqueIds
+      .map((id) => allFolders.find((f) => f.id === id))
+      .filter((f): f is BoardFolderView => Boolean(f))
+      .map((f) => ({ id: f.id, name: f.name, icon: f.icon, color: f.color }));
+    const first = matchedFolders[0] ?? null;
     this.boards.update((list) =>
       list.map((item) =>
         item.id === board.id
           ? {
               ...item,
-              folderId,
-              folderName: targetFolder?.name ?? null,
-              folderIcon: targetFolder?.icon ?? null,
-              folderColor: targetFolder?.color ?? null,
+              folderIds: uniqueIds,
+              folders: matchedFolders,
+              folderId: first?.id ?? null,
+              folderName: first?.name ?? null,
+              folderIcon: first?.icon ?? null,
+              folderColor: first?.color ?? null,
             }
           : item,
       ),
     );
     try {
-      const updated = await this.api.setBoardFolder(board.slug, folderId);
+      const updated = await this.api.setBoardFolders(board.slug, uniqueIds);
       this.boards.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
       this.toast.success(
-        targetFolder
-          ? `Доска «${board.title}» → ${targetFolder.icon} ${targetFolder.name}`
-          : `Доска «${board.title}» убрана из папки`,
+        matchedFolders.length > 0
+          ? `Доска «${board.title}» → ${matchedFolders.map((f) => `${f.icon} ${f.name}`).join(', ')}`
+          : `Доска «${board.title}» убрана из папок`,
       );
     } catch (err) {
       this.boards.update((list) => list.map((item) => (item.id === board.id ? prevBoard : item)));

@@ -242,9 +242,19 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_board_cross_links_target ON board_cross_links(target_note_id)`,
   `CREATE INDEX IF NOT EXISTS idx_board_members_profile ON board_members(profile_id)`,
   `CREATE INDEX IF NOT EXISTS idx_board_favorites_profile ON board_favorites(profile_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS board_folder_items (
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    folder_id TEXT NOT NULL REFERENCES board_folders(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (board_id, folder_id)
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_boards_owner ON boards(owner_profile_id)`,
   `CREATE INDEX IF NOT EXISTS idx_boards_folder ON boards(folder_id)`,
   `CREATE INDEX IF NOT EXISTS idx_board_folders_sort ON board_folders(sort_order, name)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_folder_items_folder ON board_folder_items(folder_id)`,
+  `INSERT INTO board_folder_items (board_id, folder_id)
+   SELECT id, folder_id FROM boards WHERE folder_id IS NOT NULL
+   ON CONFLICT (board_id, folder_id) DO NOTHING`,
   `UPDATE board_notes
    SET date_key = to_char(COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'),
        time = to_char(COALESCE(occurred_at, created_at) AT TIME ZONE 'Europe/Moscow', 'HH24:MI'),

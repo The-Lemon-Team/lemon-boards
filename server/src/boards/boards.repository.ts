@@ -57,6 +57,28 @@ export class BoardsRepository {
       fld.name AS folder_name,
       fld.icon AS folder_icon,
       fld.color AS folder_color,
+      COALESCE(
+        ARRAY(
+          SELECT bfi.folder_id
+          FROM board_folder_items bfi
+          JOIN board_folders f2 ON f2.id = bfi.folder_id
+          WHERE bfi.board_id = b.id
+          ORDER BY f2.sort_order ASC, f2.name ASC, bfi.created_at ASC
+        ),
+        '{}'::text[]
+      ) AS folder_ids,
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object('id', f2.id, 'name', f2.name, 'icon', f2.icon, 'color', f2.color)
+            ORDER BY f2.sort_order ASC, f2.name ASC, bfi.created_at ASC
+          )
+          FROM board_folder_items bfi
+          JOIN board_folders f2 ON f2.id = bfi.folder_id
+          WHERE bfi.board_id = b.id
+        ),
+        '[]'::json
+      ) AS folders_json,
       (bf.profile_id IS NOT NULL) AS is_favorite,
       bf.created_at AS favorited_at,
       (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS notes_count,
@@ -108,7 +130,13 @@ export class BoardsRepository {
   async listFolders(): Promise<BoardFolderRow[]> {
     const res = await this.db.query<BoardFolderRow>(
       `SELECT f.*,
-              (SELECT COUNT(*) FROM boards b WHERE b.folder_id = f.id AND b.is_archived = FALSE) AS boards_count
+              (
+                SELECT COUNT(DISTINCT b.id)
+                FROM boards b
+                LEFT JOIN board_folder_items bfi ON bfi.board_id = b.id AND bfi.folder_id = f.id
+                WHERE b.is_archived = FALSE
+                  AND (b.folder_id = f.id OR bfi.folder_id IS NOT NULL)
+              ) AS boards_count
        FROM board_folders f
        ORDER BY f.sort_order ASC, f.name ASC, f.created_at ASC`,
     );
@@ -118,7 +146,13 @@ export class BoardsRepository {
   async findFolderById(id: string): Promise<BoardFolderRow | null> {
     const res = await this.db.query<BoardFolderRow>(
       `SELECT f.*,
-              (SELECT COUNT(*) FROM boards b WHERE b.folder_id = f.id AND b.is_archived = FALSE) AS boards_count
+              (
+                SELECT COUNT(DISTINCT b.id)
+                FROM boards b
+                LEFT JOIN board_folder_items bfi ON bfi.board_id = b.id AND bfi.folder_id = f.id
+                WHERE b.is_archived = FALSE
+                  AND (b.folder_id = f.id OR bfi.folder_id IS NOT NULL)
+              ) AS boards_count
        FROM board_folders f
        WHERE f.id = $1`,
       [id],
@@ -129,12 +163,34 @@ export class BoardsRepository {
   async findFolderBySlug(slug: string): Promise<BoardFolderRow | null> {
     const res = await this.db.query<BoardFolderRow>(
       `SELECT f.*,
-              (SELECT COUNT(*) FROM boards b WHERE b.folder_id = f.id AND b.is_archived = FALSE) AS boards_count
+              (
+                SELECT COUNT(DISTINCT b.id)
+                FROM boards b
+                LEFT JOIN board_folder_items bfi ON bfi.board_id = b.id AND bfi.folder_id = f.id
+                WHERE b.is_archived = FALSE
+                  AND (b.folder_id = f.id OR bfi.folder_id IS NOT NULL)
+              ) AS boards_count
        FROM board_folders f
        WHERE f.slug = $1`,
       [slug],
     );
     return res.rows[0] ?? null;
+  }
+
+  async setBoardFolders(boardId: string, folderIds: string[]): Promise<void> {
+    await this.db.query('DELETE FROM board_folder_items WHERE board_id = $1', [boardId]);
+    for (const folderId of folderIds) {
+      await this.db.query(
+        `INSERT INTO board_folder_items (board_id, folder_id)
+         VALUES ($1, $2)
+         ON CONFLICT (board_id, folder_id) DO NOTHING`,
+        [boardId, folderId],
+      );
+    }
+    await this.db.query(
+      'UPDATE boards SET folder_id = $2, updated_at = NOW() WHERE id = $1',
+      [boardId, folderIds[0] ?? null],
+    );
   }
 
   async folderSlugExists(slug: string): Promise<boolean> {

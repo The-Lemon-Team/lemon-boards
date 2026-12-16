@@ -156,20 +156,26 @@
         </label>
 
         @if (folders().length > 0) {
-          <label class="mt-3 block text-[11px] font-semibold uppercase tracking-wide text-text-dim" for="board-folder">Папка (тема)</label>
-          <select
-            id="board-folder"
-            class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] text-text-main outline-none focus:border-violet-300"
-            [value]="selectedFolderId()"
-            (change)="setFolder($event)"
-          >
-            <option value="">Без папки</option>
+          <p class="mt-3 text-[11px] font-semibold uppercase tracking-wide text-text-dim">Папки (можно несколько)</p>
+          <div class="mt-1.5 flex flex-wrap gap-1.5">
             @for (folder of folders(); track folder.id) {
-              <option [value]="folder.id" [selected]="folder.id === selectedFolderId()">
-                {{ folder.icon }} {{ folder.name }}
-              </option>
+              @let active = selectedFolderIds().includes(folder.id);
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition"
+                [class.border-violet-500]="active"
+                [class.bg-violet-50]="active"
+                [class.text-violet-900]="active"
+                [class.border-slate-200]="!active"
+                [class.bg-white]="!active"
+                [class.text-text-muted]="!active"
+                (click)="toggleFolder(folder.id)"
+              >
+                <span>{{ active ? '✓' : folder.icon }}</span>
+                <span>{{ folder.name }}</span>
+              </button>
             }
-          </select>
+          </div>
         }
 
         <label class="mt-3 block text-[11px] font-semibold uppercase tracking-wide text-text-dim" for="default-actor">Персонаж по умолчанию</label>

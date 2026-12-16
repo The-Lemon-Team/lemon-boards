@@ -39,7 +39,7 @@ export class BoardSettingsModalComponent implements OnInit {
 
   readonly title = signal('');
   readonly description = signal('');
-  readonly folderId = signal<string>('');
+  readonly folderIds = signal<string[]>([]);
   readonly folders = signal<BoardFolderView[]>([]);
   readonly preset = signal<BoardThemePreset>('pastel-day');
   readonly posterUrl = signal<string | null>(null);
@@ -57,7 +57,12 @@ export class BoardSettingsModalComponent implements OnInit {
     const board = this.board();
     this.title.set(board.title);
     this.description.set(board.description ?? '');
-    this.folderId.set(board.folderId ?? '');
+    const initIds = Array.isArray(board.folderIds) && board.folderIds.length > 0
+      ? board.folderIds
+      : board.folderId
+        ? [board.folderId]
+        : [];
+    this.folderIds.set(initIds);
     this.preset.set(board.style.preset);
     this.posterUrl.set(board.style.posterUrl ?? null);
     this.privacy.set(board.privacy);
@@ -69,8 +74,10 @@ export class BoardSettingsModalComponent implements OnInit {
     void this.api.listFolders().then((list) => this.folders.set(list)).catch(() => undefined);
   }
 
-  setFolder(event: Event): void {
-    this.folderId.set((event.target as HTMLSelectElement).value);
+  toggleFolder(folderId: string): void {
+    this.folderIds.update((list) =>
+      list.includes(folderId) ? list.filter((id) => id !== folderId) : [...list, folderId],
+    );
   }
 
   setTitle(event: Event): void {
@@ -110,10 +117,12 @@ export class BoardSettingsModalComponent implements OnInit {
   }
 
   submit(): void {
+    const chosenFolders = this.folderIds();
     const patch: UpdateBoardInput = {
       title: this.title().trim() || this.board().title,
       description: this.description().trim(),
-      folderId: this.folderId().trim() || null,
+      folderId: chosenFolders[0] ?? null,
+      folderIds: chosenFolders,
       style: { preset: this.preset(), posterUrl: this.posterUrl() },
       privacy: this.privacy(),
       allowAgents: this.allowAgents(),

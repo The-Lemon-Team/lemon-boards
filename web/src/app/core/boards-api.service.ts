@@ -108,6 +108,10 @@ export class BoardsApiService {
     return this.request<BoardView>('PATCH', `/boards/${encodeURIComponent(slug)}/folder`, { folderId });
   }
 
+  setBoardFolders(slug: string, folderIds: string[]): Promise<BoardView> {
+    return this.request<BoardView>('PATCH', `/boards/${encodeURIComponent(slug)}/folder`, { folderIds });
+  }
+
   listFolders(): Promise<BoardFolderView[]> {
     return this.request<BoardFolderView[]>('GET', '/board-folders');
   }

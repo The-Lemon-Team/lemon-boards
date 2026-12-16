@@ -1,6 +1,7 @@
 import {
   AccentColor,
   BoardCrossRefView,
+  BoardFolderRef,
   BoardFolderView,
   BoardMemberView,
   BoardNoteMedia,
@@ -62,6 +63,8 @@ export interface BoardRow {
   title: string;
   description: string | null;
   folder_id?: string | null;
+  folder_ids?: string[] | null;
+  folders_json?: unknown;
   folder_name?: string | null;
   folder_icon?: string | null;
   folder_color?: string | null;
@@ -235,15 +238,38 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
   const size = clampBoardSize(Number(row.width), Number(row.height));
   const boardKind = normalizeBoardKind(row.board_kind);
   const boardMode = normalizeBoardMode(row.board_mode, boardKind);
+  const parsedFolders = parseJsonArray<Record<string, unknown>>(row.folders_json, [])
+    .filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string')
+    .map<BoardFolderRef>((f) => ({
+      id: String(f.id),
+      name: String(f.name),
+      icon: normalizeFolderIcon(typeof f.icon === 'string' ? f.icon : null),
+      color: normalizeFolderColor(typeof f.color === 'string' ? f.color : null),
+    }));
+  const rawIds = Array.isArray(row.folder_ids)
+    ? row.folder_ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    : [];
+  const folderIds = rawIds.length
+    ? Array.from(new Set(rawIds))
+    : parsedFolders.length
+      ? parsedFolders.map((f) => f.id)
+      : row.folder_id
+        ? [row.folder_id]
+        : [];
+  const primaryFolder = parsedFolders[0] ?? null;
+  const primaryFolderId = folderIds[0] ?? row.folder_id ?? null;
+
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
     description: row.description,
-    folderId: row.folder_id ?? null,
-    folderName: row.folder_name ?? null,
-    folderIcon: row.folder_icon ? normalizeFolderIcon(row.folder_icon) : null,
-    folderColor: row.folder_color ? normalizeFolderColor(row.folder_color) : null,
+    folderId: primaryFolderId,
+    folderIds,
+    folders: parsedFolders,
+    folderName: primaryFolder?.name ?? row.folder_name ?? null,
+    folderIcon: primaryFolder?.icon ?? (row.folder_icon ? normalizeFolderIcon(row.folder_icon) : null),
+    folderColor: primaryFolder?.color ?? (row.folder_color ? normalizeFolderColor(row.folder_color) : null),
     boardKind,
     boardMode,
     semanticKind: normalizeBoardSemanticKind(row.semantic_kind),

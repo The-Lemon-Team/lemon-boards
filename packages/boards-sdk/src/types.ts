@@ -122,6 +122,10 @@ export interface BoardStyleConfig {
   decorations: BoardDecoration[];
   /** Optional custom or default cover poster URL shown in directory cards and previews. */
   posterUrl?: string | null;
+  /** Optional custom logo emoji / short symbol shown in board lists and headers. */
+  icon?: string | null;
+  /** Optional custom logo image URL shown in board lists, headers and switchers. */
+  logoUrl?: string | null;
 }
 
 export interface BoardMemberView {
@@ -221,12 +225,21 @@ export interface UpdateBoardFolderInput {
   sortOrder?: number;
 }
 
+export interface BoardFolderRef {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+}
+
 export interface BoardView {
   id: string;
   slug: string;
   title: string;
   description: string | null;
   folderId: string | null;
+  folderIds: string[];
+  folders?: BoardFolderRef[];
   folderName?: string | null;
   folderIcon?: string | null;
   folderColor?: string | null;
@@ -400,6 +413,7 @@ export interface CreateBoardInput {
   slug?: string;
   description?: string;
   folderId?: string | null;
+  folderIds?: string[];
   boardMode?: BoardMode;
   semanticKind?: BoardSemanticKind;
   hashtags?: string[];

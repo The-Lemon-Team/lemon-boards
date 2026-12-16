@@ -61,7 +61,7 @@ export class BoardCreateModalComponent {
   readonly allowAgents = signal(true);
   readonly size = signal<BoardSize>('standard');
   readonly defaultActorId = signal<string>('');
-  readonly folderId = signal<string>('');
+  readonly folderIds = signal<string[] | null>(null);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -84,12 +84,19 @@ export class BoardCreateModalComponent {
     this.defaultActorId.set((event.target as HTMLSelectElement).value);
   }
 
-  setFolder(event: Event): void {
-    this.folderId.set((event.target as HTMLSelectElement).value);
+  selectedFolderIds(): string[] {
+    const chosen = this.folderIds();
+    if (chosen !== null) return chosen;
+    const init = this.initialFolderId();
+    return init ? [init] : [];
   }
 
-  selectedFolderId(): string {
-    return this.folderId() || this.initialFolderId() || '';
+  toggleFolder(folderId: string): void {
+    const current = this.selectedFolderIds();
+    const next = current.includes(folderId)
+      ? current.filter((id) => id !== folderId)
+      : [...current, folderId];
+    this.folderIds.set(next);
   }
 
   async submit(): Promise<void> {
@@ -97,11 +104,12 @@ export class BoardCreateModalComponent {
     this.saving.set(true);
     this.error.set(null);
     const dimensions = this.dimensions();
-    const chosenFolder = this.selectedFolderId().trim();
+    const chosenFolders = this.selectedFolderIds();
     const input: CreateBoardInput = {
       title: this.title().trim(),
       description: this.description().trim() || undefined,
-      folderId: chosenFolder || null,
+      folderId: chosenFolders[0] ?? null,
+      folderIds: chosenFolders,
       boardMode: this.boardMode(),
       style: { preset: this.preset(), posterUrl: this.posterUrl() },
       privacy: this.privacy(),

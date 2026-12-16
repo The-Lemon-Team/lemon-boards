@@ -95,6 +95,16 @@ export class BoardStyleDto {
   @IsString()
   @MaxLength(500)
   posterUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  icon?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  logoUrl?: string | null;
 }
 
 export class CreateBoardDto {
@@ -121,6 +131,12 @@ export class CreateBoardDto {
   @IsString()
   @MaxLength(80)
   folderId?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(32)
+  @IsString({ each: true })
+  folderIds?: string[];
 
   @IsOptional()
   @IsIn(BOARD_MODE_VALUES)
@@ -260,6 +276,12 @@ export class UpdateBoardDto {
   folderId?: string | null;
 
   @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(32)
+  @IsString({ each: true })
+  folderIds?: string[];
+
+  @IsOptional()
   @IsIn(BOARD_MODE_VALUES)
   boardMode?: BoardMode;
 
@@ -393,6 +415,12 @@ export class AssignBoardFolderDto {
   @IsString()
   @MaxLength(80)
   folderId?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(32)
+  @IsString({ each: true })
+  folderIds?: string[];
 }
 
 export class CreateBoardFolderDto {
