@@ -1,6 +1,7 @@
 import {
   AccentColor,
   BoardAccessContext,
+  BoardAttachmentItem,
   BoardDesktopConfig,
   BoardDesktopWidget,
   BoardDesktopWidgetKind,
@@ -12,6 +13,7 @@ import {
   BoardMemberRole,
   BoardMode,
   BoardNoteMedia,
+  BoardNoteSort,
   BoardPrivacy,
   BoardPrivacySubject,
   BoardSemanticKind,
@@ -19,6 +21,7 @@ import {
   BoardThemePreset,
   BoardTodoItem,
   BoardTodoStats,
+  NoteLikeCadence,
   NoteMediaKind,
   NoteSemanticType,
   NoteStyle,
@@ -610,6 +613,28 @@ const VALID_WIDGET_KINDS = new Set<BoardDesktopWidgetKind>([
   'FILTER_STACK',
   'MEDIA_GALLERY',
   'WEATHER_SATELLITE',
+  'TOP_LIKED_STACK',
+  'TRASH',
+  'FILES_BOARD',
+]);
+
+const VALID_LIKE_CADENCES = new Set<NoteLikeCadence>([
+  'none',
+  'once',
+  'daily',
+  'weekly',
+  'persistent',
+  'recurring',
+]);
+
+const VALID_NOTE_SORTS = new Set<BoardNoteSort>([
+  'canvas',
+  'recent',
+  'chronological',
+  'likes',
+  'likes_recent',
+  'liked_days',
+  'persistent',
 ]);
 
 function normalizeFilterCriteria(raw: unknown): BoardFilterPresetCriteria {
@@ -618,6 +643,18 @@ function normalizeFilterCriteria(raw: unknown): BoardFilterPresetCriteria {
   const rawActor = typeof src.actorId === 'string' ? src.actorId.trim() : '';
   const rawStyle = typeof src.style === 'string' && NOTE_STYLES.includes(src.style as NoteStyle) ? (src.style as NoteStyle) : null;
   const rawSearch = typeof src.search === 'string' ? src.search.trim().slice(0, 80) : '';
+  const rawMinLikes = Number(src.minLikes);
+  const minLikes = Number.isFinite(rawMinLikes) && rawMinLikes > 0 ? Math.floor(rawMinLikes) : null;
+  const likeCadence =
+    typeof src.likeCadence === 'string' && VALID_LIKE_CADENCES.has(src.likeCadence as NoteLikeCadence)
+      ? (src.likeCadence as NoteLikeCadence)
+      : null;
+  const likedByActorId = typeof src.likedByActorId === 'string' && src.likedByActorId.trim() ? src.likedByActorId.trim() : null;
+  const reactionEmoji = typeof src.reactionEmoji === 'string' && src.reactionEmoji.trim() ? normalizeReactionEmoji(src.reactionEmoji) : null;
+  const sort =
+    typeof src.sort === 'string' && VALID_NOTE_SORTS.has(src.sort as BoardNoteSort)
+      ? (src.sort as BoardNoteSort)
+      : null;
   return {
     tag: rawTag || null,
     actorId: rawActor || null,
@@ -625,6 +662,11 @@ function normalizeFilterCriteria(raw: unknown): BoardFilterPresetCriteria {
     pinnedOnly: Boolean(src.pinnedOnly),
     favoriteOnly: Boolean(src.favoriteOnly),
     search: rawSearch || null,
+    ...(minLikes !== null ? { minLikes } : {}),
+    ...(likeCadence ? { likeCadence } : {}),
+    ...(likedByActorId ? { likedByActorId } : {}),
+    ...(reactionEmoji ? { reactionEmoji } : {}),
+    ...(sort ? { sort } : {}),
   };
 }
 
@@ -647,6 +689,72 @@ export function normalizeFilterPresets(raw: unknown): BoardFilterPreset[] {
       criteria: normalizeFilterCriteria(item.criteria),
     });
     if (out.length >= 24) break;
+  }
+  return out;
+}
+
+const VALID_MEDIA_KINDS = new Set<NoteMediaKind>(['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT']);
+
+export function normalizeBoardAttachments(raw: unknown): BoardAttachmentItem[] {
+  const items = parseJsonArray<Record<string, unknown>>(raw, []);
+  const out: BoardAttachmentItem[] = [];
+  const seen = new Set<string>();
+  for (const entry of items) {
+    if (!entry || typeof entry !== 'object') continue;
+    const url = typeof entry.url === 'string' ? entry.url.trim().slice(0, 1024) : '';
+    if (!url) continue;
+    const rawId = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim().slice(0, 80) : `att-${out.length + 1}`;
+    if (seen.has(rawId)) continue;
+    seen.add(rawId);
+    const mimeType = typeof entry.mimeType === 'string' && entry.mimeType.trim() ? entry.mimeType.trim().slice(0, 140) : null;
+    const rawKind = typeof entry.kind === 'string' ? entry.kind.toUpperCase() : '';
+    const kind: NoteMediaKind = VALID_MEDIA_KINDS.has(rawKind as NoteMediaKind)
+      ? (rawKind as NoteMediaKind)
+      : mediaKindFromMime(mimeType);
+    const filename =
+      typeof entry.filename === 'string' && entry.filename.trim()
+        ? entry.filename.trim().slice(0, 240)
+        : 'attachment';
+    const rawSize = Number(entry.sizeBytes);
+    out.push({
+      id: rawId,
+      mediaAssetId:
+        typeof entry.mediaAssetId === 'string' && entry.mediaAssetId.trim()
+          ? entry.mediaAssetId.trim().slice(0, 120)
+          : null,
+      url,
+      thumbnailUrl:
+        typeof entry.thumbnailUrl === 'string' && entry.thumbnailUrl.trim()
+          ? entry.thumbnailUrl.trim().slice(0, 1024)
+          : null,
+      filename,
+      mimeType,
+      sizeBytes: Number.isFinite(rawSize) && rawSize >= 0 ? Math.round(rawSize) : null,
+      kind,
+      title: typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim().slice(0, 160) : null,
+      description:
+        typeof entry.description === 'string' && entry.description.trim()
+          ? entry.description.trim().slice(0, 400)
+          : null,
+      category:
+        typeof entry.category === 'string' && entry.category.trim()
+          ? entry.category.trim().slice(0, 48)
+          : null,
+      pinned: Boolean(entry.pinned),
+      addedByProfileId:
+        typeof entry.addedByProfileId === 'string' && entry.addedByProfileId.trim()
+          ? entry.addedByProfileId.trim().slice(0, 120)
+          : null,
+      addedByProfileName:
+        typeof entry.addedByProfileName === 'string' && entry.addedByProfileName.trim()
+          ? entry.addedByProfileName.trim().slice(0, 120)
+          : null,
+      createdAt:
+        typeof entry.createdAt === 'string' && entry.createdAt.trim()
+          ? entry.createdAt.trim()
+          : new Date().toISOString(),
+    });
+    if (out.length >= 100) break;
   }
   return out;
 }
@@ -708,9 +816,15 @@ function normalizeWidgetsList(
         ? 'Все Notes'
         : kind === 'FILTER_STACK'
           ? 'Стек по фильтру'
-          : kind === 'MEDIA_GALLERY'
-            ? 'Галерея медиа'
-            : 'Спутник погоды';
+          : kind === 'TOP_LIKED_STACK'
+            ? 'Топ по лайкам'
+            : kind === 'MEDIA_GALLERY'
+              ? 'Галерея медиа'
+              : kind === 'TRASH'
+                ? 'Корзина'
+                : kind === 'FILES_BOARD'
+                  ? 'Файлы доски'
+                  : 'Спутник погоды';
     widgets.push({
       id,
       kind,
@@ -943,4 +1057,84 @@ export function parseJsonArray<T>(raw: unknown, fallback: T[] = []): T[] {
     }
   }
   return fallback;
+}
+
+/* ─────────────────────────── Likes & reactions ─────────────────────────── */
+
+export const DEFAULT_REACTION_EMOJI = '❤️';
+
+export const BOARD_REACTION_PRESETS: readonly string[] = [
+  '❤️', '👍', '👎', '🔥', '🎉', '💡', '🤩', '😂', '🙏', '💎', '🤯', '😢',
+];
+
+/** Normalizes any user-supplied reaction emoji, defaulting to ❤️ when empty. */
+export function normalizeReactionEmoji(raw?: string | null): string {
+  if (typeof raw !== 'string') return DEFAULT_REACTION_EMOJI;
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (!cleaned) return DEFAULT_REACTION_EMOJI;
+  return Array.from(cleaned).slice(0, 8).join('');
+}
+
+function parseDateKeyUtcMs(dateKey: string): number {
+  const clean = dateKey.trim();
+  if (!DATE_KEY_RE.test(clean)) return Number.NaN;
+  return Date.parse(`${clean}T00:00:00Z`);
+}
+
+/**
+ * Classifies how a note has been liked over time (`daily`, `weekly`, `persistent`,
+ * `recurring`, `once`, `none`) based on unique `YYYY-MM-DD` date keys.
+ */
+export function classifyLikeCadence(
+  dateKeys: readonly string[],
+  totalLikes: number = dateKeys.length,
+): { cadence: NoteLikeCadence; likedDaysCount: number; spanDays: number; maxStreakDays: number } {
+  if (totalLikes <= 0 || dateKeys.length === 0) {
+    return { cadence: 'none', likedDaysCount: 0, spanDays: 0, maxStreakDays: 0 };
+  }
+  const uniqueMs = Array.from(
+    new Set(dateKeys.map(parseDateKeyUtcMs).filter((ms) => Number.isFinite(ms))),
+  ).sort((a, b) => a - b);
+
+  if (uniqueMs.length === 0) {
+    return { cadence: 'once', likedDaysCount: 1, spanDays: 1, maxStreakDays: 1 };
+  }
+
+  const likedDaysCount = uniqueMs.length;
+  const DAY_MS = 86_400_000;
+  const spanDays = Math.max(1, Math.round((uniqueMs[uniqueMs.length - 1] - uniqueMs[0]) / DAY_MS) + 1);
+
+  if (likedDaysCount === 1) {
+    return { cadence: 'once', likedDaysCount: 1, spanDays: 1, maxStreakDays: 1 };
+  }
+
+  const gaps: number[] = [];
+  let maxStreakDays = 1;
+  let currentStreak = 1;
+  for (let i = 1; i < uniqueMs.length; i += 1) {
+    const gap = Math.max(1, Math.round((uniqueMs[i] - uniqueMs[i - 1]) / DAY_MS));
+    gaps.push(gap);
+    if (gap === 1) {
+      currentStreak += 1;
+      if (currentStreak > maxStreakDays) maxStreakDays = currentStreak;
+    } else {
+      currentStreak = 1;
+    }
+  }
+
+  const avgGap = gaps.reduce((sum, g) => sum + g, 0) / gaps.length;
+
+  if (maxStreakDays >= 3 || (likedDaysCount >= 3 && avgGap <= 1.5)) {
+    return { cadence: 'daily', likedDaysCount, spanDays, maxStreakDays };
+  }
+  if (
+    (likedDaysCount >= 2 && gaps.every((g) => g >= 4 && g <= 10)) ||
+    (likedDaysCount >= 3 && avgGap >= 4.5 && avgGap <= 9.5)
+  ) {
+    return { cadence: 'weekly', likedDaysCount, spanDays, maxStreakDays };
+  }
+  if (spanDays >= 14) {
+    return { cadence: 'persistent', likedDaysCount, spanDays, maxStreakDays };
+  }
+  return { cadence: 'recurring', likedDaysCount, spanDays, maxStreakDays };
 }

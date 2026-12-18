@@ -15,6 +15,65 @@ export type BoardKind = 'CANVAS' | 'TIMELINE';
 /** Unified presentation & interaction mode of a Lemon Board. */
 export type BoardMode = 'SIMPLE' | 'VERTICAL_TIMELINE' | 'HORIZONTAL_TIMELINE' | 'DIARY' | 'DESKTOP';
 
+export type BoardDesktopWidgetKind =
+  | 'ALL_NOTES_STACK'
+  | 'FILTER_STACK'
+  | 'MEDIA_GALLERY'
+  | 'WEATHER_SATELLITE'
+  | 'TOP_LIKED_STACK'
+  | 'TRASH'
+  | 'FILES_BOARD';
+
+export interface BoardAttachmentItem {
+  id: string;
+  mediaAssetId: string | null;
+  url: string;
+  thumbnailUrl: string | null;
+  filename: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  kind: NoteMediaKind;
+  title: string | null;
+  description: string | null;
+  category: string | null;
+  pinned: boolean;
+  addedByProfileId: string | null;
+  addedByProfileName: string | null;
+  createdAt: string;
+}
+
+export interface CreateBoardAttachmentInput {
+  id?: string;
+  mediaAssetId?: string | null;
+  url: string;
+  thumbnailUrl?: string | null;
+  filename: string;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  kind?: NoteMediaKind;
+  title?: string | null;
+  description?: string | null;
+  category?: string | null;
+  pinned?: boolean;
+}
+
+export interface UpdateBoardAttachmentInput {
+  title?: string | null;
+  description?: string | null;
+  category?: string | null;
+  pinned?: boolean;
+}
+
+export type NoteLikeCadence = 'none' | 'once' | 'daily' | 'weekly' | 'persistent' | 'recurring';
+export type BoardNoteSort =
+  | 'canvas'
+  | 'recent'
+  | 'chronological'
+  | 'likes'
+  | 'likes_recent'
+  | 'liked_days'
+  | 'persistent';
+
 export interface BoardFilterPresetCriteria {
   tag?: string | null;
   actorId?: string | null;
@@ -22,6 +81,11 @@ export interface BoardFilterPresetCriteria {
   pinnedOnly?: boolean;
   favoriteOnly?: boolean;
   search?: string | null;
+  minLikes?: number | null;
+  likeCadence?: NoteLikeCadence | null;
+  likedByActorId?: string | null;
+  reactionEmoji?: string | null;
+  sort?: BoardNoteSort | null;
 }
 
 export interface BoardFilterPreset {
@@ -30,8 +94,6 @@ export interface BoardFilterPreset {
   icon: string;
   criteria: BoardFilterPresetCriteria;
 }
-
-export type BoardDesktopWidgetKind = 'ALL_NOTES_STACK' | 'FILTER_STACK' | 'MEDIA_GALLERY' | 'WEATHER_SATELLITE';
 
 export interface BoardDesktopWidget {
   id: string;
@@ -252,6 +314,7 @@ export interface BoardView {
   filterPresets: BoardFilterPreset[];
   desktopConfig: BoardDesktopConfig;
   simpleBoards: SimpleBoardTab[];
+  attachments: BoardAttachmentItem[];
   flowId: string | null;
   width: number;
   height: number;
@@ -338,6 +401,108 @@ export interface BoardTodoStats {
   percent: number;
 }
 
+export interface NoteLikeActorSnapshot {
+  name: string;
+  avatar?: string | null;
+  avatarUrl?: string | null;
+  accent?: string | null;
+  title?: string | null;
+}
+
+export interface NoteLikeActorPreview {
+  actorId: string;
+  actorName: string;
+  actorAvatar: string | null;
+  actorAccent: string | null;
+  count: number;
+}
+
+export interface NoteReactionSummary {
+  emoji: string;
+  count: number;
+  actors: NoteLikeActorPreview[];
+}
+
+export interface BoardNoteLikeEventView {
+  id: string;
+  noteId: string;
+  boardId: string;
+  actorId: string;
+  actorMeta: NoteLikeActorSnapshot;
+  profileId: string;
+  profileName: string | null;
+  simpleBoardId: string | null;
+  dateKey: string;
+  reactionEmoji: string;
+  noteText: string | null;
+  seasonsLikeId: string | null;
+  createdAt: string;
+}
+
+export interface BoardNoteLikeActorSummary {
+  actorId: string;
+  actorMeta: NoteLikeActorSnapshot;
+  totalLikes: number;
+  likedDaysCount: number;
+  firstLikedAt: string | null;
+  lastLikedAt: string | null;
+  cadence: NoteLikeCadence;
+  dailyCounts: Array<{ dateKey: string; count: number }>;
+}
+
+export interface BoardNoteLikeDaySummary {
+  dateKey: string;
+  totalLikes: number;
+  actors: Array<{
+    actorId: string;
+    actorName: string;
+    actorAvatar: string | null;
+    actorAccent: string | null;
+    count: number;
+  }>;
+}
+
+export interface BoardNoteLikesSummaryView {
+  noteId: string;
+  likesCount: number;
+  likedDaysCount: number;
+  firstLikedAt: string | null;
+  lastLikedAt: string | null;
+  spanDays: number;
+  cadence: NoteLikeCadence;
+  byReaction: Array<{ emoji: string; count: number }>;
+  byActor: BoardNoteLikeActorSummary[];
+  byDay: BoardNoteLikeDaySummary[];
+  items: BoardNoteLikeEventView[];
+}
+
+export interface CreateNoteLikeInput {
+  actorId: string;
+  reactionEmoji?: string | null;
+  noteText?: string | null;
+  simpleBoardId?: string | null;
+  dateKey?: string | null;
+}
+
+export interface BoardLikesAnalyticsView {
+  boardId: string;
+  boardSlug: string;
+  simpleBoardId: string | null;
+  totalLikes: number;
+  uniqueNotesLiked: number;
+  byCadence: Record<Exclude<NoteLikeCadence, 'none'>, number>;
+  byReaction: Array<{ emoji: string; count: number }>;
+  topNotes: BoardNoteView[];
+  byActor: BoardNoteLikeActorSummary[];
+  byDay: BoardNoteLikeDaySummary[];
+}
+
+export interface GlobalTopLikedNoteView extends BoardNoteView {
+  boardSlug: string;
+  boardTitle: string;
+  simpleBoardsMeta?: Array<{ id: string; title: string; icon: string }>;
+}
+
 export interface BoardNoteView {
   id: string;
   boardId: string;
@@ -372,6 +537,13 @@ export interface BoardNoteView {
   isFavorite: boolean;
   favoritedAt: string | null;
   isPinnedToHero: boolean;
+  likesCount: number;
+  likedDaysCount: number;
+  firstLikedAt: string | null;
+  lastLikedAt: string | null;
+  likeCadence: NoteLikeCadence;
+  likeActorsPreview: NoteLikeActorPreview[];
+  reactionsSummary: NoteReactionSummary[];
   tags: string[];
   linkTitle: string | null;
   linkUrl: string | null;
@@ -422,6 +594,7 @@ export interface CreateBoardInput {
   filterPresets?: BoardFilterPreset[];
   desktopConfig?: BoardDesktopConfig;
   simpleBoards?: SimpleBoardTab[];
+  attachments?: BoardAttachmentItem[];
   flowId?: string | null;
   width?: number;
   height?: number;
@@ -577,6 +750,31 @@ export interface MoveNoteInput {
   bringToFront?: boolean;
 }
 
+export type NoteTransferMode = 'move' | 'copy';
+
+export interface TransferNoteInput {
+  mode: NoteTransferMode;
+  targetBoardSlug?: string;
+  targetSimpleBoardId?: string | null;
+  sourceSimpleBoardId?: string | null;
+  linkParent?: boolean;
+  x?: number;
+  y?: number;
+}
+
+export interface TransferNoteResult {
+  mode: NoteTransferMode;
+  note: BoardNoteView;
+  sourceNoteId: string;
+  sourceBoardId: string;
+  sourceBoardSlug: string;
+  targetBoardId: string;
+  targetBoardSlug: string;
+  targetSimpleBoardId: string | null;
+  removedFromSource: boolean;
+  parentLinkCreated: boolean;
+}
+
 export interface BoardNoteFilters {
   tag?: string;
   actorId?: string;
@@ -588,12 +786,19 @@ export interface BoardNoteFilters {
   toDate?: string;
   search?: string;
   workstationUser?: WorkstationUser;
+  simpleBoardId?: string;
+  minLikes?: number;
+  likeCadence?: NoteLikeCadence;
+  likedByActorId?: string;
+  reactionEmoji?: string;
+  likedFromDate?: string;
+  likedToDate?: string;
   /** Include locally hidden diary entries (they are kept for restore). */
   includeHidden?: boolean;
   /** Optional pagination limit & offset + sort mode for infinite scrolling. */
   limit?: number;
   offset?: number;
-  sort?: 'canvas' | 'recent' | 'chronological';
+  sort?: BoardNoteSort;
 }
 
 export interface DeckSeasonsSyncStatus {

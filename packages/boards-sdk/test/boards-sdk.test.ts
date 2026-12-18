@@ -42,6 +42,10 @@ import {
   normalizeFolderIcon,
   normalizeFolderColor,
   normalizeSimpleBoards,
+  classifyLikeCadence,
+  DEFAULT_REACTION_EMOJI,
+  BOARD_REACTION_PRESETS,
+  normalizeReactionEmoji,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -377,4 +381,43 @@ test('simpleBoards normalize defaults, placements, and widgets cleanly', () => {
   assert.deepEqual(custom[0].pinnedNoteIds, ['n1']);
   assert.ok(custom[0].placements.n1.x <= 1920 && custom[0].placements.n1.y >= 108);
   assert.equal(custom[0].widgets.length, 0);
+});
+
+test('classifyLikeCadence categorizes daily, weekly, persistent, recurring, once and none accurately', () => {
+  assert.equal(classifyLikeCadence([], 0).cadence, 'none');
+  assert.equal(classifyLikeCadence(['2026-11-01'], 1).cadence, 'once');
+  assert.equal(classifyLikeCadence(['2026-11-01', '2026-11-01'], 2).cadence, 'once');
+  assert.equal(classifyLikeCadence(['2026-11-01', '2026-11-02', '2026-11-03'], 3).cadence, 'daily');
+  assert.equal(classifyLikeCadence(['2026-11-01', '2026-11-08', '2026-11-15'], 3).cadence, 'weekly');
+  assert.equal(classifyLikeCadence(['2026-11-01', '2026-11-25'], 2).cadence, 'persistent');
+  assert.equal(classifyLikeCadence(['2026-11-01', '2026-11-04'], 2).cadence, 'recurring');
+
+  const topBoard = normalizeSimpleBoards([
+    {
+      id: 'top',
+      title: 'Топ идей',
+      icon: '🏆',
+      pinnedNoteIds: ['n1'],
+      placements: {},
+      widgets: [{ id: 'w-top', kind: 'TOP_LIKED_STACK', title: 'Топ', x: 500, y: 400, width: 320 }],
+    },
+  ]);
+  assert.equal(topBoard[0].widgets[0].kind, 'TOP_LIKED_STACK');
+});
+
+test('normalizeReactionEmoji handles presets, custom emojis, and filter criteria', () => {
+  assert.equal(DEFAULT_REACTION_EMOJI, '❤️');
+  assert.ok(BOARD_REACTION_PRESETS.includes('👎'));
+  assert.ok(BOARD_REACTION_PRESETS.includes('🔥'));
+  assert.equal(normalizeReactionEmoji(), '❤️');
+  assert.equal(normalizeReactionEmoji('   '), '❤️');
+  assert.equal(normalizeReactionEmoji(' 👍 '), '👍');
+  assert.equal(normalizeReactionEmoji('🤝'), '🤝');
+
+  const presets = normalizeFilterPresets([
+    { id: 'fire', name: 'Огонь', criteria: { reactionEmoji: ' 🔥 ' } },
+    { id: 'empty', name: 'Пусто', criteria: { reactionEmoji: '   ' } },
+  ]);
+  assert.equal(presets[0].criteria.reactionEmoji, '🔥');
+  assert.equal(presets[1].criteria.reactionEmoji, undefined);
 });
