@@ -95,6 +95,7 @@ test('MediaIntegrationService.fetchProxyFile refreshes Media Hub auth token afte
   try {
     const result = await media.fetchProxyFile('asset-1', {});
     assert.ok(result, 'expected proxy response after re-authentication');
+    assert.equal(result.fellBack, false);
     assert.equal(result.upstream.status, 200);
     const bytes = Buffer.from(await result.upstream.arrayBuffer());
     assert.deepEqual(bytes, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -150,6 +151,7 @@ test('MediaIntegrationService.fetchProxyFile falls back to /file when /file/thum
   try {
     const result = await media.fetchProxyFile('asset-2', { variant: 'thumb' });
     assert.ok(result, 'expected fallback to original /file when /file/thumb returns 404');
+    assert.equal(result.fellBack, true);
     assert.equal(result.upstream.status, 200);
     const bytes = Buffer.from(await result.upstream.arrayBuffer());
     assert.deepEqual(bytes, Buffer.from([0x52, 0x49, 0x46, 0x46]));

@@ -637,3 +637,121 @@ test('board folders: CRUD, board assignment, filtering and safe deletion', async
   assert.equal(afterDelete.folderId, null);
   assert.equal(afterDelete.folderName, null);
 });
+
+test('note transfer: copy with parent cross-link, move across boards, and TRASH widget', async () => {
+  const target = await boards.createBoard(
+    {
+      title: 'Transfer Target Board',
+      slug: `test-transfer-${Date.now().toString(36)}`,
+      privacy: 'PUBLIC',
+      width: 1200,
+      height: 800,
+      desktopConfig: {
+        hideNotes: true,
+        pinnedNoteIds: [],
+        widgets: [
+          {
+            id: 'widget-trash-test',
+            kind: 'TRASH',
+            title: 'Корзина',
+            x: 1000,
+            y: 700,
+            width: 260,
+          },
+        ],
+      },
+    },
+    OWNER,
+  );
+  createdBoardIds.push(target.id);
+  assert.equal(target.desktopConfig.widgets[0]?.kind, 'TRASH');
+
+  const sourceNote = await notes.createNote(
+    PUBLIC_SLUG,
+    { x: 400, y: 360, content: 'Source idea to transfer', tags: ['transfer'] },
+    OWNER,
+    { skipSeasonsSync: true },
+  );
+
+  const copied = await notes.transferNote(
+    sourceNote.id,
+    { mode: 'copy', targetBoardSlug: target.slug, linkParent: true },
+    OWNER,
+  );
+  assert.equal(copied.mode, 'copy');
+  assert.equal(copied.removedFromSource, false);
+  assert.equal(copied.parentLinkCreated, true);
+  assert.equal(copied.targetBoardId, target.id);
+  assert.notEqual(copied.note.id, sourceNote.id);
+  assert.equal(copied.note.crossRefs.some((ref) => ref.targetNoteId === sourceNote.id), true);
+
+  const moved = await notes.transferNote(
+    sourceNote.id,
+    { mode: 'move', targetBoardSlug: target.slug, x: 500, y: 420 },
+    OWNER,
+  );
+  assert.equal(moved.mode, 'move');
+  assert.equal(moved.removedFromSource, true);
+  assert.equal(moved.note.boardId, target.id);
+  const srcNotes = await notes.listNotes(PUBLIC_SLUG, {}, OWNER);
+  assert.equal(srcNotes.some((n) => n.id === sourceNote.id), false);
+});
+
+test('board attachments: pin any file (study docs, audio, image), update, remove & guardrails', async () => {
+  const addedDoc = await boards.addAttachment(
+    PUBLIC_SLUG,
+    {
+      url: '/api/media/local/guide.pdf',
+      filename: 'guide.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 245760,
+      kind: 'DOCUMENT',
+      title: 'Учебное пособие',
+      category: 'Учёба',
+      pinned: true,
+    },
+    OWNER,
+  );
+  assert.equal(addedDoc.attachments.length >= 1, true);
+  const doc = addedDoc.attachments.find((a) => a.filename === 'guide.pdf');
+  assert.ok(doc);
+  assert.equal(doc.title, 'Учебное пособие');
+  assert.equal(doc.kind, 'DOCUMENT');
+  assert.equal(doc.pinned, true);
+
+  const addedAudio = await boards.addAttachment(
+    PUBLIC_SLUG,
+    {
+      url: '/api/media/local/lecture.mp3',
+      filename: 'lecture.mp3',
+      mimeType: 'audio/mpeg',
+      sizeBytes: 512000,
+    },
+    OWNER,
+  );
+  const audio = addedAudio.attachments.find((a) => a.filename === 'lecture.mp3');
+  assert.ok(audio);
+  assert.equal(audio.kind, 'AUDIO');
+
+  const updated = await boards.updateAttachment(
+    PUBLIC_SLUG,
+    doc.id,
+    { title: 'Гайд (ред. 2)', pinned: false },
+    OWNER,
+  );
+  const patched = updated.attachments.find((a) => a.id === doc.id);
+  assert.equal(patched?.title, 'Гайд (ред. 2)');
+  assert.equal(patched?.pinned, false);
+
+  await assert.rejects(
+    () => boards.addAttachment(PRIVATE_SLUG, { url: '/x.txt', filename: 'x.txt' }, STRANGER),
+    /прав/i,
+  );
+  await assert.rejects(
+    () => boards.addAttachment(AGENT_BLOCKED_SLUG, { url: '/x.txt', filename: 'x.txt' }, MCP_AGENT),
+    /AI-агент/i,
+  );
+
+  const afterRemove = await boards.removeAttachment(PUBLIC_SLUG, doc.id, OWNER);
+  assert.equal(afterRemove.attachments.some((a) => a.id === doc.id), false);
+});
