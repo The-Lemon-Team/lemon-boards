@@ -199,6 +199,14 @@ model BoardNote {
   isFavorite          Boolean   @default(false) @map("is_favorite")
   favoritedAt         DateTime? @map("favorited_at")
   isPinnedToHero      Boolean   @default(false) @map("is_pinned_to_hero")
+  likesCount          Int       @default(0) @map("likes_count")
+  likedDaysCount      Int       @default(0) @map("liked_days_count")
+  likeSpanDays        Int       @default(0) @map("like_span_days")
+  firstLikedAt        DateTime? @map("first_liked_at")
+  lastLikedAt         DateTime? @map("last_liked_at")
+  likeCadence         String    @default("none") @map("like_cadence")
+  likeActorsPreview   Json      @default("[]") @map("like_actors_preview")
+  reactionsSummary    Json      @default("[]") @map("reactions_summary")
   tags                String[]  @default([])
   linkTitle           String?   @map("link_title")
   linkUrl             String?   @map("link_url")
@@ -226,6 +234,7 @@ model BoardNote {
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   board               Board            @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  likes               BoardNoteLike[]
   sourceCrossLinks    BoardCrossLink[] @relation("CrossLinkSourceNote")
   targetCrossLinks    BoardCrossLink[] @relation("CrossLinkTargetNote")
 
@@ -233,10 +242,35 @@ model BoardNote {
   @@index([boardId, zIndex])
   @@index([boardId, isPinned, pinnedAt])
   @@index([boardId, isFavorite, favoritedAt])
+  @@index([boardId, likesCount, lastLikedAt])
   @@index([boardId, dateKey, timeMinutes])
   @@index([boardId, occurredAt])
   @@index([boardId, deletedAt])
   @@map("board_notes")
+}
+
+model BoardNoteLike {
+  id            String    @id
+  noteId        String    @map("note_id")
+  boardId       String    @map("board_id")
+  actorId       String    @map("actor_id")
+  actorMeta     Json      @default("{}") @map("actor_meta")
+  profileId     String    @map("profile_id")
+  profileName   String?   @map("profile_name")
+  simpleBoardId String?   @map("simple_board_id")
+  dateKey       String    @map("date_key")
+  reactionEmoji String    @default("❤️") @map("reaction_emoji")
+  noteText      String?   @map("note_text")
+  seasonsLikeId String?   @map("seasons_like_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  revokedAt     DateTime? @map("revoked_at")
+
+  note BoardNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId, revokedAt, createdAt])
+  @@index([boardId, revokedAt, dateKey])
+  @@index([actorId, revokedAt, dateKey])
+  @@map("board_note_likes")
 }
 
 model BoardCrossLink {
