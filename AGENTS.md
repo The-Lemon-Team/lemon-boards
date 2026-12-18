@@ -25,12 +25,18 @@ Escape closes, backdrop closes only when both `mousedown` and `click` start on t
 explicit close/cancel, clean state reset, `role="dialog"`, `aria-modal="true"`.
 Use `ModalOverlayDirective` (`appModalOverlay`).
 
+## Character Select Rule
+All character (`BoardActor`) selectors follow [`.agents/rules/actor-select.md`](./.agents/rules/actor-select.md):
+never use a native `<select>` to pick a character — always use `CloudThemedSelectComponent`
+(`<lemon-themed-select>`) from `@lemon/universe-ui` with hero avatars and search enabled.
+
 ## Board Invariants (must not regress)
 1. **Bounded geometry** — a board is a fixed `width × height` container, never an infinite canvas.
    Every note `(x, y)` is clamped server-side to the board bounds (`clampNotePosition` from `@lemon/boards-sdk`).
-2. **Coordinate space** — DB stores anchor coordinates in board units; the UI renders at a
-   fixed 1:1 scale (`1 board unit = 1 CSS px`) with `transform: translate(-50%, -100%)`.
-   Pointer deltas are board units directly; there is no fit/zoom multiplier.
+2. **Coordinate space** — DB stores canonical anchor coordinates in board units (`1 board unit = 1 CSS px`
+   at `1.0x` scale) with `transform: translate(-50%, -100%)`. Freeform canvas views (`Desktop` and
+   `Simple Board`) support viewport zoom (`0.4x–1.15x`), dividing pointer/drag deltas by `zoom`
+   so persisted coordinates always stay in canonical board units.
 3. **Privacy contour** — `PRIVATE` boards are visible only to the owner/added members.
    Global admin/API tokens do **not** bypass private membership (Timelines invariant).
 4. **AI-agent flag** — `allowAgents = false` blocks MCP, agent profiles, API tokens and admin
@@ -43,11 +49,11 @@ Use `ModalOverlayDirective` (`appModalOverlay`).
    sync status is reported, not thrown.
 8. **Pinned notes** — pinning is a first-class flag (`is_pinned`, `pinned_at`), independent of
    the decorative pin stem (`has_pin`).
-9. **Fixed-size map** — the board is always rendered at 1:1 (one board unit = one CSS pixel),
-   so note cards keep a predictable size on every screen. There is no fit scaling or zoom
-   control; the viewport only pans over the bounded map. Scenery/gradient/pattern live in a
-   static `.board-backdrop` and adapt to mobile/medium screens. Floating topbar, search,
-   tool panels and chat are islands over the canvas, not layout blocks.
+9. **Bounded zoomable map (`Desktop` & `Simple Board`)** — a board defaults to `1:1` (one board
+   unit = one CSS pixel) and supports cursor-anchored scroll zoom plus overview/fit controls
+   (`0.4x–1.15x`) alongside panning so dense clusters stay navigable. Scenery/gradient/pattern
+   live in `.board-backdrop` and adapt to mobile/medium screens. Floating topbar, search, tool
+   panels, compact bottom action capsule, and chat are islands over the canvas, not layout blocks.
 10. **Macros & tool panels** — the six-card vertical menu on the right (music, photo, video,
    calendar, todolist, idea) is pinned to the top and grows downwards. It is a shortcut, not
    a separate entity: it opens the normal composer prefilled with the matching
