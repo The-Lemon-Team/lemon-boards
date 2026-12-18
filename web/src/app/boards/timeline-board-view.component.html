@@ -1,5 +1,5 @@
 <div class="timeline-board">
-  <main #scroller class="timeline-board__scroll board-scroll">
+  <section #scroller class="timeline-board__scroll board-scroll" aria-label="Лента дневника">
     <div class="timeline-diary__toolbar" aria-label="Фильтры дневника">
       <button
         type="button"
@@ -235,7 +235,7 @@
         }
       </div>
     }
-  </main>
+  </section>
 
   @if (showScrollTop()) {
     <button

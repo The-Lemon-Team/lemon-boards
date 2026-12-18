@@ -1,5 +1,5 @@
 <div
-  [class]="compact() ? 'hbubble__actions' : 'note-card__actions -mr-1 flex items-center gap-0.5'"
+  [class]="compact() ? 'hbubble__actions' : 'note-card__actions flex items-center gap-0.5'"
   data-no-drag
   (dblclick)="$event.stopPropagation()"
 >
@@ -42,39 +42,22 @@
       {{ note().isPinned ? '📌' : '📍' }}
     </button>
   }
-  @if (simpleBoards().length && canPin()) {
+  @if (simpleBoards().length && canPin() && hasLikesUi) {
     <div class="note-sb-picker">
       <button
         type="button"
         class="note-sb-picker__btn"
         [class.is-compact]="compact()"
         [class.is-pinned]="pinnedSimpleCount() > 0"
-        [attr.aria-expanded]="simpleBoardMenuOpen()"
+        [attr.aria-expanded]="isSimpleBoardMenuOpen()"
         title="Закрепить на Simple Board"
-        (click)="$event.stopPropagation(); toggleSimpleBoardMenu()"
+        (click)="toggleSimpleBoardMenu($event)"
       >
         <span>📋</span>
         @if (pinnedSimpleCount() > 0) {
           <span class="note-sb-picker__badge">{{ pinnedSimpleCount() }}</span>
         }
       </button>
-      @if (simpleBoardMenuOpen()) {
-        <div class="note-sb-menu" role="menu" data-no-drag (click)="$event.stopPropagation()">
-          <div class="note-sb-menu__head">На Simple Board</div>
-          @for (sb of simpleBoards(); track sb.id) {
-            <button
-              type="button"
-              class="note-sb-menu__item"
-              [class.is-checked]="isPinnedOnSimpleBoard(sb)"
-              (click)="onToggleSimpleBoard($event, sb.id)"
-            >
-              <span class="note-sb-menu__check">{{ isPinnedOnSimpleBoard(sb) ? '✓' : '' }}</span>
-              <span>{{ sb.icon }}</span>
-              <span class="truncate">{{ sb.title }}</span>
-            </button>
-          }
-        </div>
-      }
     </div>
   }
   @if (canReply()) {

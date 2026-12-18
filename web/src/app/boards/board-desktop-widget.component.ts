@@ -1,15 +1,19 @@
 import { ChangeDetectionStrategy, Component, NgZone, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
 import {
+  BoardAttachmentItem,
   BoardCrossRefView,
   BoardDesktopWidget,
   BoardFilterPreset,
   BoardNoteMedia,
   BoardNoteView,
   SimpleBoardTab,
+  UpdateBoardAttachmentInput,
   clamp,
 } from '@lemon/boards-sdk';
+import { BoardDragDropService } from '../core/board-drag-drop.service';
 import { filterNotesByCriteria } from '../core/board-workspace.store';
 import { HorizontalDayTimeSnapshot, createDefaultDayTimeSnapshot } from '../core/horizontal-daytime.service';
+import { BoardAttachmentUploadEvent, BoardFilesWidgetComponent } from './board-files-widget.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 
@@ -39,16 +43,19 @@ const NO_STACK_DRAG_SELECTOR = 'button, a, input, textarea, select, video, audio
 @Component({
   selector: 'app-board-desktop-widget',
   standalone: true,
-  imports: [BoardNoteCardComponent],
+  imports: [BoardNoteCardComponent, BoardFilesWidgetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-desktop-widget.component.html',
 })
 export class BoardDesktopWidgetComponent implements OnDestroy {
   private readonly ngZone = inject(NgZone);
+  readonly dnd = inject(BoardDragDropService, { optional: true });
   private activeCleanup: (() => void) | null = null;
 
   readonly widget = input.required<BoardDesktopWidget>();
   readonly notes = input.required<BoardNoteView[]>();
+  readonly boardAttachments = input<BoardAttachmentItem[]>([]);
+  readonly busy = input(false);
   readonly presets = input<BoardFilterPreset[]>([]);
   readonly pinnedNoteIds = input<string[]>([]);
   readonly simpleBoards = input<SimpleBoardTab[]>([]);
@@ -59,9 +66,11 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly canManage = input(false);
   readonly canPost = input(true);
   readonly canPin = input(true);
+  readonly canUndoDelete = input(false);
   readonly dropHighlight = input(false);
 
   readonly removeWidget = output<string>();
+  readonly undoDelete = output<void>();
   readonly updateWidget = output<Partial<BoardDesktopWidget> & { id: string }>();
   readonly toggleNoteOnDesktop = output<BoardNoteView>();
   readonly placeNoteAtClientPoint = output<StackNoteDropOutEvent>();
@@ -77,6 +86,9 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly tagClick = output<string>();
   readonly crossRefClick = output<BoardCrossRefView>();
   readonly todoToggle = output<{ note: BoardNoteView; todoId: string }>();
+  readonly uploadBoardFiles = output<BoardAttachmentUploadEvent>();
+  readonly updateBoardAttachment = output<{ id: string; patch: UpdateBoardAttachmentInput }>();
+  readonly removeBoardAttachment = output<string>();
 
   readonly activeIndex = signal(0);
   readonly galleryPage = signal(0);
@@ -100,6 +112,27 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     if (w.kind === 'ALL_NOTES_STACK') {
       return ordered;
     }
+    if (w.kind === 'TOP_LIKED_STACK') {
+      let liked = base.filter((n) => n.likesCount > 0);
+      const criteria = w.criteria;
+      if (criteria?.likeCadence && criteria.likeCadence !== 'none') {
+        liked = liked.filter((n) => n.likeCadence === criteria.likeCadence);
+      }
+      if (criteria?.likedByActorId) {
+        const target = criteria.likedByActorId;
+        liked = liked.filter((n) => n.likeActorsPreview.some((p) => p.actorId === target));
+      }
+      if (criteria?.reactionEmoji) {
+        const targetEmoji = criteria.reactionEmoji;
+        liked = liked.filter((n) => n.reactionsSummary.some((r) => r.emoji === targetEmoji));
+      }
+      return [...liked].sort(
+        (a, b) =>
+          b.likesCount - a.likesCount ||
+          b.likedDaysCount - a.likedDaysCount ||
+          (b.lastLikedAt || '').localeCompare(a.lastLikedAt || ''),
+      );
+    }
     if (w.kind === 'FILTER_STACK') {
       const preset = this.activePreset();
       const criteria = preset?.criteria ?? w.criteria;
@@ -110,7 +143,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
 
   readonly freshCount = computed(() => {
     const w = this.widget();
-    if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'FILTER_STACK') return 0;
+    if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'FILTER_STACK' && w.kind !== 'TOP_LIKED_STACK') return 0;
     const newIds = this.liveNewNoteIds();
     if (!newIds.length) return 0;
     const set = new Set(newIds);
@@ -245,7 +278,8 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     const startY = event.clientY;
     const baseWidth = this.effectiveWidth();
     const cardEl = (event.currentTarget as HTMLElement).closest('.dwidget') as HTMLElement | null;
-    const baseHeight = this.effectiveHeight() ?? (cardEl ? Math.round(cardEl.getBoundingClientRect().height) : 300);
+    const resizeScale = cardEl ? (cardEl.getBoundingClientRect().width / Math.max(1, baseWidth) || 1) : 1;
+    const baseHeight = this.effectiveHeight() ?? (cardEl ? Math.round(cardEl.getBoundingClientRect().height / resizeScale) : 300);
     const pointerId = event.pointerId;
     let nextW = baseWidth;
     let nextH = baseHeight;
@@ -254,8 +288,8 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     this.ngZone.runOutsideAngular(() => {
       const onMove = (moveEvent: PointerEvent) => {
         if (moveEvent.pointerId !== pointerId) return;
-        nextW = Math.round(clamp(baseWidth + (moveEvent.clientX - startX), 240, 640));
-        nextH = Math.round(clamp(baseHeight + (moveEvent.clientY - startY), 180, 680));
+        nextW = Math.round(clamp(baseWidth + (moveEvent.clientX - startX) / resizeScale, 240, 640));
+        nextH = Math.round(clamp(baseHeight + (moveEvent.clientY - startY) / resizeScale, 180, 680));
         if (!rafId) {
           rafId = requestAnimationFrame(() => {
             rafId = 0;
@@ -314,71 +348,65 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     event.preventDefault();
     this.activeCleanup?.();
 
+    if (this.dnd) {
+      this.activeCleanup = this.dnd.runGhostPointerDrag({
+        startEvent: event,
+        note,
+        sourceType: 'stack',
+        sourceWidgetId: this.widget().id,
+        ghostHint: 'Перетащите на стол, доску или в корзину',
+        ngZone: this.ngZone,
+        onDropFallback: (clientX, clientY) => {
+          this.activeCleanup = null;
+          this.placeNoteAtClientPoint.emit({
+            note,
+            widgetId: this.widget().id,
+            clientX,
+            clientY,
+          });
+        },
+      });
+      return;
+    }
+
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
     let dragging = false;
     let ghost: HTMLElement | null = null;
-
-    const createGhost = (cx: number, cy: number) => {
-      const el = document.createElement('div');
-      el.className = 'dwidget-drag-ghost';
-      const title = note.title || note.actorName || 'Заметка';
-      const snippet = (note.content || '').slice(0, 72);
-      el.innerHTML = `<div class="font-bold text-[11px] truncate"></div><div class="text-[10px] opacity-75 truncate"></div>`;
-      (el.children[0] as HTMLElement).textContent = `📤 ${title}`;
-      (el.children[1] as HTMLElement).textContent = snippet || 'Перетащите на рабочий стол';
-      el.style.left = `${cx}px`;
-      el.style.top = `${cy}px`;
-      document.body.appendChild(el);
-      return el;
+    const cleanup = () => {
+      ghost?.remove();
+      ghost = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      this.activeCleanup = null;
     };
-
-    this.ngZone.runOutsideAngular(() => {
-      const onMove = (moveEvent: PointerEvent) => {
-        if (moveEvent.pointerId !== pointerId) return;
-        const dx = moveEvent.clientX - startX;
-        const dy = moveEvent.clientY - startY;
-        if (!dragging && Math.hypot(dx, dy) < 6) return;
-        if (!dragging) {
-          dragging = true;
-          ghost = createGhost(moveEvent.clientX, moveEvent.clientY);
-        } else if (ghost) {
-          ghost.style.left = `${moveEvent.clientX}px`;
-          ghost.style.top = `${moveEvent.clientY}px`;
-        }
-      };
-
-      const cleanup = () => {
-        ghost?.remove();
-        ghost = null;
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onCancel);
-        this.activeCleanup = null;
-      };
-
-      const onUp = (upEvent: PointerEvent) => {
-        if (upEvent.pointerId !== pointerId) return;
-        const wasDragging = dragging;
-        cleanup();
-        if (!wasDragging) return;
-        this.ngZone.run(() => {
-          this.placeNoteAtClientPoint.emit({
-            note,
-            widgetId: this.widget().id,
-            clientX: upEvent.clientX,
-            clientY: upEvent.clientY,
-          });
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      if (!dragging && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 6) return;
+      dragging = true;
+    };
+    const onUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      const wasDragging = dragging;
+      cleanup();
+      if (!wasDragging) return;
+      this.ngZone.run(() => {
+        this.placeNoteAtClientPoint.emit({
+          note,
+          widgetId: this.widget().id,
+          clientX: upEvent.clientX,
+          clientY: upEvent.clientY,
         });
-      };
-
-      const onCancel = (cancelEvent: PointerEvent) => {
-        if (cancelEvent.pointerId !== pointerId) return;
-        cleanup();
-      };
-
-      this.activeCleanup = cleanup;
+      });
+    };
+    const onCancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId !== pointerId) return;
+      cleanup();
+    };
+    this.activeCleanup = cleanup;
+    this.ngZone.runOutsideAngular(() => {
       window.addEventListener('pointermove', onMove, { passive: true });
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onCancel);

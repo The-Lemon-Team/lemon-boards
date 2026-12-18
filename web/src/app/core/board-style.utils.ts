@@ -2,12 +2,14 @@ import {
   ACCENT_COLORS,
   AccentColor,
   BOARD_STYLE_PRESETS,
+  BoardActor,
   BoardStyleConfig,
   BoardThemePreset,
   NoteStyle,
   NOTE_ACCENT_TOKENS,
   NOTE_STYLES,
 } from '@lemon/boards-sdk';
+import type { CloudSelectOption } from '@lemon/universe-ui';
 
 export const PRESET_META: Array<{
   id: BoardThemePreset;
@@ -256,4 +258,37 @@ export function stripDuplicateLeadingHeading(
     .slice(firstIdx + 1)
     .join('\n')
     .replace(/^\s+/, '');
+}
+
+/** Shared helper mapping BoardActor[] into @lemon/universe-ui CloudSelectOption<string>[]. */
+export function toActorSelectOptions(
+  actors: readonly BoardActor[],
+  emptyOption?: { value: string; label: string; emoji?: string },
+): CloudSelectOption<string>[] {
+  const mapped: CloudSelectOption<string>[] = actors.map((actor) => ({
+    value: actor.id,
+    label: actor.name,
+    subtitle: actor.title || undefined,
+    avatarIcon: actor.avatarIcon || 'alexey',
+    imageUrl: actor.avatarImageUrl ?? null,
+  }));
+  if (emptyOption) {
+    mapped.unshift({
+      value: emptyOption.value,
+      label: emptyOption.label,
+      emoji: emptyOption.emoji ?? '✨',
+    });
+  }
+  return mapped;
+}
+
+/** Strip inline markdown symbols when rendering plain-text previews in lists and modals. */
+export function stripMarkdownPreview(raw: string | null | undefined): string {
+  return (raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[*_~#>]+/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 }

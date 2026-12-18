@@ -1,0 +1,56 @@
+<aside class="board-island board-tool-panel board-tool-panel--boards" aria-label="Доски и разделы">
+  <header class="board-tool-panel__head">
+    <span class="board-tool-panel__icon" aria-hidden="true">🗂️</span>
+    <div class="min-w-0 flex-1">
+      <h2 class="board-tool-panel__title">Доски</h2>
+      <p class="board-tool-panel__subtitle">
+        @if (isDraggingNote()) {
+          Отпустите на нужной доске
+        } @else {
+          {{ boards().length }} доступно · перетащите заметку
+        }
+      </p>
+    </div>
+  </header>
+
+  <div class="board-left-boards__list scroll-thin">
+    @if (viewMode() === 'board' && simpleBoards().length) {
+      <p class="board-left-boards__group">Вкладки этой доски</p>
+      @for (tab of simpleBoards(); track tab.id) {
+        <button
+          type="button"
+          class="board-left-boards__item"
+          [class.is-active]="tab.id === activeSimpleBoardId()"
+          [class.is-dnd-hover]="dnd.isHoveredSubboard(tab.id)"
+          [attr.data-drop-subboard-id]="tab.id"
+          [attr.data-drop-subboard-title]="tab.title"
+          (click)="selectSimpleBoard.emit(tab.id)"
+        >
+          <span class="text-[13px] leading-none">{{ tab.icon || '📌' }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ tab.title }}</span>
+          <span class="board-left-boards__count">{{ tab.pinnedNoteIds.length }}</span>
+        </button>
+      }
+    }
+
+    <p class="board-left-boards__group">Все Lemon Boards</p>
+    @for (b of sortedBoards(); track b.id) {
+      <button
+        type="button"
+        class="board-left-boards__item"
+        [class.is-active]="b.slug === currentBoardSlug()"
+        [class.is-dnd-hover]="dnd.isHoveredBoard(b.slug)"
+        [attr.data-drop-board-slug]="b.slug"
+        [attr.data-drop-board-title]="b.title"
+        (click)="selectBoard.emit(b.slug)"
+        [title]="b.title + (b.slug === currentBoardSlug() ? ' (текущая)' : '')"
+      >
+        <span class="text-[12px] leading-none">{{ b.style.icon || (b.privacy === 'PUBLIC' ? '🌍' : '🔒') }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ b.title }}</span>
+        <span class="board-left-boards__count">{{ b.notesCount }}</span>
+      </button>
+    } @empty {
+      <p class="px-2 py-1 text-[11px] opacity-65">Загрузка списка досок…</p>
+    }
+  </div>
+</aside>

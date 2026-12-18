@@ -14,10 +14,11 @@ import {
   normalizeTags,
 } from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
-import { NOTE_STYLE_META, toDatetimeLocalValue } from '../core/board-style.utils';
+import { NOTE_STYLE_META, toActorSelectOptions, toDatetimeLocalValue } from '../core/board-style.utils';
 import { extractImageFilesFromClipboard, uploadMediaBatch } from '../core/clipboard-media.utils';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { ToastService } from '../core/toast.service';
+import { CloudThemedSelectComponent } from '@lemon/universe-ui';
 
 interface TodoRow {
   key: number;
@@ -30,7 +31,7 @@ interface TodoRow {
 @Component({
   selector: 'app-note-edit-modal',
   standalone: true,
-  imports: [ModalOverlayDirective],
+  imports: [ModalOverlayDirective, CloudThemedSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './note-edit-modal.component.html',
 })
@@ -72,6 +73,9 @@ export class NoteEditModalComponent implements OnInit {
   private nextKey = 1;
 
   readonly todoStats = computed(() => computeTodoProgress(this.todoRows()));
+  readonly actorOptions = computed(() =>
+    toActorSelectOptions(this.actors(), { value: '', label: 'Без персонажа', emoji: '✨' }),
+  );
 
   ngOnInit(): void {
     const note = this.note();
@@ -87,7 +91,10 @@ export class NoteEditModalComponent implements OnInit {
     this.linkTitle.set(note.linkTitle ?? '');
     this.linkUrl.set(note.linkUrl ?? '');
     this.eventAt.set(note.eventAt);
-    this.actorId.set(note.actorId ?? '');
+    const matchedActor =
+      (note.actorId && this.actors().find((a) => a.id === note.actorId)) ||
+      this.actors().find((a) => a.name.toLowerCase() === (note.actorName || '').trim().toLowerCase());
+    this.actorId.set(matchedActor?.id ?? note.actorId ?? '');
     this.media.set(
       note.media.map((item) => ({
         id: item.id,

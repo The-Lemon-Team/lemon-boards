@@ -111,16 +111,19 @@
           </div>
 
           @if (actors().length > 1) {
-            <select
-              class="diary-quick-add__select"
-              [value]="selectedActor()?.id || ''"
-              (change)="onActorSelect($event)"
-              aria-label="Автор записи"
-            >
-              @for (actor of actors(); track actor.id) {
-                <option [value]="actor.id">{{ actor.name }}</option>
-              }
-            </select>
+            <div class="w-44 max-w-full">
+              <lemon-themed-select
+                [options]="actorOptions()"
+                [value]="selectedActor()?.id || ''"
+                [searchable]="true"
+                searchPlaceholder="Найти автора…"
+                [compact]="true"
+                placement="up"
+                panelWidthClass="w-64"
+                ariaLabel="Автор записи"
+                (valueChange)="actorChange.emit($event || null)"
+              />
+            </div>
           }
 
           <button

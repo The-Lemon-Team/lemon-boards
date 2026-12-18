@@ -1,0 +1,187 @@
+<section
+  class="board-files-panel"
+  [class.board-files-panel--drawer]="layout() === 'drawer'"
+  [class.board-files-panel--embedded]="layout() === 'embedded'"
+  [class.is-drag-over]="dragOver()"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave()"
+  (drop)="onDropFiles($event)"
+  aria-label="Файлы и материалы доски"
+>
+  @if (layout() === 'drawer') {
+    <header class="board-tool-panel__head">
+      <span class="board-tool-panel__icon" aria-hidden="true">📎</span>
+      <div class="min-w-0 flex-1">
+        <h2 class="board-tool-panel__title">Файлы доски</h2>
+        <p class="board-tool-panel__subtitle">
+          {{ attachments().length }} всего · {{ pinnedCount() }} закреплено
+        </p>
+      </div>
+      <button
+        type="button"
+        class="board-tool-panel__close"
+        (click)="close.emit()"
+        aria-label="Закрыть панель файлов"
+        title="Закрыть"
+      >
+        ✕
+      </button>
+    </header>
+  }
+
+  @if (canEdit()) {
+    <div class="board-files-upload" data-no-drag>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <label class="board-files-upload__btn" [class.opacity-50]="busy()">
+          <input
+            type="file"
+            class="hidden"
+            multiple
+            [disabled]="busy()"
+            (change)="onFileInputChange($event)"
+          />
+          <span>{{ busy() ? '⏳ Загрузка…' : '＋ Прикрепить файл' }}</span>
+        </label>
+        <input
+          type="text"
+          class="board-files-input flex-1"
+          placeholder="Раздел (напр. Учёба, Гайд…)"
+          [value]="categoryDraft()"
+          (input)="categoryDraft.set($any($event.target).value)"
+          maxlength="40"
+        />
+      </div>
+      <p class="mt-1 text-[10px] opacity-65">
+        Перетащите любые файлы сюда или выберите с диска (PDF, документы, фото, аудио, видео, архивы)
+      </p>
+    </div>
+  }
+
+  <div class="board-files-controls" data-no-drag>
+    <div class="board-files-tabs board-scroll--compact">
+      @for (f of filters; track f.id) {
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="kindFilter() === f.id"
+          (click)="kindFilter.set(f.id)"
+        >
+          <span>{{ f.icon }}</span>
+          <span>{{ f.label }}</span>
+        </button>
+      }
+    </div>
+    <input
+      type="search"
+      class="board-files-input w-full"
+      placeholder="Поиск по файлам…"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </div>
+
+  <div class="board-files-list scroll-thin" data-no-drag>
+    @for (item of filteredItems(); track item.id) {
+      <article class="board-file-card" [class.is-pinned]="item.pinned">
+        <div class="flex items-start gap-2.5">
+          @if (item.kind === 'IMAGE') {
+            <a [href]="item.url" target="_blank" rel="noopener noreferrer" class="board-file-card__thumb" title="Открыть изображение">
+              <img [src]="thumbUrl(item)" [alt]="item.title || item.filename" (error)="onThumbError(item)" loading="lazy" />
+            </a>
+          } @else {
+            <a [href]="item.url" target="_blank" rel="noopener noreferrer" class="board-file-card__badge" title="Открыть файл">
+              <span>{{ kindIcon(item.kind) }}</span>
+              <span class="text-[8.5px] font-extrabold">{{ extLabel(item.filename) }}</span>
+            </a>
+          }
+
+          <div class="min-w-0 flex-1">
+            @if (editingId() === item.id) {
+              <form class="flex items-center gap-1" (submit)="$event.preventDefault(); saveRename(item)">
+                <input
+                  type="text"
+                  class="board-files-input flex-1"
+                  [value]="draftTitle()"
+                  (input)="draftTitle.set($any($event.target).value)"
+                  (keydown.escape)="editingId.set(null)"
+                  maxlength="160"
+                  autofocus
+                />
+                <button type="submit" class="board-file-card__action" title="Сохранить">✓</button>
+              </form>
+            } @else {
+              <a
+                [href]="item.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="block truncate text-[12px] font-bold hover:underline"
+                [title]="item.title || item.filename"
+              >
+                {{ item.title || item.filename }}
+              </a>
+            }
+
+            <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] opacity-70">
+              @if (item.title && item.title !== item.filename) {
+                <span class="max-w-[140px] truncate">{{ item.filename }}</span>
+              }
+              @if (formatSize(item.sizeBytes); as sz) {
+                <span>{{ sz }}</span>
+              }
+              @if (item.category) {
+                <span class="rounded-full bg-violet-500/15 px-1.5 py-0.5 font-semibold text-violet-700">
+                  {{ item.category }}
+                </span>
+              }
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-0.5">
+            @if (canEdit()) {
+              <button
+                type="button"
+                class="board-file-card__action"
+                [class.is-active]="item.pinned"
+                (click)="togglePin(item)"
+                [title]="item.pinned ? 'Открепить сверху' : 'Закрепить вверху списка'"
+              >
+                📌
+              </button>
+              <button type="button" class="board-file-card__action" (click)="startRename(item)" title="Переименовать">
+                ✎
+              </button>
+            }
+            @if (item.kind === 'VIDEO') {
+              <button type="button" class="board-file-card__action" (click)="toggleVideo(item)" title="Смотреть видео">
+                {{ expandedVideoId() === item.id ? '▴' : '▶' }}
+              </button>
+            }
+            <a [href]="item.url" [attr.download]="item.filename" class="board-file-card__action" title="Скачать">⬇</a>
+            @if (canEdit()) {
+              <button
+                type="button"
+                class="board-file-card__action text-rose-500"
+                (click)="removeAttachment.emit(item.id)"
+                title="Убрать файл с доски"
+              >
+                🗑️
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (item.kind === 'AUDIO') {
+          <audio controls preload="none" [src]="item.url" class="mt-2 h-8 w-full"></audio>
+        } @else if (item.kind === 'VIDEO' && expandedVideoId() === item.id) {
+          <video controls preload="metadata" [src]="item.url" class="mt-2 max-h-44 w-full rounded-xl bg-black"></video>
+        }
+      </article>
+    } @empty {
+      <div class="py-6 text-center text-[11px] opacity-70">
+        <p class="text-xl" aria-hidden="true">📎</p>
+        <p class="mt-1 font-semibold">Пока нет закреплённых файлов</p>
+        <p class="mt-0.5">Добавьте учебные материалы, PDF, фото, аудио или любые документы.</p>
+      </div>
+    }
+  </div>
+</section>

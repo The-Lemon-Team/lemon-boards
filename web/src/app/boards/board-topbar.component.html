@@ -72,6 +72,28 @@
       <button
         type="button"
         class="board-topbar__icon"
+        (click)="openLikesTop.emit()"
+        title="Топы и аналитика лайков"
+        aria-label="Топы и аналитика лайков"
+      >
+        🏆
+      </button>
+
+      <button
+        type="button"
+        class="board-topbar__icon"
+        [class.board-topbar__icon--active]="activePanel() === 'files'"
+        [attr.aria-pressed]="activePanel() === 'files'"
+        (click)="panelToggle.emit('files')"
+        [title]="'Файлы и материалы доски (' + board().attachments.length + ')'"
+        aria-label="Файлы и материалы доски"
+      >
+        📎
+      </button>
+
+      <button
+        type="button"
+        class="board-topbar__icon"
         (click)="settings.emit()"
         title="Настройки доски"
         aria-label="Настройки доски"
@@ -187,6 +209,27 @@
         >
           {{ viewMode() === 'board' ? '⭐ Избранные' : '📌 Стек' }}
           <span class="board-topbar__count">{{ viewMode() === 'board' ? board().favoriteCount : board().pinnedCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="board-topbar__chip"
+          title="Топы по лайкам и аналитика регулярности"
+          (click)="openLikesTop.emit()"
+        >
+          🏆 Топы
+        </button>
+        <button
+          type="button"
+          class="board-topbar__chip"
+          [class.board-topbar__chip--active]="activePanel() === 'files'"
+          [attr.aria-pressed]="activePanel() === 'files'"
+          title="Файлы, учебные материалы, фото и аудио доски"
+          (click)="panelToggle.emit('files')"
+        >
+          📎 Файлы
+          @if (board().attachments.length > 0) {
+            <span class="board-topbar__count">{{ board().attachments.length }}</span>
+          }
         </button>
         <div class="board-topbar__tool-icons" role="group" aria-label="Управление доской">
           <button

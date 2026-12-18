@@ -63,7 +63,9 @@
         [composerOpen]="composerPoint() !== null"
         [liveNewNoteIds]="store.liveNewNoteIds()"
         [livePollingEnabled]="store.livePollingEnabled()"
+        [canUndoDelete]="store.canUndoDelete()"
         (switchToBoard)="setViewMode('board')"
+        (undoDelete)="store.undoLastDelete()"
         (edit)="editingNote.set($event)"
         (remove)="onDeleteNote($event.id)"
         (pin)="store.togglePin($event)"
@@ -95,20 +97,22 @@
         (acknowledgeNotes)="store.acknowledgeLiveNotes($event)"
         (toggleLivePolling)="store.toggleLivePolling()"
         (canvasClick)="onCanvasClick($event)"
-        (selectSimpleBoard)="store.selectSimpleBoard($event)"
-        (createSimpleBoard)="store.createSimpleBoard($event.title, $event.icon)"
-        (renameSimpleBoard)="store.renameSimpleBoard($event.id, $event.title, $event.icon)"
-        (deleteSimpleBoard)="store.deleteSimpleBoard($event)"
         (simpleBoardNoteMoved)="store.moveNoteOnSimpleBoard($event.simpleBoardId, $event.note, $event.x, $event.y)"
         (simpleBoardPinAtPoint)="store.toggleNoteOnSimpleBoard($event.note, $event.simpleBoardId, { x: $event.x, y: $event.y })"
         (simpleBoardWidgetsChange)="store.saveSimpleBoardWidgets($event.simpleBoardId, $event.widgets)"
         (simpleBoardNotesReset)="store.setSimpleBoardNotes($event.simpleBoardId, $event.pinnedNoteIds, $event.placements)"
         (notesArranged)="store.arrangeNotes($event)"
         (noteActivated)="store.bringToFront($event)"
+        (uploadBoardFiles)="onUploadBoardFiles($event)"
+        (updateBoardAttachment)="onUpdateBoardAttachment($event)"
+        (removeBoardAttachment)="onRemoveBoardAttachment($event)"
       />
 
       <app-board-workspace-hud
         [board]="board"
+        [allBoards]="store.allBoards()"
+        [simpleBoards]="store.simpleBoards()"
+        [activeSimpleBoardId]="store.activeSimpleBoardId()"
         [activeBoardStyle]="activeBoardStyle()"
         [seasons]="store.seasons()"
         [stats]="stats()"
@@ -166,6 +170,15 @@
         (pickMacro)="onMacroPick($event)"
         (cancelReply)="replyingNote.set(null)"
         (chatSend)="onChatSend($event)"
+        (openLikesTop)="likesUi.openTopModal()"
+        (switchBoard)="switchBoardSlug($event)"
+        (selectSimpleBoard)="store.selectSimpleBoard($event)"
+        (createSimpleBoard)="store.createSimpleBoard($event.title, $event.icon)"
+        (renameSimpleBoard)="store.renameSimpleBoard($event.id, $event.title, $event.icon)"
+        (deleteSimpleBoard)="store.deleteSimpleBoard($event)"
+        (uploadBoardFiles)="onUploadBoardFiles($event)"
+        (updateBoardAttachment)="onUpdateBoardAttachment($event)"
+        (removeBoardAttachment)="onRemoveBoardAttachment($event)"
       />
 
       @if (store.notes().length > 0 && store.visibleNotes().length === 0) {
@@ -225,6 +238,8 @@
         (addMember)="store.addMember($event)"
         (removeMember)="store.removeMember($event)"
         (closeSettings)="settingsOpen.set(false)"
+        (focusNote)="focusNote($event)"
+        (confirmTransfer)="onConfirmNoteTransfer($event)"
       />
     </div>
   } @else {

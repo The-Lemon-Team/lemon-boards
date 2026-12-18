@@ -16,6 +16,7 @@ import {
 import { BoardNoteView } from '@lemon/boards-sdk';
 import { ChatFeedComponent, ChatMessage } from '@lemon/universe-ui';
 import { boardNoteToChatMessage } from '../core/board-chat.utils';
+import { BoardDragDropService } from '../core/board-drag-drop.service';
 
 const PAGE_SIZE = 10;
 
@@ -63,6 +64,7 @@ function areMessageArraysEqual(a: ChatMessage[], b: ChatMessage[]): boolean {
 })
 export class BoardMessageHistoryComponent implements AfterViewInit, OnDestroy {
   private readonly ngZone = inject(NgZone);
+  private readonly dnd = inject(BoardDragDropService, { optional: true });
   private readonly scrollHost = viewChild<ElementRef<HTMLElement>>('historyScroll');
 
   readonly notes = input.required<BoardNoteView[]>();
@@ -77,6 +79,7 @@ export class BoardMessageHistoryComponent implements AfterViewInit, OnDestroy {
 
   private lastBoardId = '';
   private detachScroll: (() => void) | null = null;
+  private activeDragCleanup: (() => void) | null = null;
   private readonly messageCache = new Map<string, { note: BoardNoteView; msg: ChatMessage }>();
 
   private readonly sortedNotes = computed<BoardNoteView[]>(() =>
@@ -120,12 +123,40 @@ export class BoardMessageHistoryComponent implements AfterViewInit, OnDestroy {
           this.ngZone.run(() => this.loadMore());
         }
       };
+      const onPointerDown = (event: PointerEvent) => {
+        if (event.button !== 0 || !this.dnd) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest('button, a, input, [data-no-drag]')) return;
+        const row = target?.closest<HTMLElement>('.lemon-chat-message');
+        if (!row) return;
+        const rows = Array.from(host.querySelectorAll<HTMLElement>('.lemon-chat-message'));
+        const idx = rows.indexOf(row);
+        const note = idx >= 0 ? this.sortedNotes()[idx] : undefined;
+        if (!note) return;
+        this.activeDragCleanup?.();
+        this.activeDragCleanup = this.dnd.runGhostPointerDrag({
+          startEvent: event,
+          note,
+          sourceType: 'history',
+          ghostHint: 'Перетащите на доску или в корзину',
+          ngZone: this.ngZone,
+          onDropFallback: () => {
+            this.activeDragCleanup = null;
+          },
+        });
+      };
       host.addEventListener('scroll', onScroll, { passive: true });
-      this.detachScroll = () => host.removeEventListener('scroll', onScroll);
+      host.addEventListener('pointerdown', onPointerDown);
+      this.detachScroll = () => {
+        host.removeEventListener('scroll', onScroll);
+        host.removeEventListener('pointerdown', onPointerDown);
+      };
     });
   }
 
   ngOnDestroy(): void {
+    this.activeDragCleanup?.();
+    this.activeDragCleanup = null;
     this.detachScroll?.();
     this.detachScroll = null;
   }

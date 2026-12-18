@@ -1,0 +1,262 @@
+<div class="modal-backdrop board-settings__backdrop" appModalOverlay (closed)="closed.emit()">
+  <div
+    class="modal-panel modal-panel--board board-settings max-w-3xl"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="likes-top-modal-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="board-settings__head">
+      <span class="board-settings__icon" aria-hidden="true">🏆</span>
+      <div class="min-w-0 flex-1">
+        <h2 id="likes-top-modal-title" class="font-display board-settings__title">Топы и динамика лайков</h2>
+        <p class="board-settings__subtitle">
+          Ежедневные, еженедельные, долгоживущие и повторяющиеся идеи по Board, Simple Board и всей системе.
+        </p>
+      </div>
+      <button type="button" class="board-settings__close" (click)="closed.emit()" aria-label="Закрыть">
+        ✕
+      </button>
+    </header>
+
+    <div class="modal-panel__scroll board-scroll board-settings__body space-y-3">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="scope() === 'simple-board'"
+          (click)="setScope('simple-board')"
+        >
+          {{ activeSimpleBoard()?.icon || '📌' }} Simple Board: {{ activeSimpleBoard()?.title || 'Основная' }}
+        </button>
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="scope() === 'board'"
+          (click)="setScope('board')"
+        >
+          📋 Вся Board ({{ board().title }})
+        </button>
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="scope() === 'global'"
+          (click)="setScope('global')"
+        >
+          🌍 Все Boards (глобальный топ)
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="cadence() === 'all'"
+          (click)="setCadence('all')"
+        >
+          Все топы
+        </button>
+        @for (item of cadenceFilters; track item.id) {
+          <button
+            type="button"
+            class="board-preset-chip"
+            [class.is-active]="cadence() === item.id"
+            [title]="item.hint"
+            (click)="setCadence(item.id)"
+          >
+            <span>{{ item.icon }}</span>
+            <span>{{ item.label }}</span>
+            @if (scope() !== 'global' && analytics(); as stats) {
+              @if (item.id !== 'none' && stats.byCadence[item.id] > 0) {
+                <span class="board-preset-chip__count">{{ stats.byCadence[item.id] }}</span>
+              }
+            }
+          </button>
+        }
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="!reactionEmoji()"
+          (click)="reactionEmoji.set(''); refresh()"
+        >
+          Все реакции
+        </button>
+        @for (emoji of availableReactions(); track emoji) {
+          <button
+            type="button"
+            class="board-preset-chip"
+            [class.is-active]="reactionEmoji() === emoji"
+            (click)="toggleReactionFilter(emoji)"
+          >
+            {{ emoji }}
+          </button>
+        }
+      </div>
+
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-4">
+        <select
+          class="bs-input py-1.5 text-[12px]"
+          aria-label="Сортировка топа"
+          [value]="sort()"
+          (change)="setSort($any($event.target).value)"
+        >
+          <option value="likes">🔥 Больше лайков</option>
+          <option value="liked_days">📅 Больше дней</option>
+          <option value="persistent">💎 Дольше держались</option>
+          <option value="likes_recent">🕒 Недавно лайкнутые</option>
+        </select>
+
+        <lemon-themed-select
+          [options]="actorOptions()"
+          [value]="actorId()"
+          [searchable]="true"
+          searchPlaceholder="Найти персонажа…"
+          [clearable]="true"
+          clearValue=""
+          placeholder="Все персонажи"
+          [compact]="true"
+          placement="down"
+          panelWidthClass="w-72"
+          ariaLabel="Фильтр по персонажу"
+          (valueChange)="onActorFilterChange($event)"
+        />
+
+        <input
+          type="date"
+          class="bs-input py-1.5 text-[12px]"
+          aria-label="Дата лайков с"
+          [value]="fromDate()"
+          (change)="fromDate.set($any($event.target).value); refresh()"
+        />
+
+        <input
+          type="date"
+          class="bs-input py-1.5 text-[12px]"
+          aria-label="Дата лайков по"
+          [value]="toDate()"
+          (change)="toDate.set($any($event.target).value); refresh()"
+        />
+      </div>
+
+      @if (scope() !== 'global' && analytics(); as stats) {
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/10 bg-black/[0.03] px-3 py-2 text-[11px]">
+          <div class="flex flex-wrap items-center gap-3">
+            <span>❤️ Всего лайков: <b>{{ stats.totalLikes }}</b></span>
+            <span>🗒️ Заметок в выборке: <b>{{ stats.uniqueNotesLiked }}</b></span>
+            @for (actor of stats.byActor.slice(0, 4); track actor.actorId) {
+              <span class="rounded-full bg-black/5 px-2 py-0.5">
+                {{ actor.actorMeta.name }}: <b>{{ actor.totalLikes }}</b>
+              </span>
+            }
+          </div>
+
+          @if (canManage() && displayedNotes().length > 0) {
+            <div class="flex items-center gap-1.5">
+              <input
+                type="text"
+                class="bs-input w-44 py-1 text-[11px]"
+                placeholder="Имя для Simple Board…"
+                [value]="newBoardTitle()"
+                (input)="newBoardTitle.set($any($event.target).value)"
+                maxlength="48"
+              />
+              <button
+                type="button"
+                class="shrink-0 whitespace-nowrap rounded-xl bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-violet-700"
+                (click)="createTopSimpleBoardFromSelection()"
+              >
+                ✨ Топ в Simple Board
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      @if (loading()) {
+        <p class="py-6 text-center text-[12px] opacity-70">Собираем выборку по лайкам…</p>
+      } @else if (displayedNotes().length === 0) {
+        <p class="py-6 text-center text-[12px] opacity-70">
+          В этой выборке пока нет лайкнутых сообщений. Ставьте ❤️ на заметках, чтобы собрать свой топ!
+        </p>
+      } @else {
+        <ol class="space-y-2">
+          @for (note of displayedNotes(); track note.id; let idx = $index) {
+            <li class="flex items-start gap-2.5 rounded-2xl border border-black/10 bg-black/[0.02] p-2.5">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-500/15 font-mono text-[11px] font-bold text-rose-600">
+                {{ idx + 1 }}
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span class="font-semibold">{{ note.actorName }}</span>
+                  @if (globalBoardTitle(note); as bTitle) {
+                    <span class="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-700">
+                      {{ bTitle }}
+                    </span>
+                  }
+                  <span class="rounded-full bg-rose-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-600">
+                    ❤️ {{ note.likesCount }}
+                  </span>
+                  <span class="rounded-full bg-black/5 px-2 py-0.5 text-[10px]">
+                    📅 {{ note.likedDaysCount }} дн. · ⏳ {{ spanDaysFor(note) }} дн.
+                  </span>
+                  @if (note.likeCadence !== 'none') {
+                    <span class="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                      {{ cadenceMeta[note.likeCadence].icon }} {{ cadenceMeta[note.likeCadence].label }}
+                    </span>
+                  }
+                </div>
+                @if (note.title) {
+                  <div class="mt-0.5 text-[12px] font-bold">{{ plainPreview(note.title) }}</div>
+                }
+                <p class="mt-0.5 line-clamp-2 text-[12px] opacity-85">{{ plainPreview(note.content) }}</p>
+                @if (note.reactionsSummary.length) {
+                  <div class="mt-1 flex flex-wrap gap-1 text-[10px]">
+                    @for (r of note.reactionsSummary.slice(0, 6); track r.emoji) {
+                      <span class="rounded-full bg-rose-500/10 px-1.5 py-0.5 font-semibold">{{ r.emoji }} {{ r.count }}</span>
+                    }
+                  </div>
+                }
+                @if (note.likeActorsPreview.length) {
+                  <div class="mt-1 flex flex-wrap gap-1 text-[10px] opacity-75">
+                    @for (p of note.likeActorsPreview; track p.actorId) {
+                      <span class="rounded-full bg-black/5 px-1.5 py-0.5">{{ p.actorName }} ×{{ p.count }}</span>
+                    }
+                  </div>
+                }
+              </div>
+              <div class="flex shrink-0 flex-col gap-1">
+                <button
+                  type="button"
+                  class="rounded-lg border border-black/10 px-2 py-1 text-[11px] transition hover:bg-black/5"
+                  (click)="openHistory(note)"
+                  title="Открыть историю лайков"
+                >
+                  ❤️ История
+                </button>
+                @if (scope() !== 'global' && canPin()) {
+                  <button
+                    type="button"
+                    class="rounded-lg border border-black/10 px-2 py-1 text-[11px] transition hover:bg-black/5"
+                    (click)="pinToCurrentSimpleBoard(note)"
+                  >
+                    {{ isPinnedOnActiveSimpleBoard(note.id) ? '✓ На доске' : '📌 На доску' }}
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="rounded-lg border border-black/10 px-2 py-1 text-[11px] transition hover:bg-black/5"
+                  (click)="openNoteOrBoard(note)"
+                >
+                  ↗ Открыть
+                </button>
+              </div>
+            </li>
+          }
+        </ol>
+      }
+    </div>
+  </div>
+</div>

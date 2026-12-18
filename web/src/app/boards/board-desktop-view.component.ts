@@ -23,10 +23,12 @@ import {
   BoardView,
   CelestialOrbState,
   SimpleBoardTab,
+  UpdateBoardAttachmentInput,
   clampNotePosition,
   normalizeDesktopConfig,
 } from '@lemon/boards-sdk';
 import { BoardDragDirective } from '../core/board-drag.directive';
+import { findStackDropIdAtPoint, resolveSlotNearWidget } from '../core/board-columns.utils';
 import { BoardStagePanController } from '../core/board-stage-pan';
 import { boardStyleVars } from '../core/board-style.utils';
 import { ToastService } from '../core/toast.service';
@@ -38,6 +40,7 @@ import {
   StackFolderOpenRequest,
   StackNoteDropOutEvent,
 } from './board-desktop-widget.component';
+import { BoardAttachmentUploadEvent } from './board-files-widget.component';
 import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 
@@ -56,6 +59,10 @@ const DESKTOP_CLEARANCE_Y = 190;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-desktop-view.component.html',
+  host: {
+    '(document:click)': 'widgetsMenuOpen.set(false)',
+    '(document:keydown.escape)': 'widgetsMenuOpen.set(false)',
+  },
 })
 export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -81,8 +88,14 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly canManage = input(false);
   readonly canPost = input(true);
   readonly canPin = input(true);
+  readonly busy = input(false);
+  readonly canUndoDelete = input(false);
 
   readonly desktopConfigChange = output<Partial<BoardDesktopConfig>>();
+  readonly undoDelete = output<void>();
+  readonly uploadBoardFiles = output<BoardAttachmentUploadEvent>();
+  readonly updateBoardAttachment = output<{ id: string; patch: UpdateBoardAttachmentInput }>();
+  readonly removeBoardAttachment = output<string>();
   readonly noteMoved = output<{ note: BoardNoteView; x: number; y: number }>();
   readonly notesArranged = output<Array<{ note: BoardNoteView; x: number; y: number }>>();
   readonly noteActivated = output<string>();
@@ -115,10 +128,15 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly widgets = computed(() => this.config().widgets);
   readonly dropTargetWidgetId = signal<string | null>(null);
   readonly activeWidgetId = signal<string | null>(null);
+  readonly zoom = signal(1);
+  readonly zoomPercent = computed(() => Math.round(this.zoom() * 100));
+  readonly widgetsMenuOpen = signal(false);
 
   readonly hasAllNotesStack = computed(() => this.widgets().some((w) => w.kind === 'ALL_NOTES_STACK'));
   readonly hasMediaGallery = computed(() => this.widgets().some((w) => w.kind === 'MEDIA_GALLERY'));
   readonly hasWeatherSatellite = computed(() => this.widgets().some((w) => w.kind === 'WEATHER_SATELLITE'));
+  readonly hasFilesWidget = computed(() => this.widgets().some((w) => w.kind === 'FILES_BOARD'));
+  readonly hasTrashWidget = computed(() => this.widgets().some((w) => w.kind === 'TRASH'));
 
   readonly visibleDesktopNotes = computed(() => {
     const visible = this.notes();
@@ -129,6 +147,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
 
   private readonly pan = new BoardStagePanController(this.ngZone, {
     getBoardSize: () => ({ width: this.boardWidth(), height: this.boardHeight() }),
+    onZoomChange: (next) => this.zoom.set(next),
   });
 
   constructor() {
@@ -150,6 +169,27 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.pan.detach();
+  }
+
+  zoomIn(): void {
+    this.pan.stepZoom(0.15);
+  }
+
+  zoomOut(): void {
+    this.pan.stepZoom(-0.15);
+  }
+
+  zoomReset(): void {
+    this.pan.resetView();
+  }
+
+  fitView(): void {
+    this.pan.fitToViewport();
+  }
+
+  toggleWidgetsMenu(event: MouseEvent): void {
+    event.stopPropagation();
+    this.widgetsMenuOpen.update((v) => !v);
   }
 
   toggleHideNotes(): void {
@@ -206,15 +246,20 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     kind: BoardDesktopWidgetKind,
     existing: readonly BoardDesktopWidget[],
   ): BoardDesktopWidget {
-    const width = kind === 'WEATHER_SATELLITE' ? 280 : 320;
+    const width = kind === 'TRASH' ? 260 : kind === 'WEATHER_SATELLITE' ? 280 : kind === 'FILES_BOARD' ? 350 : 320;
     const midX = Math.round(this.boardWidth() / 2);
-    const colXs = [midX - 420, midX, midX + 420];
-    const rowYs = [520, 820, 1020];
-    let candidateX = midX + (((existing.length % 3) - 1) * 420);
-    let candidateY = 540 + Math.floor(existing.length / 3) * 280;
+    const halfView = typeof window !== 'undefined' ? Math.max(260, Math.floor(window.innerWidth / 2) - 24) : 460;
+    const minVisX = midX - halfView + Math.round(width / 2) + 8;
+    const maxVisX = midX + halfView - Math.round(width / 2) - 8;
+    const clampVisX = (x: number): number =>
+      minVisX <= maxVisX ? Math.max(minVisX, Math.min(maxVisX, x)) : midX;
+    const colXs = [clampVisX(midX - 310), midX, clampVisX(midX + 310)];
+    const rowYs = kind === 'FILES_BOARD' ? [600, 820, 980] : [540, 760, 960];
+    let candidateX = colXs[existing.length % colXs.length];
+    let candidateY = rowYs[Math.min(rowYs.length - 1, Math.floor(existing.length / colXs.length))];
     outer: for (const ry of rowYs) {
       for (const cx of colXs) {
-        const occupied = existing.some((w) => Math.abs(w.x - cx) < 260 && Math.abs(w.y - ry) < 240);
+        const occupied = existing.some((w) => Math.abs(w.x - cx) < 220 && Math.abs(w.y - ry) < 210);
         if (!occupied) {
           candidateX = cx;
           candidateY = ry;
@@ -223,20 +268,22 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       }
     }
     const pos = clampNotePosition({
-      x: candidateX,
+      x: clampVisX(candidateX),
       y: candidateY,
       boardWidth: this.boardWidth(),
       boardHeight: this.boardHeight(),
       noteWidth: width,
     });
-    const title =
-      kind === 'ALL_NOTES_STACK'
-        ? 'Все Notes'
-        : kind === 'FILTER_STACK'
-          ? 'Стек по фильтру'
-          : kind === 'MEDIA_GALLERY'
-            ? 'Галерея медиа'
-            : 'Спутник погоды';
+    const widgetTitles: Record<BoardDesktopWidgetKind, string> = {
+      ALL_NOTES_STACK: 'Все Notes',
+      FILTER_STACK: 'Стек по фильтру',
+      TOP_LIKED_STACK: 'Топ по лайкам',
+      MEDIA_GALLERY: 'Галерея медиа',
+      WEATHER_SATELLITE: 'Спутник погоды',
+      FILES_BOARD: 'Файлы доски',
+      TRASH: 'Корзина',
+    };
+    const title = widgetTitles[kind];
     return {
       id: `widget-${Date.now().toString(36)}`,
       kind,
@@ -268,17 +315,21 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     this.desktopConfigChange.emit({ widgets: next });
   }
 
-  toggleNoteOnDesktop(note: BoardNoteView): void {
+  toggleNoteOnDesktop(note: BoardNoteView, sourceWidget?: BoardDesktopWidget): void {
     const current = this.config().pinnedNoteIds;
     const exists = current.includes(note.id);
     const next = exists ? current.filter((id) => id !== note.id) : [...current, note.id];
     if (!exists) {
       const others = this.visibleDesktopNotes().filter((n) => n.id !== note.id);
-      const collides = this.collidesWithDesktop(note.x, note.y, others, this.widgets());
-      if (collides) {
-        const free = this.findFreeSlot(others, this.widgets(), note.x, note.y, note.width);
-        this.noteMoved.emit({ note, x: free.x, y: free.y });
-      }
+      const slot = resolveSlotNearWidget({
+        widget: sourceWidget ?? this.widgets().find((w) => w.kind === 'ALL_NOTES_STACK') ?? null,
+        occupied: others,
+        widgets: this.widgets(),
+        boardWidth: this.boardWidth(),
+        boardHeight: this.boardHeight(),
+        noteWidth: note.width || 248,
+      });
+      this.noteMoved.emit({ note, x: slot.x, y: slot.y });
     }
     this.desktopConfigChange.emit({ pinnedNoteIds: next });
   }
@@ -290,8 +341,9 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const rect = surface.getBoundingClientRect();
-    const rawX = event.clientX - rect.left;
-    const rawY = event.clientY - rect.top + 80;
+    const scale = rect.width / Math.max(1, this.boardWidth()) || 1;
+    const rawX = (event.clientX - rect.left) / scale;
+    const rawY = (event.clientY - rect.top) / scale + 16;
     const pos = clampNotePosition({
       x: rawX,
       y: rawY,
@@ -299,8 +351,8 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       boardHeight: this.boardHeight(),
       noteWidth: event.note.width || 248,
     });
-    const dropStack = this.findDropStackWidget(pos.x, pos.y);
-    if (dropStack && dropStack.id === event.widgetId) {
+    const dropStackId = findStackDropIdAtPoint(event.clientX, event.clientY);
+    if (dropStackId === event.widgetId) {
       return;
     }
     this.noteMoved.emit({ note: event.note, x: pos.x, y: pos.y });
@@ -323,23 +375,28 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  onNoteDragHover(pos: { x: number; y: number } | null): void {
+  onNoteDragHover(pos: { x: number; y: number; clientX?: number; clientY?: number } | null): void {
     if (!pos) {
       if (this.dropTargetWidgetId() !== null) this.dropTargetWidgetId.set(null);
       return;
     }
-    const target = this.findDropStackWidget(pos.x, pos.y);
-    const nextId = target?.id ?? null;
+    const nextId =
+      pos.clientX !== undefined && pos.clientY !== undefined
+        ? findStackDropIdAtPoint(pos.clientX, pos.clientY)
+        : this.findDropStackWidget(pos.x, pos.y)?.id ?? null;
     if (nextId !== this.dropTargetWidgetId()) {
       this.dropTargetWidgetId.set(nextId);
     }
   }
 
-  onNoteMoved(note: BoardNoteView, pos: { x: number; y: number }): void {
+  onNoteMoved(note: BoardNoteView, pos: { x: number; y: number; clientX?: number; clientY?: number }): void {
     this.dropTargetWidgetId.set(null);
     if (this.canManage()) {
-      const target = this.findDropStackWidget(pos.x, pos.y);
-      if (target) {
+      const targetId =
+        pos.clientX !== undefined && pos.clientY !== undefined
+          ? findStackDropIdAtPoint(pos.clientX, pos.clientY)
+          : this.findDropStackWidget(pos.x, pos.y)?.id ?? null;
+      if (targetId) {
         this.stashNoteToStack(note);
         return;
       }

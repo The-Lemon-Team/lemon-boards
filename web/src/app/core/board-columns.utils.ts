@@ -345,6 +345,27 @@ export function findDropStackWidgetAt(
   return null;
 }
 
+/**
+ * Checks whether the pointer screen coordinate is directly over a rendered stack widget
+ * (ignoring any dragged note/widget), avoiding phantom hitboxes when notes sit nearby.
+ */
+export function findStackDropIdAtPoint(clientX?: number, clientY?: number): string | null {
+  if (typeof document === 'undefined' || clientX === undefined || clientY === undefined) {
+    return null;
+  }
+  const elements = document.elementsFromPoint(clientX, clientY);
+  for (const el of elements) {
+    if (!(el instanceof HTMLElement)) continue;
+    if (el.closest('.note-anchor.is-dragging')) continue;
+    const stackEl = el.closest<HTMLElement>('[data-stack-drop-id]');
+    if (stackEl) {
+      const id = stackEl.dataset['stackDropId'];
+      if (id) return id;
+    }
+  }
+  return null;
+}
+
 export function resolveFreeCanvasSlot(input: {
   x: number;
   y: number;
@@ -386,6 +407,81 @@ export function resolveFreeCanvasSlot(input: {
     }
   }
   return origin;
+}
+
+/**
+ * Picks a non-overlapping free slot immediately adjacent to a source stack widget
+ * (right, left, below, above, spiraling outward) so clicking "На стол" always
+ * unfolds cards right next to the relocated stack instead of a fixed corner.
+ */
+export function resolveSlotNearWidget(input: {
+  widget?: { x: number; y: number; width: number; height?: number | null } | null;
+  occupied: ReadonlyArray<{ x: number; y: number }>;
+  widgets: ReadonlyArray<{ x: number; y: number; width: number; height?: number | null }>;
+  boardWidth: number;
+  boardHeight: number;
+  noteWidth: number;
+}): { x: number; y: number } {
+  const nw = Math.max(220, input.noteWidth || 264);
+  const clearX = 276;
+  const clearY = 210;
+
+  const fits = (cx: number, cy: number): boolean => {
+    for (const w of input.widgets) {
+      const halfW = w.width / 2 + nw / 2 + 18;
+      const wh = w.height ?? 320;
+      if (Math.abs(cx - w.x) < halfW && cy <= w.y + 130 && cy >= w.y - wh - 24) {
+        return false;
+      }
+    }
+    return !input.occupied.some((n) => Math.abs(cx - n.x) < clearX && Math.abs(cy - n.y) < clearY);
+  };
+
+  const clampCand = (x: number, y: number) =>
+    clampNotePosition({
+      x,
+      y,
+      boardWidth: input.boardWidth,
+      boardHeight: input.boardHeight,
+      noteWidth: nw,
+    });
+
+  if (input.widget) {
+    const wx = input.widget.x;
+    const wy = input.widget.y;
+    const stepX = Math.round(input.widget.width / 2 + nw / 2 + 28);
+    const stepY = 210;
+
+    for (let ring = 0; ring < 3; ring += 1) {
+      const rx = stepX + ring * clearX;
+      const candidates: ReadonlyArray<[number, number]> = [
+        [wx + rx, wy],
+        [wx - rx, wy],
+        [wx + rx, wy - stepY],
+        [wx - rx, wy - stepY],
+        [wx + rx, wy + stepY],
+        [wx - rx, wy + stepY],
+        [wx, wy + stepY * (ring + 1)],
+        [wx, wy - (input.widget.height ?? 320) - 48 - stepY * ring],
+      ];
+      for (const [cx, cy] of candidates) {
+        const cand = clampCand(cx, cy);
+        if (fits(cand.x, cand.y)) return cand;
+      }
+    }
+  }
+
+  for (let y = 390; y <= Math.max(460, input.boardHeight - 100); y += 215) {
+    for (let x = 220; x <= Math.max(520, input.boardWidth - 220); x += 300) {
+      const cand = clampCand(x, y);
+      if (fits(cand.x, cand.y)) return cand;
+    }
+  }
+
+  return clampCand(
+    (input.widget?.x ?? Math.round(input.boardWidth / 2)) + 290,
+    input.widget?.y ?? Math.round(input.boardHeight / 2),
+  );
 }
 
 export interface FramedBoardColumn {

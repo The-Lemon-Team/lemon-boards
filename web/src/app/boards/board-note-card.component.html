@@ -44,7 +44,7 @@
       (tagClick)="tagClick.emit($event)"
     />
   } @else {
-    <header class="flex items-start gap-2 px-3 pb-1 pt-3">
+    <header class="flex flex-wrap items-start gap-2 px-3 pb-1 pt-3">
     <app-actor-avatar
       [avatar]="actorImageUrl() ? note().actorId : note().actorAvatar || note().actorId"
       [imageUrl]="actorImageUrl()"
@@ -52,7 +52,7 @@
       [accent]="note().actorAccent || 'violet'"
       [size]="30"
     />
-    <div class="min-w-0 flex-1">
+    <div class="min-w-[140px] flex-1">
       <div class="flex flex-wrap items-center gap-1.5">
         <span class="font-display truncate text-[12px] font-bold leading-tight">{{ note().actorName }}</span>
         @if (note().subActorName) {
@@ -95,32 +95,6 @@
         }
       </div>
     </div>
-    <app-board-note-actions
-      [note]="note()"
-      [compact]="false"
-      [showPin]="showPin()"
-      [showFavorite]="showFavorite()"
-      [canPin]="canPin()"
-      [canFavorite]="canFavorite()"
-      [canReply]="canReply()"
-      [canInspect]="canInspect()"
-      [canEdit]="canEdit()"
-      [canDelete]="canDelete()"
-      [canStash]="canStash()"
-      [removeTitle]="removeTitle()"
-      [removeIcon]="removeIcon()"
-      [confirmRemove]="confirmRemove()"
-      [stashTitle]="stashTitle()"
-      [simpleBoards]="simpleBoards()"
-      (inspect)="inspect.emit($event)"
-      (favorite)="favorite.emit($event)"
-      (pin)="pin.emit($event)"
-      (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
-      (reply)="reply.emit($event)"
-      (edit)="edit.emit($event)"
-      (stash)="stash.emit($event)"
-      (remove)="remove.emit($event)"
-    />
   </header>
 
   @if (isMediaFirst() && note().media.length) {
@@ -259,7 +233,39 @@
         }
       </div>
     }
+
   </div>
+
+  <footer class="note-card__footer flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] px-3 pb-2.5 pt-2" data-no-drag>
+    <app-note-reactions-bar [note]="note()" />
+    <app-board-note-actions
+      class="ml-auto"
+      [note]="note()"
+      [compact]="false"
+      [showPin]="showPin()"
+      [showFavorite]="showFavorite()"
+      [canPin]="canPin()"
+      [canFavorite]="canFavorite()"
+      [canReply]="canReply()"
+      [canInspect]="canInspect()"
+      [canEdit]="canEdit()"
+      [canDelete]="canDelete()"
+      [canStash]="canStash()"
+      [removeTitle]="removeTitle()"
+      [removeIcon]="removeIcon()"
+      [confirmRemove]="confirmRemove()"
+      [stashTitle]="stashTitle()"
+      [simpleBoards]="simpleBoards()"
+      (inspect)="inspect.emit($event)"
+      (favorite)="favorite.emit($event)"
+      (pin)="pin.emit($event)"
+      (toggleSimpleBoardPin)="toggleSimpleBoardPin.emit($event)"
+      (reply)="reply.emit($event)"
+      (edit)="edit.emit($event)"
+      (stash)="stash.emit($event)"
+      (remove)="remove.emit($event)"
+    />
+  </footer>
   }
 </article>
 

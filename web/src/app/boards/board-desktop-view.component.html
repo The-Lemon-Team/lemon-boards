@@ -47,6 +47,8 @@
             [style.top.px]="widget.y"
             [style.zIndex]="activeWidgetId() === widget.id ? 6000 : 5000 + idx"
             [appBoardDrag]="widget"
+            [dndWidget]="widget"
+            dndSourceView="desktop"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
             (activated)="activeWidgetId.set($event)"
@@ -55,6 +57,8 @@
             <app-board-desktop-widget
               [widget]="widget"
               [notes]="widget.kind === 'ALL_NOTES_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
+              [boardAttachments]="board().attachments"
+              [busy]="busy()"
               [presets]="filterPresets()"
               [pinnedNoteIds]="config().pinnedNoteIds"
               [simpleBoards]="simpleBoards()"
@@ -65,10 +69,12 @@
               [canManage]="canManage()"
               [canPost]="canPost()"
               [canPin]="canPin()"
+              [canUndoDelete]="canUndoDelete()"
               [dropHighlight]="dropTargetWidgetId() === widget.id"
               (removeWidget)="removeWidget($event)"
+              (undoDelete)="undoDelete.emit()"
               (updateWidget)="updateWidget($event)"
-              (toggleNoteOnDesktop)="toggleNoteOnDesktop($event)"
+              (toggleNoteOnDesktop)="toggleNoteOnDesktop($event, widget)"
               (placeNoteAtClientPoint)="placeNoteFromStack($event)"
               (openFolderModal)="openFolderModal.emit($event)"
               (acknowledgeNotes)="acknowledgeNotes.emit($event)"
@@ -82,6 +88,9 @@
               (crossRefClick)="crossRefClick.emit($event)"
               (tagClick)="tagClick.emit($event)"
               (todoToggle)="todoToggle.emit($event)"
+              (uploadBoardFiles)="uploadBoardFiles.emit($event)"
+              (updateBoardAttachment)="updateBoardAttachment.emit($event)"
+              (removeBoardAttachment)="removeBoardAttachment.emit($event)"
             />
           </div>
         }
@@ -96,6 +105,8 @@
             [style.top.px]="note.y"
             [style.zIndex]="note.zIndex > 4000 ? 4000 : note.zIndex"
             [appBoardDrag]="note"
+            [dndNote]="note"
+            dndSourceView="desktop"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
             (dragHover)="onNoteDragHover($event)"
@@ -133,16 +144,16 @@
     </div>
   </div>
 
-  <div class="board-canvas-controls" data-no-drag>
+  <div class="board-canvas-controls board-canvas-controls--capsule" data-no-drag>
     @if (canManage()) {
       @if (visibleDesktopNotes().length > 0) {
         <button
           type="button"
           class="board-canvas-ctrl"
           (click)="stashAllNotesToStack()"
-          title="Убрать все отдельные карточки со стола в стопку «Все Notes»"
+          title="Убрать все открытые карточки в стопку «Все Notes»"
         >
-          📥 Все в стопку
+          📥 В стопку
         </button>
       }
       @if (visibleDesktopNotes().length > 1) {
@@ -160,46 +171,91 @@
         class="board-canvas-ctrl"
         [class.is-active]="hideNotes()"
         (click)="toggleHideNotes()"
-        title="Скрыть отдельные сообщения с рабочего стола (они останутся в стопке «Все Notes»)"
+        title="Переключить показ отдельных карточек на столе"
       >
-        {{ hideNotes() ? '🙈 Сообщения скрыты' : '👁️ Скрыть сообщения' }}
+        {{ hideNotes() ? '🙈 Скрыты' : '👁️ Карточки' }}
       </button>
-      <button
-        type="button"
-        class="board-canvas-ctrl"
-        [class.is-active]="hasAllNotesStack()"
-        [disabled]="hasAllNotesStack()"
-        (click)="addWidget('ALL_NOTES_STACK')"
-        [title]="hasAllNotesStack() ? 'Стопка «Все Notes» уже открыта' : 'Добавить стопку «Все Notes»'"
-      >
-        {{ hasAllNotesStack() ? '✓ 📚 Все Notes' : '＋ 📚 Все Notes' }}
-      </button>
-      <button type="button" class="board-canvas-ctrl" (click)="addWidget('FILTER_STACK')" title="Добавить стопку по фильтру (можно несколько)">
-        ＋ 🗂️ Стек фильтра
-      </button>
-      <button
-        type="button"
-        class="board-canvas-ctrl"
-        [class.is-active]="hasMediaGallery()"
-        [disabled]="hasMediaGallery()"
-        (click)="addWidget('MEDIA_GALLERY')"
-        [title]="hasMediaGallery() ? 'Галерея медиа уже открыта' : 'Добавить галерею медиа'"
-      >
-        {{ hasMediaGallery() ? '✓ 🖼️ Галерея' : '＋ 🖼️ Галерея' }}
-      </button>
-      <button
-        type="button"
-        class="board-canvas-ctrl"
-        [class.is-active]="hasWeatherSatellite()"
-        [disabled]="hasWeatherSatellite()"
-        (click)="addWidget('WEATHER_SATELLITE')"
-        [title]="hasWeatherSatellite() ? 'Спутник погоды уже открыт' : 'Добавить спутник погоды'"
-      >
-        {{ hasWeatherSatellite() ? '✓ 🌤️ Погода' : '＋ 🌤️ Погода' }}
-      </button>
+
+      <div class="relative">
+        <button
+          type="button"
+          class="board-canvas-ctrl"
+          [class.is-active]="widgetsMenuOpen()"
+          (click)="toggleWidgetsMenu($event)"
+          title="Добавить или сфокусировать виджет"
+        >
+          ＋ Виджеты ▾
+        </button>
+        @if (widgetsMenuOpen()) {
+          <div class="board-widgets-menu" role="menu" (click)="$event.stopPropagation()">
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('ALL_NOTES_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>📚</span>
+              <span class="flex-1">Все Notes</span>
+              @if (hasAllNotesStack()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('FILTER_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>🗂️</span>
+              <span class="flex-1">Стек по фильтру</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('MEDIA_GALLERY'); widgetsMenuOpen.set(false)"
+            >
+              <span>🖼️</span>
+              <span class="flex-1">Галерея медиа</span>
+              @if (hasMediaGallery()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('WEATHER_SATELLITE'); widgetsMenuOpen.set(false)"
+            >
+              <span>🌤️</span>
+              <span class="flex-1">Спутник погоды</span>
+              @if (hasWeatherSatellite()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('FILES_BOARD'); widgetsMenuOpen.set(false)"
+            >
+              <span>📎</span>
+              <span class="flex-1">Файлы доски</span>
+              @if (hasFilesWidget()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('TRASH'); widgetsMenuOpen.set(false)"
+            >
+              <span>🗑️</span>
+              <span class="flex-1">Корзина</span>
+              @if (hasTrashWidget()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+          </div>
+        }
+      </div>
     } @else {
-      <span class="board-canvas-ctrl">🖥️ Рабочий стол · {{ hideNotes() ? 'Сообщения в стопке' : 'Виджеты и заметки' }}</span>
+      <span class="board-canvas-ctrl">🖥️ Стол</span>
     }
+
+    <span class="board-canvas-controls__sep" aria-hidden="true"></span>
+    <div class="board-zoom-group" aria-label="Масштаб холста">
+      <button type="button" class="board-zoom-btn" (click)="zoomOut()" title="Отдалить (или колёсико вниз)">−</button>
+      <button type="button" class="board-zoom-val" (click)="zoomReset()" title="Сбросить масштаб 100%">{{ zoomPercent() }}%</button>
+      <button type="button" class="board-zoom-btn" (click)="zoomIn()" title="Приблизить (или колёсико вверх)">+</button>
+      <button type="button" class="board-zoom-btn" (click)="fitView()" title="Вся карта целиком">⊡</button>
+    </div>
+
     <button
       type="button"
       class="board-canvas-ctrl"
@@ -207,7 +263,7 @@
       (click)="toggleLivePolling.emit()"
       [title]="livePollingEnabled() ? 'Автообновление каждые 12 сек включено' : 'Автообновление на паузе'"
     >
-      {{ livePollingEnabled() ? '🟢 Live' : '⏸️ Пауза' }}
+      {{ livePollingEnabled() ? '🟢 Live' : '⏸️' }}
     </button>
   </div>
 </div>

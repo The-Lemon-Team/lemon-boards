@@ -10,11 +10,12 @@ import { extractYouTubeLinks } from '../core/youtube.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 import { YouTubePreviewComponent } from '../shared/youtube-preview.component';
 import { BoardNoteActionsComponent } from './board-note-actions.component';
+import { NoteReactionsBarComponent } from './note-reactions-bar.component';
 
 @Component({
   selector: 'app-board-note-bubble',
   standalone: true,
-  imports: [NoteMarkdownPipe, ActorAvatarComponent, BoardNoteActionsComponent, YouTubePreviewComponent],
+  imports: [NoteMarkdownPipe, ActorAvatarComponent, BoardNoteActionsComponent, YouTubePreviewComponent, NoteReactionsBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-note-bubble.component.html',
 })

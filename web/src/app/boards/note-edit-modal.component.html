@@ -103,19 +103,23 @@
           />
           <span>📌 Закрепить</span>
         </label>
-        <label class="block">
+        <div class="block">
           <span class="bs-label mb-1">Персонаж</span>
-          <select
-            class="bs-select py-1.5 text-[11px]"
+          <lemon-themed-select
+            [options]="actorOptions()"
             [value]="actorId()"
-            (change)="setActor($event)"
-          >
-            <option value="">Без персонажа</option>
-            @for (actor of actors(); track actor.id) {
-              <option [value]="actor.id">{{ actor.name }}</option>
-            }
-          </select>
-        </label>
+            [searchable]="true"
+            searchPlaceholder="Найти персонажа…"
+            [clearable]="true"
+            clearValue=""
+            placeholder="Без персонажа"
+            [compact]="true"
+            placement="down"
+            panelWidthClass="w-72"
+            ariaLabel="Персонаж заметки"
+            (valueChange)="actorId.set($event)"
+          />
+        </div>
       </section>
 
       <section class="grid gap-2 sm:grid-cols-2">

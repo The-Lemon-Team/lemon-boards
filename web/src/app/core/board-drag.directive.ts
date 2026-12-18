@@ -1,5 +1,6 @@
 import { Directive, ElementRef, EventEmitter, Input, NgZone, OnDestroy, OnInit, Output, inject } from '@angular/core';
-import { clampNotePosition } from '@lemon/boards-sdk';
+import { BoardDesktopWidget, BoardNoteView, clampNotePosition } from '@lemon/boards-sdk';
+import { BoardDragDropService } from './board-drag-drop.service';
 
 export interface DraggableCanvasItem {
   id: string;
@@ -22,14 +23,19 @@ const INTERACTIVE_SELECTOR = 'button, a, input, textarea, select, video, audio, 
 export class BoardDragDirective implements OnInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly ngZone = inject(NgZone);
+  private readonly dnd = inject(BoardDragDropService, { optional: true });
 
   @Input('appBoardDrag') note!: DraggableCanvasItem;
   @Input() boardWidth = 1920;
   @Input() boardHeight = 1080;
   @Input() snapColumns: number[] = [];
+  @Input() dndNote?: BoardNoteView;
+  @Input() dndWidget?: BoardDesktopWidget;
+  @Input() dndSourceView: 'desktop' | 'board' = 'board';
+  @Input() dndSourceSimpleBoardId?: string | null;
 
-  @Output() moved = new EventEmitter<{ x: number; y: number }>();
-  @Output() dragHover = new EventEmitter<{ x: number; y: number } | null>();
+  @Output() moved = new EventEmitter<{ x: number; y: number; clientX?: number; clientY?: number }>();
+  @Output() dragHover = new EventEmitter<{ x: number; y: number; clientX?: number; clientY?: number } | null>();
   @Output() activated = new EventEmitter<string>();
   @Output() snapColumnHover = new EventEmitter<number | null>();
 
@@ -49,11 +55,17 @@ export class BoardDragDirective implements OnInit, OnDestroy {
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
-    const startLeft = this.note.x;
-    const startTop = this.note.y;
+    const cssLeft = Number.parseFloat(element.style.left);
+    const cssTop = Number.parseFloat(element.style.top);
+    const startLeft = Number.isFinite(cssLeft) ? cssLeft : this.note.x;
+    const startTop = Number.isFinite(cssTop) ? cssTop : this.note.y;
+    const scaleEl = element.closest('.board-scale') as HTMLElement | null;
+    const dragScale = scaleEl ? (scaleEl.getBoundingClientRect().width / Math.max(1, this.boardWidth) || 1) : 1;
     let dragging = false;
     let latestDx = 0;
     let latestDy = 0;
+    let latestClientX = event.clientX;
+    let latestClientY = event.clientY;
     let rafId = 0;
     let activeSnapCol: number | null = null;
 
@@ -82,7 +94,12 @@ export class BoardDragDirective implements OnInit, OnDestroy {
       element.style.transform = `translate3d(${latestDx}px, ${latestDy}px, 0) translate(-50%, -100%)`;
       if (this.dragHover.observers.length) {
         this.ngZone.run(() =>
-          this.dragHover.emit({ x: startLeft + latestDx, y: startTop + latestDy }),
+          this.dragHover.emit({
+            x: startLeft + latestDx,
+            y: startTop + latestDy,
+            clientX: latestClientX,
+            clientY: latestClientY,
+          }),
         );
       }
       if (this.snapColumns.length) {
@@ -96,12 +113,32 @@ export class BoardDragDirective implements OnInit, OnDestroy {
 
     const onMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
-      latestDx = moveEvent.clientX - startX;
-      latestDy = moveEvent.clientY - startY;
-      if (!dragging && Math.hypot(latestDx, latestDy) < DRAG_THRESHOLD_PX) return;
+      latestDx = (moveEvent.clientX - startX) / dragScale;
+      latestDy = (moveEvent.clientY - startY) / dragScale;
+      latestClientX = moveEvent.clientX;
+      latestClientY = moveEvent.clientY;
+      if (!dragging && Math.hypot(latestDx, latestDy) * dragScale < DRAG_THRESHOLD_PX) return;
       if (!dragging) {
         dragging = true;
         element.classList.add('is-dragging');
+        if (this.dnd) {
+          const payload = this.dndWidget
+            ? { kind: 'widget' as const, widget: this.dndWidget, sourceView: this.dndSourceView }
+            : this.dndNote
+              ? {
+                  kind: 'note' as const,
+                  note: this.dndNote,
+                  sourceType: 'canvas' as const,
+                  sourceSimpleBoardId: this.dndSourceSimpleBoardId ?? null,
+                }
+              : null;
+          if (payload) {
+            this.ngZone.run(() => this.dnd!.startDrag(payload));
+          }
+        }
+      }
+      if (this.dnd) {
+        this.ngZone.run(() => this.dnd!.updateHoverFromPoint(moveEvent.clientX, moveEvent.clientY));
       }
       if (!rafId) {
         rafId = requestAnimationFrame(applyPreviewTransform);
@@ -110,16 +147,27 @@ export class BoardDragDirective implements OnInit, OnDestroy {
 
     const finish = (upEvent: PointerEvent, cancelled: boolean) => {
       if (upEvent.pointerId !== pointerId) return;
+      const dndHit =
+        !cancelled && dragging && this.dnd ? this.dnd.resolveDropAtPoint(upEvent.clientX, upEvent.clientY) : null;
+      const handledByDnd = Boolean(
+        dndHit && this.dnd && this.ngZone.run(() => this.dnd!.dispatchDrop(dndHit)),
+      );
       cleanup();
+      if (this.dnd && dragging) {
+        this.ngZone.run(() => this.dnd!.endDrag());
+      }
       if (cancelled || !dragging) {
         if (!cancelled) {
           this.ngZone.run(() => this.activated.emit(this.note.id));
         }
         return;
       }
+      if (handledByDnd) {
+        return;
+      }
 
-      const dx = upEvent.clientX - startX;
-      const dy = upEvent.clientY - startY;
+      const dx = (upEvent.clientX - startX) / dragScale;
+      const dy = (upEvent.clientY - startY) / dragScale;
       const rawX = startLeft + dx;
       const snappedX = this.snapColumns.length ? nearestCol(rawX) ?? rawX : rawX;
       const position = clampNotePosition({
@@ -131,7 +179,14 @@ export class BoardDragDirective implements OnInit, OnDestroy {
       });
       element.style.left = `${position.x}px`;
       element.style.top = `${position.y}px`;
-      this.ngZone.run(() => this.moved.emit(position));
+      this.ngZone.run(() =>
+        this.moved.emit({
+          x: position.x,
+          y: position.y,
+          clientX: upEvent.clientX,
+          clientY: upEvent.clientY,
+        }),
+      );
     };
 
     const onUp = (upEvent: PointerEvent) => finish(upEvent, false);

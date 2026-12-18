@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, NgZone, OnDestroy, computed, effect, inject, input, output, signal } from '@angular/core';
 import { BoardNoteView } from '@lemon/boards-sdk';
+import { BoardDragDropService } from '../core/board-drag-drop.service';
 import { NOTE_STYLE_META, accentTokens, relativeTime } from '../core/board-style.utils';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 
@@ -14,7 +15,11 @@ import { ActorAvatarComponent } from '../shared/actor-avatar.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pinned-tray.component.html',
 })
-export class PinnedTrayComponent {
+export class PinnedTrayComponent implements OnDestroy {
+  private readonly ngZone = inject(NgZone);
+  private readonly dnd = inject(BoardDragDropService, { optional: true });
+  private activeCleanup: (() => void) | null = null;
+
   readonly notes = input.required<BoardNoteView[]>();
   readonly canPin = input(true);
   /** 'favorites' highlights starred notes on Simple boards; 'pinned' shows physically pinned ones. */
@@ -41,6 +46,32 @@ export class PinnedTrayComponent {
       },
       { allowSignalWrites: true },
     );
+  }
+
+  ngOnDestroy(): void {
+    this.activeCleanup?.();
+    this.activeCleanup = null;
+  }
+
+  onCardPointerDown(event: PointerEvent, note: BoardNoteView): void {
+    if (event.button !== 0 || !this.dnd) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, [data-no-drag]')) return;
+    this.activeCleanup?.();
+    this.activeCleanup = this.dnd.runGhostPointerDrag({
+      startEvent: event,
+      note,
+      sourceType: 'tray',
+      ghostHint: 'Перетащите на доску или в корзину',
+      ngZone: this.ngZone,
+      onClick: () => {
+        this.activeCleanup = null;
+        this.focus.emit(note);
+      },
+      onDropFallback: () => {
+        this.activeCleanup = null;
+      },
+    });
   }
 
   prev(): void {

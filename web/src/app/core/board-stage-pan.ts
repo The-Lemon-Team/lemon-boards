@@ -5,6 +5,8 @@ const PAN_THRESHOLD_PX = 4;
 const PAN_MARGIN_PX = 24;
 const SCROLL_IDLE_MS = 120;
 const WHEEL_LINE_PX = 32;
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 1.15;
 const STAGE_NO_PAN_SELECTOR = 'button, a, input, textarea, select, video, audio, .note-anchor, [data-no-drag]';
 const STAGE_NO_CLICK_SELECTOR = '.note-anchor, button, a, input, textarea, select';
 
@@ -12,13 +14,27 @@ function clampValue(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function hasScrollableAncestor(target: HTMLElement | null, boundary: HTMLElement): boolean {
+  let el: HTMLElement | null = target;
+  while (el && el !== boundary) {
+    const style = window.getComputedStyle(el);
+    const overflowY = style.overflowY;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 2) {
+      return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
 export interface StagePanCallbacks {
   getBoardSize: () => { width: number; height: number };
   onStageClick?: (point: { x: number; y: number; clientX: number; clientY: number }) => void;
+  onZoomChange?: (zoom: number) => void;
 }
 
 /**
- * Shared 1:1 bounded canvas panning + wheel scroll controller.
+ * Shared bounded canvas pan + cursor-anchored wheel zoom controller.
  * Runs pointer/wheel listeners outside NgZone with rAF-batched GPU transforms.
  */
 export class BoardStagePanController {
@@ -27,10 +43,12 @@ export class BoardStagePanController {
   private viewportHeight = 0;
   private panX = 0;
   private panY = 0;
+  private zoom = 1;
   private rafId = 0;
   private scrollIdleTimer?: ReturnType<typeof setTimeout>;
   private suppressNextClick = false;
   private detachListeners: (() => void) | null = null;
+  private stageEl: HTMLElement | null = null;
   private scaleEl: HTMLElement | null = null;
   private surfaceEl: HTMLElement | null = null;
   private panGesture: {
@@ -54,6 +72,7 @@ export class BoardStagePanController {
     surfaceEl: HTMLElement,
   ): void {
     this.detach();
+    this.stageEl = stageEl;
     this.scaleEl = scaleEl;
     this.surfaceEl = surfaceEl;
 
@@ -110,13 +129,60 @@ export class BoardStagePanController {
     }
   }
 
+  getZoom(): number {
+    return this.zoom;
+  }
+
   resetView(): void {
+    this.setZoom(1);
     this.setPan(0, 0, true);
+  }
+
+  fitToViewport(): void {
+    const { width, height } = this.callbacks.getBoardSize();
+    const vw = this.viewportWidth || (this.stageEl?.clientWidth ?? 1200);
+    const vh = this.viewportHeight || (this.stageEl?.clientHeight ?? 800);
+    const nextZoom = clampValue(
+      Math.min((vw - 48) / Math.max(1, width), (vh - 190) / Math.max(1, height)),
+      MIN_ZOOM,
+      1,
+    );
+    this.zoom = nextZoom;
+    this.panX = 0;
+    this.panY = 0;
+    this.applyTransform();
+    this.notifyZoom();
+  }
+
+  stepZoom(delta: number): void {
+    this.setZoom(this.zoom + delta);
+  }
+
+  setZoom(nextZoom: number, anchorClient?: { x: number; y: number }): void {
+    const clamped = clampValue(Math.round(nextZoom * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+    const prevZoom = this.zoom;
+    if (Math.abs(clamped - prevZoom) < 0.001) return;
+
+    let nextPanX = this.panX;
+    let nextPanY = this.panY;
+    if (anchorClient && this.stageEl) {
+      const rect = this.stageEl.getBoundingClientRect();
+      const vx = anchorClient.x - (rect.left + rect.width / 2);
+      const vy = anchorClient.y - (rect.top + rect.height / 2);
+      const bx = (vx - this.panX) / prevZoom;
+      const by = (vy - this.panY) / prevZoom;
+      nextPanX = vx - bx * clamped;
+      nextPanY = vy - by * clamped;
+    }
+
+    this.zoom = clamped;
+    this.setPan(nextPanX, nextPanY, true);
+    this.notifyZoom();
   }
 
   centerOnPoint(x: number, y: number): void {
     const { width, height } = this.callbacks.getBoardSize();
-    this.setPan(width / 2 - x, height / 2 - y + 80, true);
+    this.setPan((width / 2 - x) * this.zoom, (height / 2 - y + 80) * this.zoom, true);
   }
 
   clampAndApply(): void {
@@ -128,10 +194,18 @@ export class BoardStagePanController {
 
   private panLimits(): { x: number; y: number } {
     const { width: boardWidth, height: boardHeight } = this.callbacks.getBoardSize();
+    const scaledW = boardWidth * this.zoom;
+    const scaledH = boardHeight * this.zoom;
     return {
-      x: Math.max(0, (boardWidth - this.viewportWidth) / 2 + (boardWidth > this.viewportWidth ? PAN_MARGIN_PX : 0)),
-      y: Math.max(0, (boardHeight - this.viewportHeight) / 2 + (boardHeight > this.viewportHeight ? PAN_MARGIN_PX : 0)),
+      x: Math.max(0, (scaledW - this.viewportWidth) / 2 + (scaledW > this.viewportWidth ? PAN_MARGIN_PX : 0)),
+      y: Math.max(0, (scaledH - this.viewportHeight) / 2 + (scaledH > this.viewportHeight ? PAN_MARGIN_PX : 0)),
     };
+  }
+
+  private notifyZoom(): void {
+    if (!this.callbacks.onZoomChange) return;
+    const value = this.zoom;
+    this.ngZone.run(() => this.callbacks.onZoomChange?.(value));
   }
 
   private setPan(x: number, y: number, immediate = false): void {
@@ -150,7 +224,7 @@ export class BoardStagePanController {
 
   private applyTransform(): void {
     if (!this.scaleEl) return;
-    this.scaleEl.style.transform = `translate3d(${this.panX}px, ${this.panY}px, 0)`;
+    this.scaleEl.style.transform = `translate3d(${this.panX}px, ${this.panY}px, 0) scale(${this.zoom})`;
   }
 
   private onPointerDown(event: PointerEvent, stage: HTMLElement): void {
@@ -202,21 +276,29 @@ export class BoardStagePanController {
 
   private onWheel(event: WheelEvent, stage: HTMLElement): void {
     if (Math.abs(event.deltaX) < 0.5 && Math.abs(event.deltaY) < 0.5) return;
+    const target = event.target as HTMLElement | null;
+    if (!event.ctrlKey && hasScrollableAncestor(target, stage)) return;
+
     event.preventDefault();
-    const scale = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? Math.max(320, this.viewportHeight) : 1;
-    const rawX = event.deltaX * scale;
-    const rawY = event.deltaY * scale;
-    const dx = event.shiftKey && Math.abs(rawX) < 0.5 ? rawY : rawX;
-    const dy = event.shiftKey && Math.abs(rawX) < 0.5 ? 0 : rawY;
+    const deltaScale = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? Math.max(320, this.viewportHeight) : 1;
+    const rawX = event.deltaX * deltaScale;
+    const rawY = event.deltaY * deltaScale;
 
-    stage.classList.add('is-scrolling');
-    if (this.scrollIdleTimer) clearTimeout(this.scrollIdleTimer);
-    this.scrollIdleTimer = setTimeout(() => {
-      stage.classList.remove('is-scrolling');
-      this.scrollIdleTimer = undefined;
-    }, SCROLL_IDLE_MS);
+    if (event.shiftKey || (Math.abs(rawX) > Math.abs(rawY) && !event.ctrlKey)) {
+      const dx = event.shiftKey && Math.abs(rawX) < 0.5 ? rawY : rawX;
+      const dy = event.shiftKey && Math.abs(rawX) < 0.5 ? 0 : rawY;
+      stage.classList.add('is-scrolling');
+      if (this.scrollIdleTimer) clearTimeout(this.scrollIdleTimer);
+      this.scrollIdleTimer = setTimeout(() => {
+        stage.classList.remove('is-scrolling');
+        this.scrollIdleTimer = undefined;
+      }, SCROLL_IDLE_MS);
+      this.setPan(this.panX - dx, this.panY - dy);
+      return;
+    }
 
-    this.setPan(this.panX - dx, this.panY - dy);
+    const factor = Math.exp(-rawY * (event.ctrlKey ? 0.004 : 0.0014));
+    this.setZoom(this.zoom * factor, { x: event.clientX, y: event.clientY });
   }
 
   private onClick(event: MouseEvent): void {
@@ -229,9 +311,10 @@ export class BoardStagePanController {
     if (target?.closest(STAGE_NO_CLICK_SELECTOR)) return;
     const rect = this.surfaceEl.getBoundingClientRect();
     const { width, height } = this.callbacks.getBoardSize();
+    const activeScale = rect.width / Math.max(1, width) || 1;
     const point = clampNotePosition({
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
+      x: (event.clientX - rect.left) / activeScale,
+      y: (event.clientY - rect.top) / activeScale,
       boardWidth: width,
       boardHeight: height,
       noteWidth: 264,

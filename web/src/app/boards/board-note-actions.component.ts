@@ -1,17 +1,21 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
 import { BoardNoteView, SimpleBoardTab } from '@lemon/boards-sdk';
+import { BoardLikesUiService } from '../core/board-likes-ui.service';
 
 @Component({
   selector: 'app-board-note-actions',
   standalone: true,
+  imports: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-note-actions.component.html',
   host: {
-    '(document:click)': 'closeSimpleBoardMenu()',
-    '(document:keydown.escape)': 'closeSimpleBoardMenu()',
+    '(document:click)': 'closeMenus()',
+    '(document:keydown.escape)': 'closeMenus()',
   },
 })
 export class BoardNoteActionsComponent implements OnDestroy {
+  private readonly likesUi = inject(BoardLikesUiService, { optional: true });
+
   readonly note = input.required<BoardNoteView>();
   readonly compact = input(false);
   readonly showPin = input(true);
@@ -39,10 +43,11 @@ export class BoardNoteActionsComponent implements OnDestroy {
   readonly remove = output<BoardNoteView>();
 
   readonly armedDelete = signal(false);
-  readonly simpleBoardMenuOpen = signal(false);
   readonly pinnedSimpleCount = computed(
     () => this.simpleBoards().filter((tab) => tab.pinnedNoteIds.includes(this.note().id)).length,
   );
+  readonly hasLikesUi = Boolean(this.likesUi);
+  readonly isSimpleBoardMenuOpen = computed(() => this.likesUi?.simpleBoardMenu()?.note.id === this.note().id);
   private disarmTimer?: ReturnType<typeof setTimeout>;
 
   ngOnDestroy(): void {
@@ -65,12 +70,14 @@ export class BoardNoteActionsComponent implements OnDestroy {
     this.remove.emit(this.note());
   }
 
-  toggleSimpleBoardMenu(): void {
-    this.simpleBoardMenuOpen.update((v) => !v);
+  toggleSimpleBoardMenu(event: Event): void {
+    event.stopPropagation();
+    const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    this.likesUi?.openSimpleBoardMenu(this.note(), rect);
   }
 
-  closeSimpleBoardMenu(): void {
-    if (this.simpleBoardMenuOpen()) this.simpleBoardMenuOpen.set(false);
+  closeMenus(): void {
+    // Menus live in root viewport-clamped portals via BoardLikesUiService.
   }
 
   isPinnedOnSimpleBoard(tab: SimpleBoardTab): boolean {

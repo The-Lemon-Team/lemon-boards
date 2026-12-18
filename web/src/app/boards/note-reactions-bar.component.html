@@ -1,0 +1,113 @@
+@if (hasLikesUi) {
+  <div
+    class="flex flex-wrap items-center gap-1"
+    data-no-drag
+    (dblclick)="$event.stopPropagation()"
+  >
+    <button
+      type="button"
+      class="inline-flex items-center gap-0.5 rounded-full border border-black/10 bg-black/[0.04] transition hover:bg-black/10"
+      [class.h-5]="compact()"
+      [class.px-1]="compact()"
+      [class.text-[10px]]="compact()"
+      [class.h-6]="!compact()"
+      [class.px-1.5]="!compact()"
+      [class.text-[11px]]="!compact()"
+      title="Выбрать персонажа для реакции"
+      aria-label="От имени кого отреагировать"
+      [attr.aria-expanded]="isActorMenuOpen()"
+      (click)="onActorClick($event)"
+    >
+      @if (activeActor(); as actor) {
+        <app-actor-avatar
+          [avatar]="actor.avatarImageUrl || actor.avatarIcon"
+          [imageUrl]="actor.avatarImageUrl"
+          [title]="actor.name"
+          [accent]="actor.accentColor"
+          [size]="compact() ? 14 : 16"
+        />
+      } @else {
+        <span>🎭</span>
+      }
+      <span class="text-[8px] opacity-65">▾</span>
+    </button>
+
+    @if (canReact()) {
+      <button
+        type="button"
+        class="inline-flex items-center justify-center rounded-full border border-dashed border-neutral-400/50 bg-white/55 text-neutral-700 transition hover:border-rose-400 hover:bg-white hover:text-rose-700 disabled:opacity-40"
+        [class.h-5]="compact()"
+        [class.px-1.5]="compact()"
+        [class.text-[10px]]="compact()"
+        [class.h-6]="!compact()"
+        [class.px-2]="!compact()"
+        [class.text-[11px]]="!compact()"
+        [disabled]="likeBusy()"
+        title="Поставить реакцию от имени персонажа"
+        aria-label="Поставить реакцию"
+        (click)="onAddClick($event)"
+      >
+        +😊
+      </button>
+    }
+
+    @for (reaction of visibleReactions(); track reaction.emoji) {
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 rounded-full border border-white/60 bg-white/75 font-semibold text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition hover:scale-[1.04] hover:bg-white active:scale-[0.98]"
+        [class.px-1]="compact()"
+        [class.py-0]="compact()"
+        [class.h-5]="compact()"
+        [class.text-[10px]]="compact()"
+        [class.px-1.5]="!compact()"
+        [class.py-0.5]="!compact()"
+        [class.text-[11px]]="!compact()"
+        [title]="pillTitle(reaction)"
+        (click)="onPillClick($event, reaction.emoji)"
+      >
+        <span class="leading-none">{{ reaction.emoji }}</span>
+        @if (reaction.actors.length && !compact()) {
+          <span class="inline-flex items-center -space-x-1">
+            @for (actor of reaction.actors.slice(0, 3); track actor.actorId) {
+              <app-actor-avatar
+                [avatar]="actor.actorAvatar || actor.actorId"
+                [title]="actor.actorName"
+                [accent]="actor.actorAccent || 'violet'"
+                [size]="14"
+              />
+            }
+          </span>
+        }
+        <span class="tabular-nums text-[10px] opacity-80">{{ reaction.count }}</span>
+      </button>
+    }
+
+    @if (hiddenCount() > 0) {
+      <button
+        type="button"
+        class="inline-flex items-center rounded-full border border-white/50 bg-white/55 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-700 transition hover:bg-white"
+        title="Показать все реакции в истории"
+        (click)="onHistoryClick($event)"
+      >
+        +{{ hiddenCount() }}
+      </button>
+    }
+
+    <button
+      type="button"
+      class="inline-flex items-center gap-1 rounded-full border border-black/10 bg-black/[0.03] font-mono font-semibold text-neutral-700 transition hover:bg-black/10"
+      [class.h-5]="compact()"
+      [class.px-1.5]="compact()"
+      [class.text-[10px]]="compact()"
+      [class.h-6]="!compact()"
+      [class.px-2]="!compact()"
+      [class.text-[11px]]="!compact()"
+      [title]="'История реакций и лайков (' + note().likesCount + ')'"
+      aria-label="История реакций"
+      (click)="onHistoryClick($event)"
+    >
+      <span>{{ note().likesCount > 0 ? '🕒' : '🤍' }}</span>
+      <span class="tabular-nums">{{ note().likesCount }}</span>
+    </button>
+  </div>
+}

@@ -10,9 +10,10 @@ import {
 } from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
-import { PRESET_META, presetPeek, resolveBoardPosterUrl } from '../core/board-style.utils';
+import { PRESET_META, presetPeek, resolveBoardPosterUrl, toActorSelectOptions } from '../core/board-style.utils';
 import { ToastService } from '../core/toast.service';
 import { BoardPosterPickerComponent } from './board-poster-picker.component';
+import { CloudThemedSelectComponent } from '@lemon/universe-ui';
 
 const BOARD_MODES: Array<{ id: BoardMode; icon: string; label: string; hint: string }> = [
   { id: 'SIMPLE', icon: '📌', label: 'Простая', hint: 'Холст + ⭐ избранные' },
@@ -33,7 +34,7 @@ const SIZES: Record<BoardSize, { width: number; height: number; label: string; h
 @Component({
   selector: 'app-board-create-modal',
   standalone: true,
-  imports: [ModalOverlayDirective, BoardPosterPickerComponent],
+  imports: [ModalOverlayDirective, BoardPosterPickerComponent, CloudThemedSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-create-modal.component.html',
 })
@@ -71,6 +72,9 @@ export class BoardCreateModalComponent {
   );
   readonly dimensions = computed(() => SIZES[this.size()]);
   readonly canSubmit = computed(() => this.title().trim().length > 0 && !this.saving());
+  readonly actorOptions = computed(() =>
+    toActorSelectOptions(this.actors(), { value: '', label: 'Выбирать при каждой заметке', emoji: '✨' }),
+  );
 
   setTitle(event: Event): void {
     this.title.set((event.target as HTMLInputElement).value);
@@ -80,8 +84,8 @@ export class BoardCreateModalComponent {
     this.description.set((event.target as HTMLTextAreaElement).value);
   }
 
-  setActor(event: Event): void {
-    this.defaultActorId.set((event.target as HTMLSelectElement).value);
+  onActorValue(value: string | null): void {
+    this.defaultActorId.set(value ?? '');
   }
 
   selectedFolderIds(): string[] {

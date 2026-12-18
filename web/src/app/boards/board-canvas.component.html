@@ -41,6 +41,9 @@
             [style.top.px]="widget.y"
             [style.zIndex]="activeWidgetId() === widget.id ? 6000 : 5000 + idx"
             [appBoardDrag]="widget"
+            [dndWidget]="widget"
+            dndSourceView="board"
+            [dndSourceSimpleBoardId]="activeTab().id"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
             (activated)="activeWidgetId.set($event)"
@@ -49,6 +52,8 @@
             <app-board-desktop-widget
               [widget]="widget"
               [notes]="widget.kind === 'ALL_NOTES_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
+              [boardAttachments]="board().attachments"
+              [busy]="busy()"
               [presets]="filterPresets()"
               [pinnedNoteIds]="activeTab().pinnedNoteIds"
               [simpleBoards]="simpleBoards()"
@@ -57,10 +62,12 @@
               [canManage]="canManage()"
               [canPost]="canEdit()"
               [canPin]="canPin()"
+              [canUndoDelete]="canUndoDelete()"
               [dropHighlight]="dropTargetWidgetId() === widget.id"
               (removeWidget)="removeWidget($event)"
+              (undoDelete)="undoDelete.emit()"
               (updateWidget)="updateWidget($event)"
-              (toggleNoteOnDesktop)="toggleSimpleBoardPin.emit({ note: $event, simpleBoardId: activeTab().id })"
+              (toggleNoteOnDesktop)="toggleNoteFromWidget($event, widget)"
               (placeNoteAtClientPoint)="placeNoteFromStack($event)"
               (openFolderModal)="openStackFolder($event)"
               (acknowledgeNotes)="acknowledgeNotes.emit($event)"
@@ -74,6 +81,9 @@
               (crossRefClick)="crossRefClick.emit($event)"
               (tagClick)="tagClick.emit($event)"
               (todoToggle)="todoToggle.emit($event)"
+              (uploadBoardFiles)="uploadBoardFiles.emit($event)"
+              (updateBoardAttachment)="updateBoardAttachment.emit($event)"
+              (removeBoardAttachment)="removeBoardAttachment.emit($event)"
             />
           </div>
         }
@@ -87,7 +97,10 @@
             [style.left.px]="entry.x"
             [style.top.px]="entry.y"
             [style.zIndex]="entry.note.zIndex > 4000 ? 4000 : entry.note.zIndex"
-            [appBoardDrag]="entry.note"
+            [appBoardDrag]="{ id: entry.note.id, x: entry.x, y: entry.y, width: entry.note.width }"
+            [dndNote]="entry.note"
+            dndSourceView="board"
+            [dndSourceSimpleBoardId]="activeTab().id"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
             (dragHover)="onNoteDragHover($event)"
@@ -127,75 +140,10 @@
     </div>
   </div>
 
-  <div class="simple-boards-overlay-top">
-    <div class="simple-boards-dock-wrap">
-    <nav class="simple-boards-dock board-scroll--compact" aria-label="Simple Boards доски">
-      @for (tab of simpleBoards(); track tab.id) {
-        <button
-          type="button"
-          class="board-preset-chip"
-          [class.is-active]="activeTab().id === tab.id"
-          (click)="selectSimpleBoard.emit(tab.id)"
-        >
-          <span>{{ tab.icon }}</span>
-          <span>{{ tab.title }}</span>
-          <span class="board-preset-chip__count">{{ tab.pinnedNoteIds.length }}</span>
-        </button>
-      }
-      @if (canManage()) {
-        <button type="button" class="board-preset-chip" title="Переименовать текущую доску" (click)="openRenameTab()">
-          ✎
-        </button>
-        @if (simpleBoards().length > 1) {
-          <button
-            type="button"
-            class="board-preset-chip text-rose-500"
-            title="Удалить текущую Simple Board"
-            (click)="deleteSimpleBoard.emit(activeTab().id)"
-          >
-            🗑️
-          </button>
-        }
-        <button
-          type="button"
-          class="board-preset-chip board-preset-chip--add"
-          [class.is-active]="tabFormMode() === 'create'"
-          (click)="tabFormMode() === 'create' ? tabFormMode.set(null) : openCreateTab()"
-        >
-          ＋ Доска
-        </button>
-      }
-    </nav>
-
-    @if (tabFormMode()) {
-      <form class="board-preset-create simple-boards-form" (submit)="$event.preventDefault(); submitTabForm()">
-        <div class="board-preset-create__icons">
-          @for (ic of iconChoices; track ic) {
-            <button type="button" class="board-preset-create__icon" [class.is-active]="draftIcon() === ic" (click)="draftIcon.set(ic)">
-              {{ ic }}
-            </button>
-          }
-        </div>
-        <input
-          type="text"
-          class="board-preset-create__input"
-          [placeholder]="tabFormMode() === 'rename' ? 'Новое имя доски…' : 'Название Simple Board…'"
-          [value]="draftTitle()"
-          (input)="draftTitle.set($any($event.target).value)"
-          (keydown.escape)="tabFormMode.set(null)"
-          maxlength="48"
-          autofocus
-        />
-        <button type="submit" class="board-preset-create__save" [disabled]="!draftTitle().trim()">Сохранить</button>
-        <button type="button" class="board-preset-create__cancel" (click)="tabFormMode.set(null)" aria-label="Отмена">✕</button>
-      </form>
-    }
-  </div>
-
-  <div class="board-canvas-controls board-canvas-controls--simple" aria-label="Управление Simple Board">
+  <div class="board-canvas-controls board-canvas-controls--capsule" aria-label="Управление Simple Board" data-no-drag>
     @if (pinnedNotes().length && canPin()) {
       <button type="button" class="board-canvas-ctrl" (click)="stashAllNotes()" title="Убрать карточки этой Simple Board обратно в стопку">
-        📥 Все в стопку ({{ pinnedNotes().length }})
+        📥 В стопку ({{ pinnedNotes().length }})
       </button>
     }
     @if (canPin() && notes().length) {
@@ -203,12 +151,76 @@
         ✨ Разложить
       </button>
     }
-    @if (canManage() && !hasAllNotesStack()) {
-      <button type="button" class="board-canvas-ctrl" (click)="addWidget('ALL_NOTES_STACK')">＋ 📚 Все Notes</button>
-    }
     @if (canManage()) {
-      <button type="button" class="board-canvas-ctrl" (click)="addWidget('FILTER_STACK')">＋ 🗂️ Стек фильтра</button>
+      <div class="relative">
+        <button
+          type="button"
+          class="board-canvas-ctrl"
+          [class.is-active]="widgetsMenuOpen()"
+          (click)="toggleWidgetsMenu($event)"
+          title="Добавить стопку на Simple Board"
+        >
+          ＋ Виджеты ▾
+        </button>
+        @if (widgetsMenuOpen()) {
+          <div class="board-widgets-menu" role="menu" (click)="$event.stopPropagation()">
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              [disabled]="hasAllNotesStack()"
+              (click)="addWidget('ALL_NOTES_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>📚</span>
+              <span class="flex-1">Все Notes</span>
+              @if (hasAllNotesStack()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('FILTER_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>🗂️</span>
+              <span class="flex-1">Стек фильтра</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('TOP_LIKED_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>🏆</span>
+              <span class="flex-1">Топ лайков</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('FILES_BOARD'); widgetsMenuOpen.set(false)"
+            >
+              <span>📎</span>
+              <span class="flex-1">Файлы доски</span>
+              @if (hasFilesWidget()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('TRASH'); widgetsMenuOpen.set(false)"
+            >
+              <span>🗑️</span>
+              <span class="flex-1">Корзина</span>
+              @if (hasTrashWidget()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+          </div>
+        }
+      </div>
     }
+
+    <span class="board-canvas-controls__sep" aria-hidden="true"></span>
+    <div class="board-zoom-group" aria-label="Масштаб холста">
+      <button type="button" class="board-zoom-btn" (click)="zoomOut()" title="Отдалить (или колёсико вниз)">−</button>
+      <button type="button" class="board-zoom-val" (click)="resetView()" title="Сбросить масштаб 100%">{{ zoomPercent() }}%</button>
+      <button type="button" class="board-zoom-btn" (click)="zoomIn()" title="Приблизить (или колёсико вверх)">+</button>
+      <button type="button" class="board-zoom-btn" (click)="fitView()" title="Вся карта целиком">⊡</button>
+    </div>
+
     <button
       type="button"
       class="board-canvas-ctrl"
@@ -216,11 +228,10 @@
       (click)="toggleLivePolling.emit()"
       [title]="livePollingEnabled() ? 'Автообновление каждые 12 с включено' : 'Автообновление на паузе'"
     >
-      {{ livePollingEnabled() ? '🔴 Live' : '⏸️ Пауза' }}
+      {{ livePollingEnabled() ? '🔴 Live' : '⏸️' }}
       @if (liveNewNoteIds().length) {
         <span class="board-preset-chip__count">+{{ liveNewNoteIds().length }}</span>
       }
     </button>
-  </div>
   </div>
 </section>

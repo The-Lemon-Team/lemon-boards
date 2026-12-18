@@ -27,7 +27,8 @@ import {
   normalizeTags,
 } from '@lemon/boards-sdk';
 import { BoardsApiService } from '../core/boards-api.service';
-import { NOTE_STYLE_META, toDatetimeLocalValue } from '../core/board-style.utils';
+import { NOTE_STYLE_META, toActorSelectOptions, toDatetimeLocalValue } from '../core/board-style.utils';
+import { CloudThemedSelectComponent } from '@lemon/universe-ui';
 import { extractTodoItemsFromText } from '../core/board-workspace.types';
 import {
   extractImageFilesFromClipboard,
@@ -54,7 +55,7 @@ export interface QuickNoteSubmitEvent {
 @Component({
   selector: 'app-quick-note-composer',
   standalone: true,
-  imports: [ActorAvatarComponent],
+  imports: [ActorAvatarComponent, CloudThemedSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quick-note-composer.component.html',
   host: {
@@ -189,6 +190,10 @@ export class QuickNoteComposerComponent implements OnInit {
   setLinkUrl(event: Event): void {
     this.linkUrl.set((event.target as HTMLInputElement).value);
   }
+
+  readonly actorSelectOptions = computed(() =>
+    toActorSelectOptions(this.actors(), { value: '', label: 'Без персонажа', emoji: '✨' }),
+  );
 
   onActor(event: Event): void {
     this.actorId.set((event.target as HTMLSelectElement).value || null);

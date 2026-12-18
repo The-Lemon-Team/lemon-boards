@@ -1,0 +1,75 @@
+@if (tabs().length) {
+  <div class="board-subboards-header">
+    <nav class="board-subboards-header__nav board-scroll--compact" aria-label="Подразделы Simple Board">
+      @for (tab of tabs(); track tab.id) {
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="activeTab().id === tab.id"
+          (click)="selectTab.emit(tab.id)"
+        >
+          <span>{{ tab.icon }}</span>
+          <span>{{ tab.title }}</span>
+          <span class="board-preset-chip__count">{{ tab.pinnedNoteIds.length }}</span>
+        </button>
+      }
+      @if (canManage()) {
+        <button
+          type="button"
+          class="board-preset-chip"
+          title="Переименовать текущий подраздел"
+          (click)="openRename()"
+        >
+          ✎
+        </button>
+        @if (tabs().length > 1 && activeTab(); as active) {
+          <button
+            type="button"
+            class="board-preset-chip text-rose-500"
+            title="Удалить текущий подраздел"
+            (click)="deleteTab.emit(active.id)"
+          >
+            🗑️
+          </button>
+        }
+        <button
+          type="button"
+          class="board-preset-chip board-preset-chip--add"
+          [class.is-active]="formMode() === 'create'"
+          (click)="formMode() === 'create' ? formMode.set(null) : openCreate()"
+        >
+          ＋ Доска
+        </button>
+      }
+    </nav>
+
+    @if (formMode()) {
+      <form class="board-preset-create board-subboards-header__form" (submit)="$event.preventDefault(); submit()">
+        <div class="board-preset-create__icons">
+          @for (ic of iconChoices; track ic) {
+            <button
+              type="button"
+              class="board-preset-create__icon"
+              [class.is-active]="draftIcon() === ic"
+              (click)="draftIcon.set(ic)"
+            >
+              {{ ic }}
+            </button>
+          }
+        </div>
+        <input
+          type="text"
+          class="board-preset-create__input"
+          [placeholder]="formMode() === 'rename' ? 'Новое имя…' : 'Название Simple Board…'"
+          [value]="draftTitle()"
+          (input)="draftTitle.set($any($event.target).value)"
+          (keydown.escape)="formMode.set(null)"
+          maxlength="48"
+          autofocus
+        />
+        <button type="submit" class="board-preset-create__save" [disabled]="!draftTitle().trim()">Сохранить</button>
+        <button type="button" class="board-preset-create__cancel" (click)="formMode.set(null)" aria-label="Отмена">✕</button>
+      </form>
+    }
+  </div>
+}

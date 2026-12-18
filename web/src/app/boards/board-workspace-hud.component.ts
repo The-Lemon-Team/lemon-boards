@@ -9,7 +9,15 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { BoardActor, BoardFilterPreset, BoardNoteView, BoardStyleConfig, BoardView } from '@lemon/boards-sdk';
+import {
+  BoardActor,
+  BoardFilterPreset,
+  BoardNoteView,
+  BoardStyleConfig,
+  BoardView,
+  SimpleBoardTab,
+  UpdateBoardAttachmentInput,
+} from '@lemon/boards-sdk';
 import { BoardViewMode } from '../core/board-view-mode';
 import { BoardSeasonsStatus } from '../core/boards-api.service';
 import { WorkspaceFilters } from '../core/board-workspace.store';
@@ -17,12 +25,15 @@ import { BoardChatSendEvent, observeElementHeight } from '../core/board-workspac
 import { HorizontalDayTimeAction, HorizontalDayTimeSnapshot } from '../core/horizontal-daytime.service';
 import { BoardChatDockComponent } from './board-chat-dock.component';
 import { BoardChromeRestoreComponent } from './board-chrome-restore.component';
+import { BoardAttachmentUploadEvent, BoardFilesWidgetComponent } from './board-files-widget.component';
 import { BoardFilterPresetsBarComponent } from './board-filter-presets-bar.component';
 import { BoardHeaderSubstrateComponent } from './board-header-substrate.component';
 import { BoardHorizontalDaytimeBarComponent } from './board-horizontal-daytime-bar.component';
+import { BoardLeftBoardsPanelComponent } from './board-left-boards-panel.component';
 import { BoardMacroDockComponent, BoardMacroKind } from './board-macro-dock.component';
 import { BoardMessageHistoryComponent } from './board-message-history.component';
 import { BoardSearchIslandComponent } from './board-search-island.component';
+import { BoardSubboardsBarComponent } from './board-subboards-bar.component';
 import { BoardToolbarComponent } from './board-toolbar.component';
 import { BoardHeaderPanel, BoardStatsView, BoardTopbarComponent } from './board-topbar.component';
 import { PinnedTrayComponent } from './pinned-tray.component';
@@ -43,9 +54,12 @@ export interface WorkspaceHudMetrics {
     BoardMacroDockComponent,
     BoardSearchIslandComponent,
     BoardChromeRestoreComponent,
+    BoardFilesWidgetComponent,
     BoardHeaderSubstrateComponent,
     BoardChatDockComponent,
+    BoardLeftBoardsPanelComponent,
     BoardMessageHistoryComponent,
+    BoardSubboardsBarComponent,
     BoardToolbarComponent,
     PinnedTrayComponent,
   ],
@@ -61,6 +75,9 @@ export class BoardWorkspaceHudComponent {
   private readonly chatDockHeight = signal(184);
 
   readonly board = input.required<BoardView>();
+  readonly allBoards = input<BoardView[]>([]);
+  readonly simpleBoards = input<SimpleBoardTab[]>([]);
+  readonly activeSimpleBoardId = input<string>('simple-main');
   readonly activeBoardStyle = input<BoardStyleConfig | null>(null);
   readonly seasons = input<BoardSeasonsStatus | null>(null);
   readonly stats = input.required<BoardStatsView>();
@@ -119,6 +136,15 @@ export class BoardWorkspaceHudComponent {
   readonly pickMacro = output<BoardMacroKind>();
   readonly cancelReply = output<void>();
   readonly chatSend = output<BoardChatSendEvent>();
+  readonly openLikesTop = output<void>();
+  readonly switchBoard = output<string>();
+  readonly selectSimpleBoard = output<string>();
+  readonly createSimpleBoard = output<{ title: string; icon: string }>();
+  readonly renameSimpleBoard = output<{ id: string; title: string; icon: string }>();
+  readonly deleteSimpleBoard = output<string>();
+  readonly uploadBoardFiles = output<BoardAttachmentUploadEvent>();
+  readonly updateBoardAttachment = output<{ id: string; patch: UpdateBoardAttachmentInput }>();
+  readonly removeBoardAttachment = output<string>();
 
   private readonly metrics = computed<WorkspaceHudMetrics>(() => {
     const hidden = this.chromeHidden();

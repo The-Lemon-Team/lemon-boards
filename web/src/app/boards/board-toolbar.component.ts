@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { BoardActor, NoteStyle } from '@lemon/boards-sdk';
+import { CloudThemedSelectComponent } from '@lemon/universe-ui';
 import { WorkspaceFilters } from '../core/board-workspace.store';
-import { ALL_NOTE_STYLES, NOTE_STYLE_META } from '../core/board-style.utils';
+import { ALL_NOTE_STYLES, NOTE_STYLE_META, toActorSelectOptions } from '../core/board-style.utils';
 import { BoardPanelLayout } from './board-panel.types';
 
 @Component({
   selector: 'app-board-toolbar',
   standalone: true,
+  imports: [CloudThemedSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-toolbar.component.html',
 })
@@ -28,10 +30,12 @@ export class BoardToolbarComponent {
 
   readonly styles = ALL_NOTE_STYLES;
   readonly styleMeta = NOTE_STYLE_META;
+  readonly actorOptions = computed(() =>
+    toActorSelectOptions(this.actors(), { value: '', label: 'Все персонажи', emoji: '👥' }),
+  );
 
-  onActor(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.actorChange.emit(value || null);
+  onActorValue(value: string | null): void {
+    this.actorChange.emit(value?.trim() ? value : null);
   }
 
   onStyle(event: Event): void {

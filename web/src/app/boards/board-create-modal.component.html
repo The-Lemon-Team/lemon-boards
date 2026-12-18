@@ -1,12 +1,12 @@
 <div class="modal-backdrop" appModalOverlay (closed)="closed.emit()">
   <div
-    class="modal-panel max-w-3xl"
+    class="modal-panel flex max-h-[calc(100vh-32px)] max-w-3xl flex-col overflow-hidden"
     role="dialog"
     aria-modal="true"
     aria-labelledby="create-board-title"
     (click)="$event.stopPropagation()"
   >
-    <header class="flex items-start gap-3 border-b border-slate-200/80 px-5 py-4">
+    <header class="flex flex-none items-start gap-3 border-b border-slate-200/80 px-5 py-4">
       <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-canvas-lemon to-canvas-lavender text-xl" aria-hidden="true">🍋</span>
       <div class="min-w-0 flex-1">
         <h2 id="create-board-title" class="font-display text-[18px] font-extrabold text-text-main">Новая доска</h2>
@@ -22,7 +22,7 @@
       </button>
     </header>
 
-    <div class="grid gap-5 px-5 py-4 md:grid-cols-[1.15fr_0.85fr]">
+    <div class="grid min-h-0 flex-1 gap-5 overflow-y-auto px-5 py-4 md:grid-cols-[1.15fr_0.85fr]">
       <div>
         <label class="block text-[11px] font-semibold uppercase tracking-wide text-text-dim" for="board-title">Название</label>
         <input
@@ -51,14 +51,14 @@
           @for (item of modes; track item.id) {
             <button
               type="button"
-              class="rounded-xl border p-2 text-left transition"
+              class="min-w-0 overflow-hidden rounded-xl border p-2 text-left transition"
               [class.border-violet-400]="boardMode() === item.id"
               [class.bg-violet-50]="boardMode() === item.id"
               [class.border-slate-200]="boardMode() !== item.id"
               (click)="boardMode.set(item.id)"
             >
-              <span class="block text-[11px] font-bold text-text-main">{{ item.icon }} {{ item.label }}</span>
-              <span class="mt-0.5 block text-[9px] text-text-muted">{{ item.hint }}</span>
+              <span class="block truncate text-[11px] font-bold text-text-main">{{ item.icon }} {{ item.label }}</span>
+              <span class="mt-0.5 block break-words text-[9px] leading-tight text-text-muted">{{ item.hint }}</span>
             </button>
           }
         </div>
@@ -178,18 +178,23 @@
           </div>
         }
 
-        <label class="mt-3 block text-[11px] font-semibold uppercase tracking-wide text-text-dim" for="default-actor">Персонаж по умолчанию</label>
-        <select
-          id="default-actor"
-          class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] text-text-main outline-none focus:border-violet-300"
-          [value]="defaultActorId()"
-          (change)="setActor($event)"
-        >
-          <option value="">Выбирать при каждой заметке</option>
-          @for (actor of actors(); track actor.id) {
-            <option [value]="actor.id">{{ actor.name }} — {{ actor.title }}</option>
-          }
-        </select>
+        <span class="mt-3 block text-[11px] font-semibold uppercase tracking-wide text-text-dim">Персонаж по умолчанию</span>
+        <div class="mt-1">
+          <lemon-themed-select
+            [options]="actorOptions()"
+            [value]="defaultActorId()"
+            [searchable]="true"
+            searchPlaceholder="Найти персонажа…"
+            [clearable]="true"
+            clearValue=""
+            placeholder="Выбирать при каждой заметке"
+            [compact]="true"
+            placement="up"
+            panelWidthClass="w-80"
+            ariaLabel="Персонаж по умолчанию"
+            (valueChange)="onActorValue($event)"
+          />
+        </div>
 
         @if (error()) {
           <p class="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">{{ error() }}</p>
@@ -229,7 +234,7 @@
       </div>
     </div>
 
-    <footer class="flex items-center justify-end gap-2 border-t border-slate-200/80 px-5 py-3">
+    <footer class="flex flex-none items-center justify-end gap-2 border-t border-slate-200/80 px-5 py-3">
       <span class="mr-auto text-[10px] leading-snug text-text-muted">
         Стартует автономной: интеграция с Seasons включается в настройках.
       </span>

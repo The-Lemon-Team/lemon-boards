@@ -12,6 +12,7 @@ import {
   NoteStyle,
   SimpleBoardPlacement,
   SimpleBoardTab,
+  UpdateBoardAttachmentInput,
 } from '@lemon/boards-sdk';
 import { BoardViewMode } from '../core/board-view-mode';
 import { HorizontalDayTimeAction, HorizontalDayTimeSnapshot } from '../core/horizontal-daytime.service';
@@ -20,6 +21,7 @@ import { BoardCanvasComponent } from './board-canvas.component';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import { BoardDesktopViewComponent } from './board-desktop-view.component';
 import { StackFolderOpenRequest } from './board-desktop-widget.component';
+import { BoardAttachmentUploadEvent } from './board-files-widget.component';
 import { BoardFeedViewComponent } from './board-feed-view.component';
 import {
   BoardHorizontalTimelineComponent,
@@ -75,6 +77,7 @@ export class BoardWorkspaceStageComponent {
   readonly composerOpen = input(false);
   readonly liveNewNoteIds = input<string[]>([]);
   readonly livePollingEnabled = input(true);
+  readonly canUndoDelete = input(false);
 
   readonly switchToBoard = output<void>();
   readonly edit = output<BoardNoteView>();
@@ -108,10 +111,7 @@ export class BoardWorkspaceStageComponent {
   readonly acknowledgeNotes = output<string[]>();
   readonly toggleLivePolling = output<void>();
   readonly canvasClick = output<ComposerPoint>();
-  readonly selectSimpleBoard = output<string>();
-  readonly createSimpleBoard = output<{ title: string; icon: string }>();
-  readonly renameSimpleBoard = output<{ id: string; title: string; icon: string }>();
-  readonly deleteSimpleBoard = output<string>();
+  readonly undoDelete = output<void>();
   readonly simpleBoardNoteMoved = output<{ simpleBoardId: string; note: BoardNoteView; x: number; y: number }>();
   readonly simpleBoardPinAtPoint = output<{ simpleBoardId: string; note: BoardNoteView; x: number; y: number }>();
   readonly simpleBoardWidgetsChange = output<{ simpleBoardId: string; widgets: BoardDesktopWidget[] }>();
@@ -122,6 +122,9 @@ export class BoardWorkspaceStageComponent {
   }>();
   readonly notesArranged = output<Array<{ note: BoardNoteView; x: number; y: number }>>();
   readonly noteActivated = output<string>();
+  readonly uploadBoardFiles = output<BoardAttachmentUploadEvent>();
+  readonly updateBoardAttachment = output<{ id: string; patch: UpdateBoardAttachmentInput }>();
+  readonly removeBoardAttachment = output<string>();
 
   resetBoardView(): void {
     this.canvas()?.resetView();

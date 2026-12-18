@@ -2,17 +2,24 @@ import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { registerRealActorAvatars } from '@lemon/universe-ui';
 import {
   BoardActor,
+  BoardAttachmentItem,
   BoardDesktopConfig,
   BoardDesktopWidget,
   BoardFilterPreset,
   BoardFilterPresetCriteria,
   BoardMemberInput,
+  BoardNoteSort,
   BoardNoteView,
   BoardView,
+  CreateBoardAttachmentInput,
   CreateNoteInput,
+  NoteLikeCadence,
   NoteStyle,
   SimpleBoardPlacement,
   SimpleBoardTab,
+  TransferNoteInput,
+  TransferNoteResult,
+  UpdateBoardAttachmentInput,
   UpdateBoardInput,
   UpdateNoteInput,
   canManageBoardMembers,
@@ -25,7 +32,8 @@ import {
   normalizeDesktopConfig,
   normalizeSimpleBoards,
 } from '@lemon/boards-sdk';
-import { findSmartSlotForNewNote } from './board-columns.utils';
+import { arrangeGridPlacements, findSmartSlotForNewNote } from './board-columns.utils';
+import { sortNotesByMode } from './board-likes.utils';
 import {
   BoardIntegrations,
   BoardSeasonsStatus,
@@ -102,11 +110,14 @@ export class BoardWorkspaceStore implements OnDestroy {
 
   readonly slug = signal('');
   readonly board = signal<BoardView | null>(null);
+  readonly allBoards = signal<BoardView[]>([]);
   readonly notes = signal<BoardNoteView[]>([]);
   readonly actors = signal<BoardActor[]>([]);
   readonly seasons = signal<BoardSeasonsStatus | null>(null);
   readonly integrations = signal<BoardIntegrations | null>(null);
   readonly filters = signal<WorkspaceFilters>({ ...DEFAULT_FILTERS });
+  readonly noteSort = signal<BoardNoteSort>('canvas');
+  readonly likeCadenceFilter = signal<NoteLikeCadence | null>(null);
   readonly selectedActorId = signal<string | null>(null);
   readonly loading = signal(false);
   readonly loadingMore = signal(false);
@@ -159,7 +170,14 @@ export class BoardWorkspaceStore implements OnDestroy {
 
   readonly simpleBoards = computed<SimpleBoardTab[]>(() => {
     const board = this.board();
-    return board ? normalizeSimpleBoards(board.simpleBoards, board.width, board.height) : [];
+    if (!board) return [];
+    const tabs = normalizeSimpleBoards(board.simpleBoards, board.width, board.height);
+    if (this.hasMoreNotes()) return tabs;
+    const presentIds = new Set(this.notes().map((n) => n.id));
+    return tabs.map((tab) => ({
+      ...tab,
+      pinnedNoteIds: tab.pinnedNoteIds.filter((id) => presentIds.has(id)),
+    }));
   });
 
   readonly activeSimpleBoard = computed<SimpleBoardTab | null>(() => {
@@ -174,7 +192,15 @@ export class BoardWorkspaceStore implements OnDestroy {
       .sort((a, b) => (b.favoritedAt || '').localeCompare(a.favoritedAt || '')),
   );
 
-  readonly visibleNotes = computed(() => filterNotesByCriteria(this.notes(), this.filters()));
+  readonly visibleNotes = computed(() => {
+    let list = filterNotesByCriteria(this.notes(), this.filters());
+    const cadence = this.likeCadenceFilter();
+    if (cadence) {
+      list = list.filter((note) => note.likeCadence === cadence);
+    }
+    const sort = this.noteSort();
+    return sort !== 'canvas' ? sortNotesByMode(list, sort) : list;
+  });
 
   readonly activePresetId = computed(() => {
     const presets = this.board()?.filterPresets ?? [];
@@ -282,6 +308,7 @@ export class BoardWorkspaceStore implements OnDestroy {
         this.restoreActiveSimpleBoard(board);
       }
       void this.loadIntegrations();
+      void this.loadAllBoards();
       this.startLivePolling();
     } catch (err) {
       const message = toErrorMessage(err);
@@ -452,6 +479,16 @@ export class BoardWorkspaceStore implements OnDestroy {
 
   resetFilters(): void {
     this.filters.set({ ...DEFAULT_FILTERS });
+    this.noteSort.set('canvas');
+    this.likeCadenceFilter.set(null);
+  }
+
+  setNoteSort(sort: BoardNoteSort): void {
+    this.noteSort.set(sort);
+  }
+
+  setLikeCadenceFilter(cadence: NoteLikeCadence | null): void {
+    this.likeCadenceFilter.set(cadence);
   }
 
   applyFilterPreset(preset: BoardFilterPreset | null): void {
@@ -526,8 +563,8 @@ export class BoardWorkspaceStore implements OnDestroy {
     const cleanTitle = title.trim().slice(0, 48);
     if (!board || !cleanTitle) return null;
     const current = this.simpleBoards();
-    if (current.length >= 12) {
-      this.toast.error('Можно создать не более 12 Simple Boards');
+    if (current.length >= 16) {
+      this.toast.error('Можно создать не более 16 Simple Boards');
       return null;
     }
     const id = `sb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -544,6 +581,54 @@ export class BoardWorkspaceStore implements OnDestroy {
     if (ok) {
       this.selectSimpleBoard(created.id);
       this.toast.success(`Создана доска «${created.title}»`);
+    }
+    return ok ? created : null;
+  }
+
+  async createTopSimpleBoard(
+    title: string,
+    icon: string,
+    noteIds: string[],
+    criteria?: BoardFilterPresetCriteria | null,
+  ): Promise<SimpleBoardTab | null> {
+    const board = this.board();
+    const cleanTitle = title.trim().slice(0, 48);
+    if (!board || !cleanTitle) return null;
+    const current = this.simpleBoards();
+    if (current.length >= 16) {
+      this.toast.error('Можно создать не более 16 Simple Boards');
+      return null;
+    }
+    const id = `sb-top-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const byId = new Map(this.notes().map((n) => [n.id, n]));
+    const pinnedNotes = noteIds
+      .map((nid) => byId.get(nid))
+      .filter((n): n is BoardNoteView => Boolean(n))
+      .slice(0, 24);
+    const placements = arrangeGridPlacements(pinnedNotes, board.width, board.height);
+    const topWidget: BoardDesktopWidget = {
+      id: `widget-top-${Date.now().toString(36)}`,
+      kind: 'TOP_LIKED_STACK',
+      title: cleanTitle,
+      x: Math.round(board.width / 2),
+      y: Math.round(Math.min(board.height - 120, Math.max(460, board.height * 0.54))),
+      width: 340,
+      presetId: null,
+      criteria: criteria ?? null,
+      location: null,
+    };
+    const created: SimpleBoardTab = {
+      id,
+      title: cleanTitle,
+      icon: icon.trim().slice(0, 8) || '🏆',
+      pinnedNoteIds: pinnedNotes.map((n) => n.id),
+      placements,
+      widgets: [topWidget],
+    };
+    const ok = await this.saveSimpleBoards([...current, created], { silent: true });
+    if (ok) {
+      this.selectSimpleBoard(created.id);
+      this.toast.success(`Создан топ в Simple Board «${created.title}»`);
     }
     return ok ? created : null;
   }
@@ -790,6 +875,83 @@ export class BoardWorkspaceStore implements OnDestroy {
       this.refreshCounters();
       this.toast.success('Заметка обновлена');
       return note;
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+      return null;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async loadAllBoards(): Promise<void> {
+    try {
+      const list = await this.api.listBoards(false);
+      this.allBoards.set(list);
+    } catch {
+      // Non-critical list refresh; ignore transient background failures.
+    }
+  }
+
+  async transferNote(
+    note: BoardNoteView,
+    input: TransferNoteInput,
+    targetLabel?: string,
+  ): Promise<TransferNoteResult | null> {
+    if (!this.canPost()) {
+      this.toast.error('Нет прав на изменение заметок этой доски');
+      return null;
+    }
+    this.busy.set(true);
+    try {
+      const res = await this.api.transferNote(note.id, input);
+      const currentSlug = this.slug();
+      if (res.removedFromSource && res.sourceBoardSlug === currentSlug) {
+        this.notes.update((list) => list.filter((n) => n.id !== note.id));
+        this.totalNotes.update((n) => Math.max(0, n - 1));
+        this.board.update((b) => {
+          if (!b) return b;
+          const nextDesktop = normalizeDesktopConfig(b.desktopConfig, b.width, b.height);
+          const nextTabs = normalizeSimpleBoards(b.simpleBoards, b.width, b.height).map((tab) => {
+            const placements = { ...tab.placements };
+            delete placements[note.id];
+            return {
+              ...tab,
+              pinnedNoteIds: tab.pinnedNoteIds.filter((id) => id !== note.id),
+              placements,
+            };
+          });
+          return {
+            ...b,
+            notesCount: Math.max(0, b.notesCount - 1),
+            desktopConfig: {
+              ...nextDesktop,
+              pinnedNoteIds: nextDesktop.pinnedNoteIds.filter((id) => id !== note.id),
+            },
+            simpleBoards: nextTabs,
+          };
+        });
+        this.refreshCounters();
+      } else if (res.targetBoardSlug === currentSlug) {
+        const board = await this.api.getBoard(currentSlug);
+        this.board.set(board);
+        if (res.mode === 'copy') {
+          this.notes.update((list) => (list.some((n) => n.id === res.note.id) ? list : [...list, res.note]));
+          this.totalNotes.update((n) => n + 1);
+        } else {
+          this.replaceNote(res.note);
+        }
+        this.refreshCounters();
+      }
+      void this.loadAllBoards();
+      const label = targetLabel ? `«${targetLabel}»` : res.targetBoardSlug;
+      if (res.mode === 'move') {
+        this.toast.success(`Сообщение перенесено в ${label}`);
+      } else {
+        this.toast.success(
+          `Сообщение скопировано в ${label}${res.parentLinkCreated ? ' со связью на родителя' : ''}`,
+        );
+      }
+      return res;
     } catch (err) {
       this.toast.error(toErrorMessage(err));
       return null;
@@ -1082,6 +1244,75 @@ export class BoardWorkspaceStore implements OnDestroy {
     }
   }
 
+  async addBoardAttachment(
+    file: File,
+    opts?: { title?: string; description?: string; category?: string; pinned?: boolean },
+  ): Promise<BoardAttachmentItem | null> {
+    if (!this.canPost()) {
+      this.toast.error('Нет прав прикреплять файлы к этой доске');
+      return null;
+    }
+    const slug = this.slug();
+    if (!slug) return null;
+    this.busy.set(true);
+    try {
+      const uploaded = await this.api.uploadMedia(file, opts?.title || file.name);
+      const input: CreateBoardAttachmentInput = {
+        mediaAssetId: uploaded.mediaAssetId,
+        url: uploaded.url,
+        thumbnailUrl: uploaded.thumbnailUrl,
+        filename: uploaded.filename || file.name,
+        mimeType: uploaded.mimeType || file.type || null,
+        sizeBytes: uploaded.sizeBytes ?? file.size,
+        kind: uploaded.kind,
+        title: opts?.title?.trim() || null,
+        description: opts?.description?.trim() || null,
+        category: opts?.category?.trim() || null,
+        pinned: Boolean(opts?.pinned),
+      };
+      const updated = await this.api.addBoardAttachment(slug, input);
+      this.board.set(updated);
+      this.toast.success(`Файл «${input.filename}» закреплён за доской`);
+      return updated.attachments[0] ?? null;
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+      return null;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async updateBoardAttachment(attachmentId: string, patch: UpdateBoardAttachmentInput): Promise<boolean> {
+    if (!this.canPost()) {
+      this.toast.error('Нет прав изменять файлы этой доски');
+      return false;
+    }
+    try {
+      const updated = await this.api.updateBoardAttachment(this.slug(), attachmentId, patch);
+      this.board.set(updated);
+      return true;
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+      return false;
+    }
+  }
+
+  async removeBoardAttachment(attachmentId: string): Promise<boolean> {
+    if (!this.canPost()) {
+      this.toast.error('Нет прав удалять файлы с этой доски');
+      return false;
+    }
+    try {
+      const updated = await this.api.removeBoardAttachment(this.slug(), attachmentId);
+      this.board.set(updated);
+      this.toast.success('Файл откреплён от доски');
+      return true;
+    } catch (err) {
+      this.toast.error(toErrorMessage(err));
+      return false;
+    }
+  }
+
   async syncSeasons(): Promise<void> {
     this.busy.set(true);
     try {
@@ -1193,6 +1424,11 @@ export class BoardWorkspaceStore implements OnDestroy {
   private syncUndoState(): void {
     const slug = this.slug();
     this.canUndoDelete.set(this.undoStack.some((entry) => entry.boardSlug === slug));
+  }
+
+  applyUpdatedNote(note: BoardNoteView): void {
+    this.replaceNote(note);
+    this.refreshCounters();
   }
 
   private replaceNote(note: BoardNoteView): void {

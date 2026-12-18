@@ -26,6 +26,7 @@
       (toggleBoardFavorite)="toggleBoardFavorite.emit()"
       (toggleTheme)="toggleTheme.emit()"
       (clearTag)="filterPatch.emit({ tag: null })"
+      (openLikesTop)="openLikesTop.emit()"
     >
       @if (headerCompact()) {
         <app-board-search-island
@@ -39,6 +40,17 @@
         />
       }
     </app-board-topbar>
+    @if (viewMode() === 'board') {
+      <app-board-subboards-bar
+        [tabs]="simpleBoards()"
+        [activeId]="activeSimpleBoardId()"
+        [canManage]="canManage()"
+        (selectTab)="selectSimpleBoard.emit($event)"
+        (createTab)="createSimpleBoard.emit($event)"
+        (renameTab)="renameSimpleBoard.emit($event)"
+        (deleteTab)="deleteSimpleBoard.emit($event)"
+      />
+    }
   </div>
 
   @if (headerPanel() === 'filters' || (headerPanel() === 'daytime' && viewMode() === 'horizontal')) {
@@ -103,23 +115,33 @@
   <app-board-chrome-restore (restore)="restoreChrome.emit()" />
 }
 
-@if (viewMode() === 'board') {
+@if (viewMode() === 'board' || viewMode() === 'desktop') {
   <button
     type="button"
     class="board-rail-toggle board-rail-toggle--left"
     [class.board-rail-toggle--active]="leftOpen()"
     [attr.aria-expanded]="leftOpen()"
-    [attr.aria-label]="leftOpen() ? 'Скрыть избранные' : 'Показать избранные'"
+    [attr.aria-label]="leftOpen() ? 'Скрыть левую панель' : 'Показать доски, избранные и историю'"
+    data-rail-toggle-left
     (click)="toggleLeft.emit()"
-    title="Избранные заметки"
+    title="Доски, избранные и история сообщений"
   >
-    {{ leftOpen() ? '‹' : '⭐' }}
+    {{ leftOpen() ? '‹' : '🗂️' }}
   </button>
 }
 
 @if (leftOpen()) {
   <div class="board-hud-left">
     @defer (when leftOpen()) {
+      <app-board-left-boards-panel
+        [boards]="allBoards()"
+        [currentBoardSlug]="board().slug"
+        [viewMode]="viewMode()"
+        [simpleBoards]="simpleBoards()"
+        [activeSimpleBoardId]="activeSimpleBoardId()"
+        (selectBoard)="switchBoard.emit($event)"
+        (selectSimpleBoard)="selectSimpleBoard.emit($event)"
+      />
       <app-pinned-tray
         [notes]="trayNotes()"
         [mode]="viewMode() === 'board' ? 'favorites' : 'pinned'"
@@ -128,7 +150,7 @@
         (unpin)="trayUnpin.emit($event)"
         (close)="toggleLeft.emit()"
       />
-      @if (viewMode() === 'board') {
+      @if (viewMode() === 'board' || viewMode() === 'desktop') {
         <app-board-message-history
           [notes]="notes()"
           [boardId]="board().id"
@@ -161,6 +183,23 @@
       }
     </div>
   }
+}
+
+@if (headerPanel() === 'files' && !chromeHidden()) {
+  <aside class="board-island board-files-floating-island" role="complementary" aria-label="Виджет файлов доски">
+    @defer (when headerPanel() === 'files') {
+      <app-board-files-widget
+        layout="drawer"
+        [attachments]="board().attachments"
+        [canEdit]="canPost()"
+        [busy]="busy()"
+        (uploadFiles)="uploadBoardFiles.emit($event)"
+        (updateAttachment)="updateBoardAttachment.emit($event)"
+        (removeAttachment)="removeBoardAttachment.emit($event)"
+        (close)="closePanel.emit()"
+      />
+    }
+  </aside>
 }
 
 @if (viewMode() !== 'diary' && replyingNote(); as target) {

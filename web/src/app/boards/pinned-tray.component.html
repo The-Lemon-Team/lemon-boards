@@ -50,7 +50,7 @@
               class="pinned-stack__card"
               role="button"
               tabindex="0"
-              (click)="focusActive()"
+              (pointerdown)="onCardPointerDown($event, note)"
               (keydown.enter)="focusActive()"
               [attr.aria-label]="'Показать на доске: ' + note.actorName + ' — ' + snippet(note.content)"
             >

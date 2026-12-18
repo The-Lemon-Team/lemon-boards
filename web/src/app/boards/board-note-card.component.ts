@@ -14,6 +14,7 @@ import { TodoProgressComponent } from '../shared/todo-progress.component';
 import { YouTubePreviewComponent } from '../shared/youtube-preview.component';
 import { BoardNoteActionsComponent } from './board-note-actions.component';
 import { BoardNoteBubbleComponent } from './board-note-bubble.component';
+import { NoteReactionsBarComponent } from './note-reactions-bar.component';
 
 export type BoardNoteCardVariant = 'canvas' | 'vertical' | 'horizontal-bubble';
 
@@ -34,6 +35,7 @@ const SEMANTIC_TYPE_META: Record<string, { icon: string; label: string }> = {
     YouTubePreviewComponent,
     BoardNoteActionsComponent,
     BoardNoteBubbleComponent,
+    NoteReactionsBarComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-note-card.component.html',

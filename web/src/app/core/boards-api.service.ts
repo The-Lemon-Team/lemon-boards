@@ -3,22 +3,34 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   BoardActor,
+  BoardAttachmentItem,
   BoardCrossRefView,
   BoardFolderView,
+  BoardLikesAnalyticsView,
   BoardListFilters,
   BoardMemberInput,
   BoardMemberView,
   BoardNoteFilters,
+  BoardNoteLikeEventView,
+  BoardNoteLikesSummaryView,
   BoardNoteMedia,
+  BoardNoteSort,
   BoardNoteView,
   BoardView,
+  CreateBoardAttachmentInput,
   CreateBoardFolderInput,
   CreateBoardFromTimelinesInput,
   CreateBoardInput,
   CreateNoteInput,
+  CreateNoteLikeInput,
+  GlobalTopLikedNoteView,
   MoveNoteInput,
+  NoteLikeCadence,
   SeasonsSyncResult,
   TimelinesSyncReport,
+  TransferNoteInput,
+  TransferNoteResult,
+  UpdateBoardAttachmentInput,
   UpdateBoardFolderInput,
   UpdateBoardInput,
   UpdateNoteInput,
@@ -167,6 +179,29 @@ export class BoardsApiService {
     );
   }
 
+  addBoardAttachment(slug: string, input: CreateBoardAttachmentInput): Promise<BoardView> {
+    return this.request<BoardView>('POST', `/boards/${encodeURIComponent(slug)}/attachments`, input);
+  }
+
+  updateBoardAttachment(
+    slug: string,
+    attachmentId: string,
+    patch: UpdateBoardAttachmentInput,
+  ): Promise<BoardView> {
+    return this.request<BoardView>(
+      'PATCH',
+      `/boards/${encodeURIComponent(slug)}/attachments/${encodeURIComponent(attachmentId)}`,
+      patch,
+    );
+  }
+
+  removeBoardAttachment(slug: string, attachmentId: string): Promise<BoardView> {
+    return this.request<BoardView>(
+      'DELETE',
+      `/boards/${encodeURIComponent(slug)}/attachments/${encodeURIComponent(attachmentId)}`,
+    );
+  }
+
   listNotes(slug: string, filters: BoardNoteFilters = {}): Promise<BoardNoteView[]> {
     const params = this.buildNoteParams(filters);
     return this.request<BoardNoteView[]>('GET', `/boards/${encodeURIComponent(slug)}/notes`, undefined, params);
@@ -200,6 +235,13 @@ export class BoardsApiService {
     if (filters.toDate) params = params.set('toDate', filters.toDate);
     if (filters.search) params = params.set('search', filters.search);
     if (filters.workstationUser) params = params.set('workstationUser', filters.workstationUser);
+    if (filters.simpleBoardId) params = params.set('simpleBoardId', filters.simpleBoardId);
+    if (filters.minLikes && filters.minLikes > 0) params = params.set('minLikes', String(filters.minLikes));
+    if (filters.likeCadence) params = params.set('likeCadence', filters.likeCadence);
+    if (filters.likedByActorId) params = params.set('likedByActorId', filters.likedByActorId);
+    if (filters.likedFromDate) params = params.set('likedFromDate', filters.likedFromDate);
+    if (filters.likedToDate) params = params.set('likedToDate', filters.likedToDate);
+    if (filters.reactionEmoji) params = params.set('reactionEmoji', filters.reactionEmoji);
     if (filters.includeHidden) params = params.set('includeHidden', 'true');
     if (filters.limit && filters.limit > 0) params = params.set('limit', String(filters.limit));
     if (filters.offset && filters.offset > 0) params = params.set('offset', String(filters.offset));
@@ -219,12 +261,88 @@ export class BoardsApiService {
     return this.request('PATCH', `/notes/${encodeURIComponent(noteId)}/position`, input);
   }
 
+  transferNote(noteId: string, input: TransferNoteInput): Promise<TransferNoteResult> {
+    return this.request<TransferNoteResult>('POST', `/notes/${encodeURIComponent(noteId)}/transfer`, input);
+  }
+
   pinNote(noteId: string, pinned?: boolean): Promise<BoardNoteView> {
     return this.request<BoardNoteView>('PATCH', `/notes/${encodeURIComponent(noteId)}/pin`, { pinned });
   }
 
   favoriteNote(noteId: string, favorite?: boolean): Promise<BoardNoteView> {
     return this.request<BoardNoteView>('PATCH', `/notes/${encodeURIComponent(noteId)}/favorite`, { favorite });
+  }
+
+  addNoteLike(
+    noteId: string,
+    input: CreateNoteLikeInput,
+  ): Promise<{ like: BoardNoteLikeEventView; note: BoardNoteView; summary: BoardNoteLikesSummaryView }> {
+    return this.request('POST', `/notes/${encodeURIComponent(noteId)}/likes`, input);
+  }
+
+  getNoteLikes(noteId: string): Promise<BoardNoteLikesSummaryView> {
+    return this.request<BoardNoteLikesSummaryView>('GET', `/notes/${encodeURIComponent(noteId)}/likes`);
+  }
+
+  removeNoteLike(
+    noteId: string,
+    likeId: string,
+  ): Promise<{ deleted: boolean; likeId: string; note: BoardNoteView; summary: BoardNoteLikesSummaryView }> {
+    return this.request('DELETE', `/notes/${encodeURIComponent(noteId)}/likes/${encodeURIComponent(likeId)}`);
+  }
+
+  getTopLikedNotes(query: {
+    minLikes?: number;
+    cadence?: NoteLikeCadence;
+    actorId?: string;
+    fromDate?: string;
+    toDate?: string;
+    reactionEmoji?: string;
+    search?: string;
+    sort?: BoardNoteSort;
+    limit?: number;
+  } = {}): Promise<GlobalTopLikedNoteView[]> {
+    let params = new HttpParams();
+    if (query.minLikes) params = params.set('minLikes', String(query.minLikes));
+    if (query.cadence && query.cadence !== 'none') params = params.set('cadence', query.cadence);
+    if (query.actorId) params = params.set('actorId', query.actorId);
+    if (query.fromDate) params = params.set('fromDate', query.fromDate);
+    if (query.toDate) params = params.set('toDate', query.toDate);
+    if (query.reactionEmoji) params = params.set('reactionEmoji', query.reactionEmoji);
+    if (query.search) params = params.set('search', query.search);
+    if (query.sort) params = params.set('sort', query.sort);
+    if (query.limit) params = params.set('limit', String(query.limit));
+    return this.request<GlobalTopLikedNoteView[]>('GET', '/notes/top-liked', undefined, params);
+  }
+
+  getBoardLikesAnalytics(
+    slug: string,
+    query: {
+      simpleBoardId?: string;
+      actorId?: string;
+      fromDate?: string;
+      toDate?: string;
+      cadence?: NoteLikeCadence;
+      reactionEmoji?: string;
+      sort?: BoardNoteSort;
+      limit?: number;
+    } = {},
+  ): Promise<BoardLikesAnalyticsView> {
+    let params = new HttpParams();
+    if (query.simpleBoardId) params = params.set('simpleBoardId', query.simpleBoardId);
+    if (query.actorId) params = params.set('actorId', query.actorId);
+    if (query.fromDate) params = params.set('fromDate', query.fromDate);
+    if (query.toDate) params = params.set('toDate', query.toDate);
+    if (query.cadence && query.cadence !== 'none') params = params.set('cadence', query.cadence);
+    if (query.reactionEmoji) params = params.set('reactionEmoji', query.reactionEmoji);
+    if (query.sort) params = params.set('sort', query.sort);
+    if (query.limit) params = params.set('limit', String(query.limit));
+    return this.request<BoardLikesAnalyticsView>(
+      'GET',
+      `/boards/${encodeURIComponent(slug)}/likes/analytics`,
+      undefined,
+      params,
+    );
   }
 
   createCrossLink(input: {

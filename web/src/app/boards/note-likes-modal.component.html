@@ -1,0 +1,213 @@
+<div class="modal-backdrop board-settings__backdrop" appModalOverlay (closed)="closed.emit()">
+  <div
+    class="modal-panel modal-panel--board board-settings max-w-xl"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="note-likes-modal-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="board-settings__head">
+      <span class="board-settings__icon" aria-hidden="true">❤️</span>
+      <div class="min-w-0 flex-1">
+        <h2 id="note-likes-modal-title" class="font-display board-settings__title">История реакций и лайков</h2>
+        <p class="board-settings__subtitle truncate">{{ notePreview() }}</p>
+      </div>
+      <button type="button" class="board-settings__close" (click)="closed.emit()" aria-label="Закрыть">
+        ✕
+      </button>
+    </header>
+
+    <div class="modal-panel__scroll board-scroll board-settings__body space-y-3">
+      <div class="flex flex-wrap items-center gap-2 text-[11px]">
+        <span class="rounded-full bg-rose-500/15 px-2.5 py-1 font-semibold text-rose-600">
+          ❤️ {{ totalLikes() }} лайк.
+        </span>
+        <span class="rounded-full bg-black/5 px-2.5 py-1 font-medium">
+          📅 {{ likedDays() }} дн.
+        </span>
+        @if (spanDays() > 0) {
+          <span class="rounded-full bg-black/5 px-2.5 py-1 font-medium">
+            ⏳ размах {{ spanDays() }} дн.
+          </span>
+        }
+        <span
+          class="rounded-full bg-violet-500/15 px-2.5 py-1 font-semibold text-violet-700"
+          [title]="activeCadence().hint"
+        >
+          {{ activeCadence().icon }} {{ activeCadence().label }}
+        </span>
+      </div>
+
+      @if (canPost()) {
+        <form
+          class="flex flex-col gap-2 rounded-2xl border border-black/10 bg-black/[0.03] p-2.5"
+          (submit)="$event.preventDefault(); submitLike()"
+        >
+          <div class="flex items-center gap-2">
+            <span class="shrink-0 text-[11px] font-semibold opacity-80">От имени кого:</span>
+            <div class="min-w-0 flex-1">
+              <lemon-themed-select
+                [options]="actorOptions()"
+                [value]="activeActorId()"
+                [searchable]="true"
+                searchPlaceholder="Найти персонажа…"
+                [compact]="true"
+                placement="down"
+                panelWidthClass="w-72"
+                ariaLabel="От имени кого отреагировать"
+                (valueChange)="$event && actorChange.emit($event)"
+              />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            @for (emoji of reactionPresets; track emoji) {
+              <button
+                type="button"
+                class="flex h-7 w-7 items-center justify-center rounded-lg text-[14px] transition"
+                [class]="draftEmoji() === emoji ? 'bg-rose-500/20 ring-1 ring-rose-500' : 'bg-black/[0.04] hover:bg-black/10'"
+                (click)="draftEmoji.set(emoji)"
+              >
+                {{ emoji }}
+              </button>
+            }
+            <input
+              type="text"
+              class="bs-input h-7 w-14 px-1.5 py-0 text-center text-[13px]"
+              placeholder="+emoji"
+              aria-label="Своё emoji"
+              maxlength="16"
+              (input)="setCustomDraftEmoji($any($event.target).value)"
+            />
+          </div>
+          <div class="flex items-center gap-2">
+            <input
+              type="text"
+              class="bs-input flex-1 py-1.5 text-[12px]"
+              placeholder="Комментарий или пожелание (необязательно)…"
+              [value]="draftComment()"
+              (input)="draftComment.set($any($event.target).value)"
+              maxlength="500"
+            />
+            <button
+              type="submit"
+              class="rounded-xl bg-rose-500 px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-rose-600 disabled:opacity-40"
+              [disabled]="busy()"
+            >
+              {{ draftEmoji() }} Отправить
+            </button>
+          </div>
+        </form>
+      }
+
+      @if (byReaction().length) {
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            class="rounded-full border px-2 py-0.5 text-[11px] transition"
+            [class]="filterReactionEmoji() === null ? 'border-rose-400 bg-rose-500/15 font-semibold' : 'border-black/10 bg-black/[0.03]'"
+            (click)="filterReactionEmoji.set(null)"
+          >
+            Все ({{ totalLikes() }})
+          </button>
+          @for (entry of byReaction(); track entry.emoji) {
+            <button
+              type="button"
+              class="rounded-full border px-2 py-0.5 text-[11px] transition"
+              [class]="filterReactionEmoji() === entry.emoji ? 'border-rose-400 bg-rose-500/15 font-semibold' : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'"
+              (click)="toggleReactionFilter(entry.emoji)"
+            >
+              {{ entry.emoji }} <b>{{ entry.count }}</b>
+            </button>
+          }
+        </div>
+      }
+
+      @if (byActor().length) {
+        <div class="space-y-1">
+          <div class="text-[11px] font-semibold opacity-70">Персонажи и ритм:</div>
+          <div class="flex flex-wrap gap-1.5">
+            @for (entry of byActor(); track entry.actorId) {
+              <button
+                type="button"
+                class="flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] transition"
+                [class]="filterActorId() === entry.actorId
+                  ? 'border-rose-400 bg-rose-500/15 font-semibold'
+                  : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'"
+                (click)="toggleActorFilter(entry.actorId)"
+                [title]="cadenceMeta[entry.cadence].label + ' · ' + entry.likedDaysCount + ' дн.'"
+              >
+                <app-actor-avatar
+                  [avatar]="entry.actorMeta.avatarUrl || entry.actorMeta.avatar || entry.actorId"
+                  [imageUrl]="entry.actorMeta.avatarUrl || null"
+                  [title]="entry.actorMeta.name"
+                  [accent]="entry.actorMeta.accent || 'violet'"
+                  [size]="18"
+                />
+                <span>{{ entry.actorMeta.name }}</span>
+                <span class="font-mono font-bold">×{{ entry.totalLikes }}</span>
+                <span class="opacity-65">({{ entry.likedDaysCount }} дн.)</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (byDay().length > 1) {
+        <div class="flex flex-wrap gap-1 text-[10px]">
+          @for (day of byDay().slice(0, 14); track day.dateKey) {
+            <span class="rounded-md bg-black/5 px-1.5 py-0.5 font-mono">
+              {{ day.dateKey }}: <b>{{ day.totalLikes }}</b>
+            </span>
+          }
+        </div>
+      }
+
+      @if (loading()) {
+        <p class="py-4 text-center text-[12px] opacity-70">Загрузка истории лайков…</p>
+      } @else if (filteredItems().length === 0) {
+        <p class="py-4 text-center text-[12px] opacity-70">Пока нет лайков — будьте первым!</p>
+      } @else {
+        <ul class="space-y-1.5">
+          @for (item of filteredItems(); track item.id) {
+            <li class="flex items-start gap-2 rounded-xl border border-black/10 bg-black/[0.02] px-2.5 py-2">
+              <app-actor-avatar
+                [avatar]="item.actorMeta.avatarUrl || item.actorMeta.avatar || item.actorId"
+                [imageUrl]="item.actorMeta.avatarUrl || null"
+                [title]="item.actorMeta.name"
+                [accent]="item.actorMeta.accent || 'violet'"
+                [size]="24"
+              />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span class="text-[14px] leading-none" [title]="'Реакция ' + item.reactionEmoji">{{ item.reactionEmoji }}</span>
+                  <span class="font-semibold">{{ item.actorMeta.name }}</span>
+                  <span class="font-mono text-[10px] opacity-65">
+                    {{ item.dateKey }} · {{ formatTime(item.createdAt) }}
+                  </span>
+                  @if (item.seasonsLikeId) {
+                    <span class="text-[10px] opacity-65" title="Синхронизировано с Lemon Seasons">🍋</span>
+                  }
+                </div>
+                @if (item.noteText) {
+                  <p class="mt-0.5 text-[12px] leading-snug opacity-90">«{{ item.noteText }}»</p>
+                }
+              </div>
+              @if (canPost()) {
+                <button
+                  type="button"
+                  class="rounded-lg px-1.5 py-1 text-[11px] text-rose-500/80 transition hover:bg-rose-500/15 hover:text-rose-600 disabled:opacity-30"
+                  title="Удалить лайк из истории"
+                  aria-label="Удалить лайк"
+                  [disabled]="busy()"
+                  (click)="removeLike.emit(item.id)"
+                >
+                  🗑️
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </div>
+</div>

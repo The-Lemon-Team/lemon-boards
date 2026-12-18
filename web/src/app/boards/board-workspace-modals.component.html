@@ -137,3 +137,216 @@
     />
   }
 }
+
+@if (likesUi.topModalOpen()) {
+  @defer (when likesUi.topModalOpen()) {
+    <app-board-likes-top-modal
+      [board]="board()"
+      [actors]="actors()"
+      [simpleBoards]="simpleBoards()"
+      [activeSimpleBoardId]="defaultSimpleBoardId() || (simpleBoards().length ? simpleBoards()[0].id : 'simple-main')"
+      [canManage]="canManage()"
+      [canPin]="canPin()"
+      (focusNote)="focusNote.emit($event)"
+      (closed)="likesUi.closeTopModal()"
+    />
+  }
+}
+
+@if (likesUi.actorMenu(); as am) {
+  <div class="fixed inset-0 z-[144]" appModalOverlay (closed)="likesUi.closeActorMenu()">
+    <div
+      class="note-sb-menu fixed z-[145] w-[268px] max-w-none space-y-1.5 p-2.5"
+      style="max-width: 268px;"
+      [style.left.px]="am.left"
+      [style.top.px]="am.top"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Выбрать персонажа для реакции"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex items-center justify-between gap-1 text-[11px]">
+        <span class="note-sb-menu__head p-0">От имени кого отреагировать</span>
+        <button type="button" class="rounded px-1 text-[11px] opacity-60 hover:bg-black/10" (click)="likesUi.closeActorMenu()" aria-label="Закрыть">✕</button>
+      </div>
+      <input
+        type="text"
+        class="bs-input w-full py-1 text-[11px]"
+        placeholder="Найти персонажа…"
+        [value]="likesUi.actorMenuSearch()"
+        (input)="likesUi.actorMenuSearch.set($any($event.target).value)"
+        autofocus
+      />
+      <div class="max-h-56 space-y-0.5 overflow-y-auto scroll-thin pr-0.5">
+        @for (actor of filteredMenuActors(); track actor.id) {
+          <button
+            type="button"
+            class="note-sb-menu__item"
+            [class.is-checked]="likesUi.likeActorId() === actor.id"
+            (click)="likesUi.selectLikeActor(actor.id); likesUi.closeActorMenu()"
+          >
+            <span class="note-sb-menu__check">{{ likesUi.likeActorId() === actor.id ? '✓' : '' }}</span>
+            <app-actor-avatar
+              [avatar]="actor.avatarImageUrl || actor.avatarIcon"
+              [imageUrl]="actor.avatarImageUrl"
+              [title]="actor.name"
+              [accent]="actor.accentColor"
+              [size]="18"
+            />
+            <span class="min-w-0 flex-1 truncate">{{ actor.name }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (likesUi.simpleBoardMenu(); as sbm) {
+  <div class="fixed inset-0 z-[144]" appModalOverlay (closed)="likesUi.closeSimpleBoardMenu()">
+    <div
+      class="note-sb-menu fixed z-[145] w-[224px] max-w-none space-y-1 p-2"
+      style="max-width: 224px;"
+      [style.left.px]="sbm.left"
+      [style.top.px]="sbm.top"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Закрепить на Simple Board"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex items-center justify-between gap-1">
+        <span class="note-sb-menu__head p-0">На Simple Board</span>
+        <button type="button" class="rounded px-1 text-[11px] opacity-60 hover:bg-black/10" (click)="likesUi.closeSimpleBoardMenu()" aria-label="Закрыть">✕</button>
+      </div>
+      @for (sb of simpleBoards(); track sb.id) {
+        @let checked = isSimpleBoardPinned(sbm.note, sb.id);
+        <button
+          type="button"
+          class="note-sb-menu__item"
+          [class.is-checked]="checked"
+          (click)="onToggleSimpleBoardFromMenu(sbm.note, sb.id)"
+        >
+          <span class="note-sb-menu__check">{{ checked ? '✓' : '' }}</span>
+          <span>{{ sb.icon }}</span>
+          <span class="truncate">{{ sb.title }}</span>
+        </button>
+      }
+    </div>
+  </div>
+}
+
+@if (likesUi.quickLike(); as ql) {
+  <div class="fixed inset-0 z-[140]" appModalOverlay (closed)="likesUi.closeQuickLike()">
+    <form
+      class="note-sb-menu fixed z-[141] w-[316px] max-w-none space-y-2 p-3"
+      style="max-width: 316px;"
+      [style.left.px]="ql.left"
+      [style.top.px]="ql.top"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Поставить реакцию от персонажа"
+      (click)="$event.stopPropagation()"
+      (submit)="$event.preventDefault(); likesUi.submitQuickLike()"
+    >
+      <div class="flex items-center justify-between gap-1.5 text-[11px]">
+        <span class="font-semibold opacity-75">Реакция от имени персонажа:</span>
+        <button
+          type="button"
+          class="rounded px-1 text-[11px] opacity-60 hover:bg-black/10 hover:opacity-100"
+          aria-label="Закрыть"
+          (click)="likesUi.closeQuickLike()"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1">
+        @for (emoji of likesUi.reactionPresets; track emoji) {
+          <button
+            type="button"
+            class="flex h-7 w-7 items-center justify-center rounded-lg text-[15px] transition"
+            [class]="likesUi.quickLikeEmoji() === emoji
+              ? 'bg-rose-500/20 ring-1 ring-rose-500 scale-105'
+              : 'bg-black/[0.04] hover:bg-black/10'"
+            [title]="'Выбрать реакцию ' + emoji"
+            (click)="likesUi.setQuickLikeEmoji(emoji)"
+          >
+            {{ emoji }}
+          </button>
+        }
+        <input
+          type="text"
+          class="bs-input h-7 w-14 px-1.5 py-0 text-center text-[13px]"
+          placeholder="+emoji"
+          aria-label="Своё emoji"
+          title="Введите любой свой эмодзи"
+          maxlength="16"
+          (input)="likesUi.setCustomQuickEmoji($any($event.target).value)"
+        />
+      </div>
+      <lemon-themed-select
+        [options]="actorSelectOptions()"
+        [value]="likesUi.likeActorId()"
+        [searchable]="true"
+        searchPlaceholder="Найти персонажа…"
+        [compact]="true"
+        placement="down"
+        panelWidthClass="w-72"
+        ariaLabel="От имени кого"
+        (valueChange)="$event && likesUi.selectLikeActor($event)"
+      />
+      <input
+        type="text"
+        class="bs-input w-full py-1.5 text-[12px]"
+        placeholder="Комментарий / пожелание (необязательно)…"
+        [value]="likesUi.quickLikeComment()"
+        (input)="likesUi.quickLikeComment.set($any($event.target).value)"
+        maxlength="500"
+        autofocus
+      />
+      <div class="flex items-center justify-between gap-2 pt-0.5">
+        <button
+          type="button"
+          class="rounded-lg px-2 py-1 text-[11px] opacity-80 transition hover:bg-black/5"
+          (click)="likesUi.closeQuickLike(); likesUi.openHistory(ql.note)"
+        >
+          История ({{ ql.note.likesCount }})
+        </button>
+        <button
+          type="submit"
+          class="rounded-xl bg-rose-500 px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-rose-600 disabled:opacity-40"
+          [disabled]="likesUi.likeBusy()"
+        >
+          {{ likesUi.quickLikeEmoji() }} Отправить
+        </button>
+      </div>
+    </form>
+  </div>
+}
+
+@if (likesUi.historyNote(); as likedNote) {
+  @defer (when likesUi.historyNote() !== null) {
+    <app-note-likes-modal
+      [note]="likedNote"
+      [summary]="likesUi.historySummary()"
+      [loading]="likesUi.historyLoading()"
+      [busy]="likesUi.likeBusy()"
+      [canPost]="canPost()"
+      [actors]="actors()"
+      [activeActorId]="likesUi.likeActorId()"
+      (addLike)="likesUi.likeNote(likedNote, $event)"
+      (removeLike)="likesUi.removeLike(likedNote.id, $event)"
+      (actorChange)="likesUi.selectLikeActor($event)"
+      (closed)="likesUi.closeHistory()"
+    />
+  }
+}
+
+@if (dnd?.pendingTransfer(); as transfer) {
+  @defer (when dnd?.pendingTransfer() !== null) {
+    <app-note-transfer-modal
+      [transfer]="transfer"
+      [busy]="busy()"
+      (confirm)="confirmTransfer.emit($event)"
+      (cancelled)="dnd?.clearTransferPrompt()"
+    />
+  }
+}

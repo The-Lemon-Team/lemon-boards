@@ -6,7 +6,7 @@
   <header class="board-tool-panel__head">
     <span class="board-tool-panel__icon" aria-hidden="true">🎛️</span>
     <div class="min-w-0 flex-1">
-      <h2 class="board-tool-panel__title">Panel2 · Фильтры</h2>
+      <h2 class="board-tool-panel__title">Фильтры</h2>
       <p class="board-tool-panel__subtitle">{{ filters().pinnedOnly ? 'только закреплённые' : 'все сообщения' }}</p>
     </div>
     @if (closable()) {
@@ -17,15 +17,23 @@
   </header>
 
   <div class="board-tool-panel__body">
-    <label class="board-filter-label">
+    <div class="board-filter-label">
       <span>Персонаж</span>
-      <select class="board-filter-control" [value]="filters().actorId || ''" (change)="onActor($event)">
-        <option value="">Все персонажи</option>
-        @for (actor of actors(); track actor.id) {
-          <option [value]="actor.id">{{ actor.name }}</option>
-        }
-      </select>
-    </label>
+      <lemon-themed-select
+        [options]="actorOptions()"
+        [value]="filters().actorId || ''"
+        [searchable]="true"
+        searchPlaceholder="Найти персонажа…"
+        [clearable]="true"
+        clearValue=""
+        placeholder="Все персонажи"
+        [compact]="true"
+        placement="down"
+        panelWidthClass="w-72"
+        ariaLabel="Фильтр по персонажу"
+        (valueChange)="onActorValue($event)"
+      />
+    </div>
 
     <label class="board-filter-label">
       <span>Стиль</span>

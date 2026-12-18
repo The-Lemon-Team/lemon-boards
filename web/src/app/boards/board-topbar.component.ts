@@ -15,7 +15,7 @@ export interface BoardStatsView {
 }
 
 /** Secondary panel that can be expanded under the header. */
-export type BoardHeaderPanel = 'resources' | 'filters' | 'daytime';
+export type BoardHeaderPanel = 'resources' | 'filters' | 'daytime' | 'files';
 
 @Component({
   selector: 'app-board-topbar',
@@ -49,6 +49,7 @@ export class BoardTopbarComponent {
   readonly toggleBoardFavorite = output<void>();
   readonly toggleTheme = output<void>();
   readonly clearTag = output<void>();
+  readonly openLikesTop = output<void>();
 
   readonly privacyLabel = computed(() => (this.board().privacy === 'PUBLIC' ? 'Публичная' : 'Приватная'));
   readonly boardDescription = computed(() => this.board().description?.trim() ?? '');

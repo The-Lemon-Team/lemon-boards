@@ -1,7 +1,11 @@
 <article
   class="dwidget"
-  [class.is-drop-target]="dropHighlight()"
+  [class.dwidget--trash]="widget().kind === 'TRASH'"
+  [class.is-drop-target]="dropHighlight() || (widget().kind === 'TRASH' && dnd?.isHoveredTrash(widget().id))"
+  [class.is-trash-hover]="widget().kind === 'TRASH' && dnd?.isHoveredTrash(widget().id)"
   [class.dwidget--sized]="effectiveHeight() !== null"
+  [attr.data-drop-trash-id]="widget().kind === 'TRASH' ? widget().id : null"
+  [attr.data-stack-drop-id]="(widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') ? widget().id : null"
   [style.width.px]="effectiveWidth()"
   [style.height.px]="effectiveHeight()"
 >
@@ -9,13 +13,24 @@
     <div class="dwidget__drop-hint" aria-hidden="true">
       📥 Отпустите, чтобы убрать в стопку
     </div>
+  } @else if (widget().kind === 'TRASH' && dnd?.isHoveredTrash(widget().id)) {
+    <div class="dwidget__drop-hint dwidget__drop-hint--trash" aria-hidden="true">
+      @if (dnd?.activeDrag()?.kind === 'widget') {
+        🧹 Отпустите, чтобы убрать стопку с рабочей зоны
+      } @else {
+        🗑️ Отпустите, чтобы удалить сообщение
+      }
+    </div>
   }
   <header class="dwidget__head">
     <span class="dwidget__icon" aria-hidden="true">
       @switch (widget().kind) {
         @case ('ALL_NOTES_STACK') { 📚 }
         @case ('FILTER_STACK') { 🗂️ }
+        @case ('TOP_LIKED_STACK') { 🏆 }
         @case ('MEDIA_GALLERY') { 🖼️ }
+        @case ('FILES_BOARD') { 📎 }
+        @case ('TRASH') { 🗑️ }
         @case ('WEATHER_SATELLITE') { 🌤️ }
       }
     </span>
@@ -26,10 +41,14 @@
           <span class="dwidget__fresh" title="Новые сообщения в стопке">+{{ freshCount() }}</span>
         }
       </div>
-      @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') {
+      @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK' || widget().kind === 'TOP_LIKED_STACK') {
         <p class="text-[10px] opacity-70">{{ stackNotes().length }} сообщений в стопке</p>
       } @else if (widget().kind === 'MEDIA_GALLERY') {
         <p class="text-[10px] opacity-70">{{ galleryEntries().length }} медиа-элементов</p>
+      } @else if (widget().kind === 'FILES_BOARD') {
+        <p class="text-[10px] opacity-70">{{ boardAttachments().length }} файлов доски</p>
+      } @else if (widget().kind === 'TRASH') {
+        <p class="text-[10px] opacity-70">Перетащите элемент сюда</p>
       } @else {
         <p class="text-[10px] opacity-70">{{ weatherLocation() || widget().location || 'Орбита доски' }}</p>
       }
@@ -49,7 +68,7 @@
     }
   </header>
 
-  @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') {
+  @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK' || widget().kind === 'TOP_LIKED_STACK') {
     <div class="dwidget__body board-scroll--compact">
       @if (widget().kind === 'FILTER_STACK') {
         <div class="mb-2 flex items-center gap-1.5" data-no-drag>
@@ -182,6 +201,38 @@
       } @else {
         <p class="dwidget__empty">В заметках пока нет фото, видео или аудио</p>
       }
+    </div>
+  } @else if (widget().kind === 'FILES_BOARD') {
+    <div class="dwidget__body dwidget__files-body" data-no-drag>
+      <app-board-files-widget
+        layout="embedded"
+        [attachments]="boardAttachments()"
+        [canEdit]="canPost()"
+        [busy]="busy()"
+        (uploadFiles)="uploadBoardFiles.emit($event)"
+        (updateAttachment)="updateBoardAttachment.emit($event)"
+        (removeAttachment)="removeBoardAttachment.emit($event)"
+      />
+    </div>
+  } @else if (widget().kind === 'TRASH') {
+    <div class="dwidget__body dwidget__trash-body" data-no-drag>
+      <div class="dwidget__trash-zone">
+        <span class="text-2xl" aria-hidden="true">🗑️</span>
+        <p class="mt-1 text-[11px] font-semibold">Удалить карточку или убрать стопку</p>
+        <p class="mt-0.5 text-[10px] opacity-70">
+          Стопка скрывается только с рабочего вида — сами сообщения сохраняются
+        </p>
+        @if (canUndoDelete()) {
+          <button
+            type="button"
+            class="dwidget__btn dwidget__btn--accent mt-2"
+            (click)="undoDelete.emit()"
+            title="Вернуть последнее удалённое сообщение"
+          >
+            ↩ Вернуть удалённое
+          </button>
+        }
+      </div>
     </div>
   } @else {
     <div class="dwidget__body board-scroll--compact">

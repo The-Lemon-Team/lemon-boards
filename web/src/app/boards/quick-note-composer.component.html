@@ -41,17 +41,20 @@
       </div>
     }
     <div class="mb-1.5 flex items-center gap-2">
-      <select
-        class="bs-select min-w-0 flex-1 px-1.5 py-0.5 text-[10px] font-medium"
-        [value]="actorId() || ''"
-        (change)="onActor($event)"
-        aria-label="Персонаж"
-      >
-        @for (actor of actors(); track actor.id) {
-          <option [value]="actor.id">{{ actor.name }}</option>
-        }
-      </select>
-      <span class="bs-mono">{{ board().slug }}</span>
+      <div class="min-w-0 flex-1">
+        <lemon-themed-select
+          [options]="actorSelectOptions()"
+          [value]="actorId() || ''"
+          [searchable]="true"
+          searchPlaceholder="Найти персонажа…"
+          [compact]="true"
+          placement="down"
+          panelWidthClass="w-64"
+          ariaLabel="Персонаж"
+          (valueChange)="actorId.set($event?.trim() ? $event : null)"
+        />
+      </div>
+      <span class="bs-mono shrink-0">{{ board().slug }}</span>
     </div>
 
     <input
@@ -128,11 +131,12 @@
         type="button"
         class="nm-pill px-1.5 py-0.5 text-[9px]"
         [disabled]="uploading()"
-        (click)="fileInput.click()"
+        (mousedown)="$event.stopPropagation()"
+        (click)="$event.stopPropagation(); fileInput.click()"
       >
         {{ uploading() ? '⏳' : '📎' }} Медиа
       </button>
-      <input #fileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
+      <input #fileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (click)="$event.stopPropagation()" (change)="onFiles($event)" />
       <button
         type="button"
         class="nm-pill ml-auto h-6 w-6 justify-center p-0 text-[10px]"
@@ -223,7 +227,11 @@
       <div class="mt-1.5 flex flex-wrap gap-1">
         @for (item of media(); track $index; let index = $index) {
           <span class="nm-media-chip px-1.5 py-0.5 text-[9px]">
-            <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : '🖼️' }}</span>
+            @if (item.kind === 'IMAGE') {
+              <img [src]="item.thumbnailUrl || item.url" [alt]="item.filename || 'preview'" class="h-4 w-4 rounded object-cover" />
+            } @else {
+              <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : '📄' }}</span>
+            }
             <span class="truncate">{{ item.filename || item.caption || 'медиа' }}</span>
             <button type="button" class="bs-icon-btn" (click)="removeMedia(index)" aria-label="Убрать">✕</button>
           </span>

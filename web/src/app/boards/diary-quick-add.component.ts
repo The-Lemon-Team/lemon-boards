@@ -22,7 +22,8 @@ import {
   normalizeTags,
 } from '@lemon/boards-sdk';
 import { BoardsApiService, toErrorMessage } from '../core/boards-api.service';
-import { NOTE_STYLE_META } from '../core/board-style.utils';
+import { NOTE_STYLE_META, toActorSelectOptions } from '../core/board-style.utils';
+import { CloudThemedSelectComponent } from '@lemon/universe-ui';
 import {
   extractImageFilesFromClipboard,
   inferStyleFromMedia,
@@ -49,7 +50,7 @@ const QUICK_STYLES: readonly NoteStyle[] = ['MESSAGE', 'IDEA', 'STICKY', 'CLUSTE
 @Component({
   selector: 'app-diary-quick-add',
   standalone: true,
-  imports: [ActorAvatarComponent],
+  imports: [ActorAvatarComponent, CloudThemedSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './diary-quick-add.component.html',
 })
@@ -90,6 +91,7 @@ export class DiaryQuickAddComponent implements OnDestroy {
 
   readonly quickStyles = QUICK_STYLES;
   readonly styleMeta = NOTE_STYLE_META;
+  readonly actorOptions = computed(() => toActorSelectOptions(this.actors()));
 
   readonly selectedActor = computed<BoardActor | null>(
     () => this.actors().find((actor) => actor.id === this.selectedActorId()) ?? this.actors()[0] ?? null,

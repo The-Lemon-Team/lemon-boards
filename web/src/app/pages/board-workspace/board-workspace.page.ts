@@ -7,6 +7,7 @@ import {
   BoardNoteView,
   CreateNoteInput,
   NoteStyle,
+  UpdateBoardAttachmentInput,
   UpdateBoardInput,
   UpdateNoteInput,
   computeCelestialOrb,
@@ -14,6 +15,7 @@ import {
   normalizeSimpleBoards,
 } from '@lemon/boards-sdk';
 import type { StackFolderOpenRequest } from '../../boards/board-desktop-widget.component';
+import type { BoardAttachmentUploadEvent } from '../../boards/board-files-widget.component';
 import type { HorizontalAddRequest, TimelineInspectRequest } from '../../boards/board-horizontal-timeline.component';
 import type { BoardMacroKind } from '../../boards/board-macro-dock.component';
 import type { BoardHeaderPanel, BoardStatsView } from '../../boards/board-topbar.component';
@@ -22,6 +24,9 @@ import { BoardWorkspaceModalsComponent, StackFolderModalData } from '../../board
 import { BoardWorkspaceStageComponent } from '../../boards/board-workspace-stage.component';
 import type { ComposerPoint, QuickNoteSubmitEvent } from '../../boards/quick-note-composer.component';
 import { AppThemeService } from '../../core/app-theme.service';
+import { BoardDragDropService, TrashDropRequest } from '../../core/board-drag-drop.service';
+import { BoardLikesUiService } from '../../core/board-likes-ui.service';
+import type { NoteTransferDecision } from '../../boards/note-transfer-modal.component';
 import { persistBoardHeaderLayout, readBoardHeaderLayout } from '../../core/board-chrome';
 import { findSmartSlotForNewNote } from '../../core/board-columns.utils';
 import { boardStyleVars } from '../../core/board-style.utils';
@@ -47,7 +52,7 @@ import { ToastService } from '../../core/toast.service';
   standalone: true,
   imports: [RouterLink, BoardWorkspaceHudComponent, BoardWorkspaceStageComponent, BoardWorkspaceModalsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [BoardWorkspaceStore],
+  providers: [BoardWorkspaceStore, BoardLikesUiService, BoardDragDropService],
   host: {
     '(document:keydown)': 'onDocumentKeydown($event)',
   },
@@ -63,6 +68,8 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   private loadedSlug: string | null = null;
 
   readonly store = inject(BoardWorkspaceStore);
+  readonly likesUi = inject(BoardLikesUiService);
+  readonly dnd = inject(BoardDragDropService);
   readonly appTheme = inject(AppThemeService);
   readonly dayTime = inject(HorizontalDayTimeService);
   readonly hudMetrics = signal<WorkspaceHudMetrics>({ topClear: 180, headerClear: 110, bottomClear: 220 });
@@ -143,7 +150,16 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     );
     const ordered = [...base].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     let filtered = ordered;
-    if (widget?.kind === 'FILTER_STACK') {
+    if (widget?.kind === 'TOP_LIKED_STACK') {
+      filtered = [...ordered]
+        .filter((n) => n.likesCount > 0)
+        .sort(
+          (a, b) =>
+            b.likesCount - a.likesCount ||
+            b.likedDaysCount - a.likedDaysCount ||
+            (b.lastLikedAt || '').localeCompare(a.lastLikedAt || ''),
+        );
+    } else if (widget?.kind === 'FILTER_STACK') {
       const preset = widget.presetId
         ? (board.filterPresets ?? []).find((p) => p.id === widget.presetId) ?? null
         : null;
@@ -163,6 +179,15 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => this.dayTime.setBaseStyle(this.store.board()?.style ?? null), { allowSignalWrites: true });
+    effect(() => {
+      const b = this.store.board();
+      this.dnd.configureContext({
+        boardSlug: b?.slug ?? '',
+        activeSimpleBoardId: this.viewMode() === 'board' ? this.store.activeSimpleBoardId() : null,
+        onTrashDrop: (req) => this.handleTrashDrop(req),
+        onRevealLeftRail: () => this.leftOpen.set(true),
+      });
+    });
   }
 
   ngOnInit(): void {
@@ -369,7 +394,78 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   }
 
   onCrossRefClick(ref: BoardCrossRefView): void {
-    void this.router.navigate(['/boards', ref.targetBoardSlug]);
+    const targetSlug = ref.targetBoardSlug?.trim();
+    const currentSlug = this.store.board()?.slug;
+    if (targetSlug && targetSlug !== currentSlug) {
+      void this.router.navigate(['/boards', targetSlug]);
+      return;
+    }
+    const local = this.store.notes().find((n) => n.id === ref.targetNoteId);
+    if (local) {
+      this.focusNote(local);
+    }
+  }
+
+  switchBoardSlug(slug: string): void {
+    const clean = slug.trim();
+    if (!clean || clean === this.store.board()?.slug) return;
+    void this.router.navigate(['/boards', clean, this.viewMode()]);
+  }
+
+  private handleTrashDrop(req: TrashDropRequest): void {
+    if (req.payload.kind === 'note') {
+      void this.onDeleteNote(req.payload.note.id);
+      return;
+    }
+    const widget = req.payload.widget;
+    const board = this.store.board();
+    if (!board || !this.store.canManage()) return;
+    if (req.payload.sourceView === 'desktop') {
+      const cfg = normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
+      const next = cfg.widgets.filter((w) => w.id !== widget.id);
+      void this.store.saveDesktopConfig({ widgets: next });
+    } else {
+      const tab = this.store.activeSimpleBoard();
+      if (!tab) return;
+      const next = tab.widgets.filter((w) => w.id !== widget.id);
+      void this.store.saveSimpleBoardWidgets(tab.id, next);
+    }
+    this.toast.success(`«${widget.title}» убрано с рабочей зоны (сообщения сохранены)`);
+  }
+
+  async onConfirmNoteTransfer(decision: NoteTransferDecision): Promise<void> {
+    const req = this.dnd.pendingTransfer();
+    if (!req) return;
+    const res = await this.store.transferNote(
+      req.note,
+      {
+        mode: decision.mode,
+        targetBoardSlug: req.targetBoardSlug,
+        targetSimpleBoardId: req.targetSimpleBoardId,
+        sourceSimpleBoardId: req.sourceSimpleBoardId,
+        linkParent: decision.linkParent,
+      },
+      req.targetBoardTitle,
+    );
+    if (res) {
+      this.dnd.clearTransferPrompt();
+    }
+  }
+
+  async onUploadBoardFiles(event: BoardAttachmentUploadEvent): Promise<void> {
+    for (const file of event.files) {
+      await this.store.addBoardAttachment(file, {
+        category: event.category || undefined,
+      });
+    }
+  }
+
+  onUpdateBoardAttachment(event: { id: string; patch: UpdateBoardAttachmentInput }): void {
+    void this.store.updateBoardAttachment(event.id, event.patch);
+  }
+
+  onRemoveBoardAttachment(id: string): void {
+    void this.store.removeBoardAttachment(id);
   }
 
   openInspectModal(req: TimelineInspectRequest): void {
