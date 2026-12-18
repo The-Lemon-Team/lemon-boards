@@ -1,11 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import {
   BoardMode,
   BoardNoteFilters,
+  BoardNoteSort,
   BoardSemanticKind,
   BoardStyleConfig,
   CreateBoardInput,
   CreateNoteInput,
+  NoteLikeCadence,
   NoteStyle,
   NoteWeatherSnapshot,
   NoteWorldMomentSnapshot,
@@ -18,6 +20,7 @@ import {
 } from '@lemon/boards-sdk';
 import { ActorsService } from '../actors/actors.service';
 import { BoardsService } from '../boards/boards.service';
+import { NotesLikesService } from '../boards/notes-likes.service';
 import { NotesService } from '../boards/notes.service';
 
 const NOTE_STYLE_ENUM = [
@@ -251,9 +254,19 @@ export const BOARDS_MCP_TOOLS = [
         search: { type: 'string' },
         workstationUser: { type: 'string', enum: WORKSTATION_ENUM },
         includeHidden: { type: 'boolean' },
+        simpleBoardId: { type: 'string', description: 'Filter notes placed/pinned on a specific Simple Board tab ID' },
+        minLikes: { type: 'number', description: 'Minimum active likes count' },
+        likeCadence: { type: 'string', enum: ['once', 'daily', 'weekly', 'persistent', 'recurring'] },
+        likedByActorId: { type: 'string', description: 'Filter notes liked by this character actorId' },
+        likedFromDate: { type: 'string', description: 'Filter notes liked on or after YYYY-MM-DD' },
+        likedToDate: { type: 'string', description: 'Filter notes liked on or before YYYY-MM-DD' },
+        reactionEmoji: { type: 'string', description: 'Filter notes having this reaction emoji (e.g. 🔥)' },
         limit: { type: 'number', description: 'Max notes to return (1..500)' },
         offset: { type: 'number', description: 'Pagination offset (>= 0)' },
-        sort: { type: 'string', enum: ['canvas', 'recent', 'chronological'] },
+        sort: {
+          type: 'string',
+          enum: ['canvas', 'recent', 'chronological', 'likes', 'likes_recent', 'liked_days', 'persistent'],
+        },
       },
       required: ['slug'],
     },
@@ -385,6 +398,78 @@ export const BOARDS_MCP_TOOLS = [
     },
   },
   {
+    name: 'boards_like_note',
+    description:
+      'Add a character-attributed like event to a note with optional comment/wish (noteText) and Simple Board context.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        noteId: { type: 'string' },
+        actorId: { type: 'string', description: 'Canonical actorId liking the note (e.g. actor-ginny)' },
+        noteText: { type: 'string', description: 'Optional reason or wish from the character' },
+        simpleBoardId: { type: 'string' },
+        dateKey: { type: 'string', description: 'Optional YYYY-MM-DD date key (Moscow time)' },
+        reactionEmoji: { type: 'string', description: 'Reaction emoji (default ❤️; supports any emoji like 👍, 👎, 🔥, 💡)' },
+      },
+      required: ['noteId', 'actorId'],
+    },
+  },
+  {
+    name: 'boards_get_note_likes',
+    description: 'Get like history, actor x day matrix, and cadence summary for a note.',
+    inputSchema: {
+      type: 'object',
+      properties: { noteId: { type: 'string' } },
+      required: ['noteId'],
+    },
+  },
+  {
+    name: 'boards_remove_note_like',
+    description: 'Delete a specific like event from note Like History and recompute note like stats.',
+    inputSchema: {
+      type: 'object',
+      properties: { noteId: { type: 'string' }, likeId: { type: 'string' } },
+      required: ['noteId', 'likeId'],
+    },
+  },
+  {
+    name: 'boards_top_liked_notes',
+    description: 'Get top liked notes globally across all accessible boards (privacy & allowAgents aware).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        minLikes: { type: 'number' },
+        cadence: { type: 'string', enum: ['once', 'daily', 'weekly', 'persistent', 'recurring'] },
+        actorId: { type: 'string', description: 'Filter by liking character actorId' },
+        fromDate: { type: 'string' },
+        toDate: { type: 'string' },
+        reactionEmoji: { type: 'string' },
+        search: { type: 'string' },
+        sort: { type: 'string', enum: ['likes', 'likes_recent', 'liked_days', 'persistent'] },
+        limit: { type: 'number' },
+      },
+    },
+  },
+  {
+    name: 'boards_likes_analytics',
+    description: 'Get board or Simple Board likes cadence analytics (daily/weekly/persistent/recurring) and top notes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        simpleBoardId: { type: 'string' },
+        actorId: { type: 'string' },
+        fromDate: { type: 'string' },
+        toDate: { type: 'string' },
+        cadence: { type: 'string', enum: ['once', 'daily', 'weekly', 'persistent', 'recurring'] },
+        reactionEmoji: { type: 'string' },
+        sort: { type: 'string', enum: ['likes', 'likes_recent', 'liked_days', 'persistent'] },
+        limit: { type: 'number' },
+      },
+      required: ['slug'],
+    },
+  },
+  {
     name: 'boards_create_cross_link',
     description: 'Create a cross-link between two notes across boards.',
     inputSchema: {
@@ -474,6 +559,7 @@ export class BoardsMcpExecutor {
     private readonly boards: BoardsService,
     private readonly notes: NotesService,
     private readonly actors: ActorsService,
+    @Optional() private readonly likes?: NotesLikesService,
   ) {}
 
   async handleJsonRpc(body: { id?: unknown; method: string; params?: Record<string, any> }, identity: RequestIdentity) {
@@ -634,12 +720,25 @@ export class BoardsMcpExecutor {
           toDate: args.toDate ? String(args.toDate) : undefined,
           search: args.search ? String(args.search) : undefined,
           workstationUser: normalizeWorkstationUser(args.workstationUser as string) ?? undefined,
+          simpleBoardId: args.simpleBoardId ? String(args.simpleBoardId) : undefined,
+          minLikes: optionalFiniteNumber(args.minLikes),
+          likeCadence: args.likeCadence ? (String(args.likeCadence) as NoteLikeCadence) : undefined,
+          likedByActorId: args.likedByActorId ? String(args.likedByActorId) : undefined,
+          likedFromDate: args.likedFromDate ? String(args.likedFromDate) : undefined,
+          likedToDate: args.likedToDate ? String(args.likedToDate) : undefined,
+          reactionEmoji: args.reactionEmoji ? String(args.reactionEmoji) : undefined,
           includeHidden: Boolean(args.includeHidden),
           limit: optionalFiniteNumber(args.limit),
           offset: optionalFiniteNumber(args.offset),
           sort:
-            args.sort === 'canvas' || args.sort === 'recent' || args.sort === 'chronological'
-              ? args.sort
+            args.sort === 'canvas' ||
+            args.sort === 'recent' ||
+            args.sort === 'chronological' ||
+            args.sort === 'likes' ||
+            args.sort === 'likes_recent' ||
+            args.sort === 'liked_days' ||
+            args.sort === 'persistent'
+              ? (args.sort as BoardNoteSort)
               : undefined,
         };
         return this.notes.listNotes(String(args.slug), filters, identity);
@@ -735,6 +834,62 @@ export class BoardsMcpExecutor {
           args.favorite === undefined ? undefined : Boolean(args.favorite),
           identity,
         );
+      case 'boards_like_note': {
+        if (!this.likes) throw new BadRequestException('Likes service is not configured');
+        return this.likes.addLike(
+          String(args.noteId),
+          {
+            actorId: String(args.actorId),
+            noteText: args.noteText ? String(args.noteText) : undefined,
+            reactionEmoji: args.reactionEmoji ? String(args.reactionEmoji) : undefined,
+            simpleBoardId: args.simpleBoardId ? String(args.simpleBoardId) : undefined,
+            dateKey: args.dateKey ? String(args.dateKey) : undefined,
+          },
+          identity,
+        );
+      }
+      case 'boards_get_note_likes': {
+        if (!this.likes) throw new BadRequestException('Likes service is not configured');
+        return this.likes.getNoteLikes(String(args.noteId), identity);
+      }
+      case 'boards_remove_note_like': {
+        if (!this.likes) throw new BadRequestException('Likes service is not configured');
+        return this.likes.removeLike(String(args.noteId), String(args.likeId), identity);
+      }
+      case 'boards_top_liked_notes': {
+        if (!this.likes) throw new BadRequestException('Likes service is not configured');
+        return this.likes.listGlobalTopLiked(
+          {
+            minLikes: optionalFiniteNumber(args.minLikes),
+            likeCadence: args.cadence ? (String(args.cadence) as NoteLikeCadence) : undefined,
+            likedByActorId: args.actorId ? String(args.actorId) : undefined,
+            likedFromDate: args.fromDate ? String(args.fromDate) : undefined,
+            likedToDate: args.toDate ? String(args.toDate) : undefined,
+            reactionEmoji: args.reactionEmoji ? String(args.reactionEmoji) : undefined,
+            search: args.search ? String(args.search) : undefined,
+            sort: args.sort ? (String(args.sort) as BoardNoteSort) : undefined,
+            limit: optionalFiniteNumber(args.limit),
+          },
+          identity,
+        );
+      }
+      case 'boards_likes_analytics': {
+        if (!this.likes) throw new BadRequestException('Likes service is not configured');
+        return this.likes.getBoardLikesAnalytics(
+          String(args.slug),
+          {
+            simpleBoardId: args.simpleBoardId ? String(args.simpleBoardId) : undefined,
+            actorId: args.actorId ? String(args.actorId) : undefined,
+            fromDate: args.fromDate ? String(args.fromDate) : undefined,
+            toDate: args.toDate ? String(args.toDate) : undefined,
+            cadence: args.cadence ? (String(args.cadence) as NoteLikeCadence) : undefined,
+            reactionEmoji: args.reactionEmoji ? String(args.reactionEmoji) : undefined,
+            sort: args.sort ? (String(args.sort) as BoardNoteSort) : undefined,
+            limit: optionalFiniteNumber(args.limit),
+          },
+          identity,
+        );
+      }
       case 'boards_create_cross_link':
         return this.notes.createCrossLink(
           {

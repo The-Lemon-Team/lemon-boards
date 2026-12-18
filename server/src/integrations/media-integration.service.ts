@@ -154,7 +154,7 @@ export class MediaIntegrationService implements OnModuleDestroy {
   async fetchProxyFile(
     assetId: string,
     query: { variant?: string; range?: string },
-  ): Promise<{ upstream: globalThis.Response } | null> {
+  ): Promise<{ upstream: globalThis.Response; fellBack: boolean } | null> {
     const cleanId = encodeURIComponent(assetId);
     const qs = query.variant ? `/${encodeURIComponent(query.variant)}` : '';
     const primaryUrl = `${this.mediaHubUrl}/api/media/${cleanId}/file${qs}`;
@@ -193,12 +193,14 @@ export class MediaIntegrationService implements OnModuleDestroy {
     };
 
     try {
+      let fellBack = false;
       let upstream = await requestUpstream(primaryUrl);
       if (!upstream.ok && fallbackUrl) {
+        fellBack = true;
         upstream = await requestUpstream(fallbackUrl);
       }
       if (!upstream.ok) return null;
-      return { upstream };
+      return { upstream, fellBack };
     } catch {
       return null;
     }

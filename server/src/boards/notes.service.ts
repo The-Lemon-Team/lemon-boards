@@ -12,6 +12,8 @@ import {
   NoteMediaKind,
   NoteStyle,
   RequestIdentity,
+  TransferNoteInput,
+  TransferNoteResult,
   UpdateNoteInput,
   buildOccurredAtIso,
   clamp,
@@ -20,8 +22,10 @@ import {
   mediaKindFromMime,
   normalizeAccentColor,
   normalizeDateKey,
+  normalizeDesktopConfig,
   normalizeNoteSemanticType,
   normalizeNoteStyle,
+  normalizeSimpleBoards,
   normalizeTags,
   normalizeTimeHm,
   normalizeTodoPriority,
@@ -376,6 +380,331 @@ export class NotesService {
   async deleteCrossLink(id: string, identity: RequestIdentity): Promise<{ deleted: boolean }> {
     void identity;
     return { deleted: await this.repo.deleteCrossLink(id) };
+  }
+
+  /** Moves or copies a note to another board or Simple Board subboard, optionally linking to parent. */
+  async transferNote(
+    id: string,
+    dto: TransferNoteInput,
+    identity: RequestIdentity,
+  ): Promise<TransferNoteResult> {
+    const perm = dto.mode === 'move' ? 'post' : 'view';
+    const sourceCtx = await this.access.requireNote(id, identity, perm);
+    const sourceNote = mapNoteRow(sourceCtx.note);
+    const targetSlug = dto.targetBoardSlug?.trim() || sourceCtx.view.slug;
+    const targetCtx = await this.access.requireBoard(targetSlug, identity, 'post');
+    const sameBoard = targetCtx.view.id === sourceCtx.view.id;
+    const targetSimpleBoardId = dto.targetSimpleBoardId?.trim() || null;
+
+    if (dto.mode === 'move' && sourceNote.source) {
+      throw new ForbiddenException('Запись из TimeLines нельзя перенести целиком, но её можно скопировать');
+    }
+
+    if (sameBoard && dto.mode === 'move') {
+      await this.access.requireNote(id, identity, 'pin');
+      await this.applySameBoardMove(
+        sourceCtx.view,
+        sourceNote,
+        dto.sourceSimpleBoardId?.trim() || null,
+        targetSimpleBoardId,
+        dto.x,
+        dto.y,
+      );
+      const updated = await this.getNote(sourceNote.id, identity);
+      return {
+        mode: 'move',
+        note: updated,
+        sourceNoteId: sourceNote.id,
+        sourceBoardId: sourceCtx.view.id,
+        sourceBoardSlug: sourceCtx.view.slug,
+        targetBoardId: targetCtx.view.id,
+        targetBoardSlug: targetCtx.view.slug,
+        targetSimpleBoardId,
+        removedFromSource: false,
+        parentLinkCreated: false,
+      };
+    }
+
+    if (dto.mode === 'copy') {
+      return this.copyNoteToTarget(
+        sourceCtx.view,
+        sourceNote,
+        targetCtx.view,
+        targetSimpleBoardId,
+        Boolean(dto.linkParent),
+        dto.x,
+        dto.y,
+        identity,
+      );
+    }
+
+    return this.moveNoteBetweenBoards(
+      sourceCtx.view,
+      sourceNote,
+      targetCtx.view,
+      dto.sourceSimpleBoardId?.trim() || null,
+      targetSimpleBoardId,
+      dto.x,
+      dto.y,
+      identity,
+    );
+  }
+
+  private buildCopiedNoteInput(
+    source: BoardNoteView,
+    targetBoard: BoardView,
+    targetX?: number,
+    targetY?: number,
+    replyToNoteId?: string,
+  ): CreateNoteInput {
+    const width = clamp(source.width || 280, 220, 420);
+    const position = clampNotePosition({
+      x: targetX ?? Math.round(targetBoard.width / 2),
+      y: targetY ?? Math.round(targetBoard.height / 2),
+      boardWidth: targetBoard.width,
+      boardHeight: targetBoard.height,
+      noteWidth: width,
+    });
+    return {
+      x: position.x,
+      y: position.y,
+      width,
+      content: source.content,
+      title: source.title,
+      style: source.style,
+      semanticType: source.semanticType,
+      moodEmoji: source.moodEmoji,
+      dateKey: source.dateKey,
+      time: source.time,
+      accentColor: source.accentColor,
+      tags: [...source.tags],
+      actorId: source.actorId,
+      actorName: source.actorName,
+      actorAvatar: source.actorAvatar,
+      actorAccent: source.actorAccent,
+      actorTitle: source.actorTitle,
+      subActorId: source.subActorId,
+      subActorName: source.subActorName,
+      subActorAvatar: source.subActorAvatar,
+      workstationUser: source.workstationUser,
+      statusEmoji: source.statusEmoji,
+      linkTitle: source.linkTitle,
+      linkUrl: source.linkUrl,
+      hasPin: source.hasPin,
+      eventAt: source.eventAt,
+      replyToNoteId: replyToNoteId ?? null,
+      weather: source.weather,
+      worldMoment: source.worldMoment,
+      sharedWithGroup: source.sharedWithGroup,
+      media: source.media.map((m) => ({
+        mediaAssetId: m.mediaAssetId,
+        url: m.url,
+        thumbnailUrl: m.thumbnailUrl,
+        filename: m.filename,
+        mimeType: m.mimeType,
+        sizeBytes: m.sizeBytes,
+        kind: m.kind,
+        durationSeconds: m.durationSeconds,
+        width: m.width,
+        height: m.height,
+        caption: m.caption,
+      })),
+      todoItems: source.todoItems.map((t) => ({
+        title: t.title,
+        completed: t.completed,
+        priority: t.priority,
+      })),
+    };
+  }
+
+  private async copyNoteToTarget(
+    sourceBoard: BoardView,
+    sourceNote: BoardNoteView,
+    targetBoard: BoardView,
+    targetSimpleBoardId: string | null,
+    linkParent: boolean,
+    targetX: number | undefined,
+    targetY: number | undefined,
+    identity: RequestIdentity,
+  ): Promise<TransferNoteResult> {
+    const sameBoard = sourceBoard.id === targetBoard.id;
+    const input = this.buildCopiedNoteInput(
+      sourceNote,
+      targetBoard,
+      targetX,
+      targetY,
+      sameBoard && linkParent ? sourceNote.id : undefined,
+    );
+    const created = await this.createNote(targetBoard.slug, input, identity);
+    let parentLinkCreated = false;
+    if (linkParent) {
+      try {
+        await this.createCrossLink(
+          {
+            sourceNoteId: created.id,
+            targetNoteId: sourceNote.id,
+            relationType: 'COPIED_FROM',
+            relationLabel: `Родитель · ${sourceBoard.title}`,
+          },
+          identity,
+        );
+        parentLinkCreated = true;
+      } catch {
+        parentLinkCreated = false;
+      }
+    }
+    if (targetSimpleBoardId) {
+      await this.pinNoteOnTargetSimpleBoard(targetBoard, targetSimpleBoardId, created.id, created.x, created.y);
+    }
+    const hydrated = await this.getNote(created.id, identity);
+    return {
+      mode: 'copy',
+      note: hydrated,
+      sourceNoteId: sourceNote.id,
+      sourceBoardId: sourceBoard.id,
+      sourceBoardSlug: sourceBoard.slug,
+      targetBoardId: targetBoard.id,
+      targetBoardSlug: targetBoard.slug,
+      targetSimpleBoardId,
+      removedFromSource: false,
+      parentLinkCreated,
+    };
+  }
+
+  private async moveNoteBetweenBoards(
+    sourceBoard: BoardView,
+    sourceNote: BoardNoteView,
+    targetBoard: BoardView,
+    sourceSimpleBoardId: string | null,
+    targetSimpleBoardId: string | null,
+    targetX: number | undefined,
+    targetY: number | undefined,
+    identity: RequestIdentity,
+  ): Promise<TransferNoteResult> {
+    await Promise.all([
+      sourceBoard.seasonsEnabled ? this.seasons.deleteNote(sourceNote).catch(() => null) : Promise.resolve(null),
+      sourceBoard.timelinesEnabled ? this.timelines.deleteNote(sourceBoard, sourceNote).catch(() => null) : Promise.resolve(null),
+    ]);
+    await this.removeNoteFromSourceBoardLayouts(sourceBoard, sourceNote.id, sourceSimpleBoardId);
+    const pos = clampNotePosition({
+      x: targetX ?? Math.round(targetBoard.width / 2),
+      y: targetY ?? Math.round(targetBoard.height / 2),
+      boardWidth: targetBoard.width,
+      boardHeight: targetBoard.height,
+      noteWidth: sourceNote.width || 280,
+    });
+    const nextZ = (await this.repo.maxZIndex(targetBoard.id)) + 1;
+    const movedRow = await this.repo.moveNoteToBoard(sourceNote.id, targetBoard.id, pos.x, pos.y, nextZ);
+    if (!movedRow) throw new NotFoundException('Заметка не найдена');
+    if (targetSimpleBoardId) {
+      await this.pinNoteOnTargetSimpleBoard(targetBoard, targetSimpleBoardId, sourceNote.id, pos.x, pos.y);
+    }
+    const linkMap = await this.repo.listCrossLinksForNotes([movedRow.id]);
+    const view = await this.pushToIntegrations(
+      targetBoard,
+      mapNoteRow(movedRow, (linkMap.get(movedRow.id) ?? []).map(mapCrossLinkRow)),
+    );
+    return {
+      mode: 'move',
+      note: view,
+      sourceNoteId: sourceNote.id,
+      sourceBoardId: sourceBoard.id,
+      sourceBoardSlug: sourceBoard.slug,
+      targetBoardId: targetBoard.id,
+      targetBoardSlug: targetBoard.slug,
+      targetSimpleBoardId,
+      removedFromSource: true,
+      parentLinkCreated: false,
+    };
+  }
+
+  private async applySameBoardMove(
+    board: BoardView,
+    note: BoardNoteView,
+    sourceSimpleBoardId: string | null,
+    targetSimpleBoardId: string | null,
+    targetX?: number,
+    targetY?: number,
+  ): Promise<void> {
+    const tabs = normalizeSimpleBoards(board.simpleBoards, board.width, board.height);
+    const targetTab = tabs.find((t) => t.id === targetSimpleBoardId) ?? tabs[0];
+    if (!targetTab) return;
+    const pos = clampNotePosition({
+      x: targetX ?? note.x,
+      y: targetY ?? note.y,
+      boardWidth: board.width,
+      boardHeight: board.height,
+      noteWidth: note.width || 280,
+    });
+    const nextTabs = tabs.map((tab) => {
+      if (sourceSimpleBoardId && tab.id === sourceSimpleBoardId && tab.id !== targetTab.id) {
+        const nextPlacements = { ...tab.placements };
+        delete nextPlacements[note.id];
+        return {
+          ...tab,
+          pinnedNoteIds: tab.pinnedNoteIds.filter((nid) => nid !== note.id),
+          placements: nextPlacements,
+        };
+      }
+      if (tab.id === targetTab.id) {
+        return {
+          ...tab,
+          pinnedNoteIds: tab.pinnedNoteIds.includes(note.id) ? tab.pinnedNoteIds : [...tab.pinnedNoteIds, note.id],
+          placements: { ...tab.placements, [note.id]: { x: pos.x, y: pos.y } },
+        };
+      }
+      return tab;
+    });
+    await this.repo.updateBoard(board.id, {
+      simple_boards: normalizeSimpleBoards(nextTabs, board.width, board.height),
+    });
+  }
+
+  private async removeNoteFromSourceBoardLayouts(
+    board: BoardView,
+    noteId: string,
+    _sourceSimpleBoardId: string | null,
+  ): Promise<void> {
+    const desktop = normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
+    const nextDesktop = {
+      ...desktop,
+      pinnedNoteIds: desktop.pinnedNoteIds.filter((nid) => nid !== noteId),
+    };
+    const nextTabs = normalizeSimpleBoards(board.simpleBoards, board.width, board.height).map((tab) => {
+      const nextPlacements = { ...tab.placements };
+      delete nextPlacements[noteId];
+      return {
+        ...tab,
+        pinnedNoteIds: tab.pinnedNoteIds.filter((nid) => nid !== noteId),
+        placements: nextPlacements,
+      };
+    });
+    await this.repo.updateBoard(board.id, {
+      desktop_config: nextDesktop,
+      simple_boards: nextTabs,
+    });
+  }
+
+  private async pinNoteOnTargetSimpleBoard(
+    targetBoard: BoardView,
+    simpleBoardId: string,
+    noteId: string,
+    x: number,
+    y: number,
+  ): Promise<void> {
+    const tabs = normalizeSimpleBoards(targetBoard.simpleBoards, targetBoard.width, targetBoard.height);
+    const nextTabs = tabs.map((tab) =>
+      tab.id === simpleBoardId
+        ? {
+            ...tab,
+            pinnedNoteIds: tab.pinnedNoteIds.includes(noteId) ? tab.pinnedNoteIds : [...tab.pinnedNoteIds, noteId],
+            placements: { ...tab.placements, [noteId]: { x, y } },
+          }
+        : tab,
+    );
+    await this.repo.updateBoard(targetBoard.id, {
+      simple_boards: normalizeSimpleBoards(nextTabs, targetBoard.width, targetBoard.height),
+    });
   }
 
   async postAgentSummary(

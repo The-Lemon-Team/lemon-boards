@@ -3,7 +3,9 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
   BoardNoteFilters,
+  BoardNoteSort,
   CreateBoardInput,
+  NoteLikeCadence,
   NoteStyle,
   RequestIdentity,
   UpdateBoardInput,
@@ -11,16 +13,19 @@ import {
 } from '@lemon/boards-sdk';
 import { resolveIdentity } from '../common/request-context';
 import { BoardsService } from './boards.service';
+import { NotesLikesService } from './notes-likes.service';
 import { NotesService } from './notes.service';
 import {
   AgentSummaryDto,
   AssignBoardFolderDto,
   BoardMemberDto,
+  CreateBoardAttachmentDto,
   CreateBoardDto,
   CreateBoardFromTimelinesDto,
   CreateCrossLinkDto,
   CreateNoteDto,
   FavoriteBoardDto,
+  UpdateBoardAttachmentDto,
   UpdateBoardDto,
 } from './boards.dto';
 
@@ -30,6 +35,7 @@ export class BoardsController {
   constructor(
     private readonly boards: BoardsService,
     private readonly notes: NotesService,
+    private readonly likes: NotesLikesService,
   ) {}
 
   @Get()
@@ -104,6 +110,37 @@ export class BoardsController {
     return this.boards.removeMember(slug, profileId, resolveIdentity(req));
   }
 
+  @Post(':slug/attachments')
+  @ApiOperation({ summary: 'Pin an uploaded file, study material, image, audio or document directly to a board' })
+  addAttachment(
+    @Param('slug') slug: string,
+    @Body() dto: CreateBoardAttachmentDto,
+    @Req() req: Request,
+  ) {
+    return this.boards.addAttachment(slug, dto, resolveIdentity(req));
+  }
+
+  @Patch(':slug/attachments/:attachmentId')
+  @ApiOperation({ summary: 'Update metadata or pinned state of a board file attachment' })
+  updateAttachment(
+    @Param('slug') slug: string,
+    @Param('attachmentId') attachmentId: string,
+    @Body() dto: UpdateBoardAttachmentDto,
+    @Req() req: Request,
+  ) {
+    return this.boards.updateAttachment(slug, attachmentId, dto, resolveIdentity(req));
+  }
+
+  @Delete(':slug/attachments/:attachmentId')
+  @ApiOperation({ summary: 'Remove a pinned file attachment from a board' })
+  removeAttachment(
+    @Param('slug') slug: string,
+    @Param('attachmentId') attachmentId: string,
+    @Req() req: Request,
+  ) {
+    return this.boards.removeAttachment(slug, attachmentId, resolveIdentity(req));
+  }
+
   @Get(':slug/notes')
   @ApiOperation({ summary: 'List notes with filters and optional pagination (limit/offset/sort)' })
   async listNotes(
@@ -119,6 +156,13 @@ export class BoardsController {
     @Query('search') search: string | undefined,
     @Query('workstationUser') workstationUser: string | undefined,
     @Query('includeHidden') includeHidden: string | undefined,
+    @Query('simpleBoardId') simpleBoardId: string | undefined,
+    @Query('minLikes') minLikes: string | undefined,
+    @Query('likeCadence') likeCadence: string | undefined,
+    @Query('likedByActorId') likedByActorId: string | undefined,
+    @Query('likedFromDate') likedFromDate: string | undefined,
+    @Query('likedToDate') likedToDate: string | undefined,
+    @Query('reactionEmoji') reactionEmoji: string | undefined,
     @Query('limit') limit: string | undefined,
     @Query('offset') offset: string | undefined,
     @Query('sort') sort: string | undefined,
@@ -127,8 +171,18 @@ export class BoardsController {
   ) {
     const parsedLimit = limit ? Number(limit) : undefined;
     const parsedOffset = offset ? Number(offset) : undefined;
-    const resolvedSort =
-      sort === 'recent' || sort === 'chronological' || sort === 'canvas' ? sort : undefined;
+    const parsedMinLikes = minLikes ? Number(minLikes) : undefined;
+    const validSorts = new Set<BoardNoteSort>([
+      'canvas',
+      'recent',
+      'chronological',
+      'likes',
+      'likes_recent',
+      'liked_days',
+      'persistent',
+    ]);
+    const validCadences = new Set<NoteLikeCadence>(['once', 'daily', 'weekly', 'persistent', 'recurring']);
+    const resolvedSort = validSorts.has(sort as BoardNoteSort) ? (sort as BoardNoteSort) : undefined;
     const filters: BoardNoteFilters = {
       tag,
       actorId,
@@ -140,6 +194,13 @@ export class BoardsController {
       toDate,
       search,
       workstationUser: workstationUser as WorkstationUser | undefined,
+      simpleBoardId: simpleBoardId?.trim() || undefined,
+      minLikes: Number.isFinite(parsedMinLikes) && Number(parsedMinLikes) > 0 ? parsedMinLikes : undefined,
+      likeCadence: validCadences.has(likeCadence as NoteLikeCadence) ? (likeCadence as NoteLikeCadence) : undefined,
+      likedByActorId: likedByActorId?.trim() || undefined,
+      likedFromDate: likedFromDate?.trim() || undefined,
+      likedToDate: likedToDate?.trim() || undefined,
+      reactionEmoji: reactionEmoji?.trim() || undefined,
       includeHidden: includeHidden === 'true' || includeHidden === '1',
       limit: Number.isFinite(parsedLimit) && Number(parsedLimit) > 0 ? parsedLimit : undefined,
       offset: Number.isFinite(parsedOffset) && Number(parsedOffset) >= 0 ? parsedOffset : undefined,
@@ -181,6 +242,37 @@ export class BoardsController {
     const identity: RequestIdentity = resolveIdentity(req);
     const notes = await this.notes.listNotes(slug, {}, identity);
     return this.notes.computeSummary(notes);
+  }
+
+  @Get(':slug/likes/analytics')
+  @ApiOperation({ summary: 'Likes cadence analytics, top notes, and actor/day breakdown for a board or Simple Board' })
+  likesAnalytics(
+    @Param('slug') slug: string,
+    @Query('simpleBoardId') simpleBoardId: string | undefined,
+    @Query('actorId') actorId: string | undefined,
+    @Query('fromDate') fromDate: string | undefined,
+    @Query('toDate') toDate: string | undefined,
+    @Query('cadence') cadence: string | undefined,
+    @Query('reactionEmoji') reactionEmoji: string | undefined,
+    @Query('sort') sort: string | undefined,
+    @Query('limit') limit: string | undefined,
+    @Req() req: Request,
+  ) {
+    const parsedLimit = limit ? Number(limit) : undefined;
+    return this.likes.getBoardLikesAnalytics(
+      slug,
+      {
+        simpleBoardId: simpleBoardId?.trim() || undefined,
+        actorId: actorId?.trim() || undefined,
+        fromDate: fromDate?.trim() || undefined,
+        toDate: toDate?.trim() || undefined,
+        cadence: cadence as NoteLikeCadence | undefined,
+        reactionEmoji: reactionEmoji?.trim() || undefined,
+        sort: sort as BoardNoteSort | undefined,
+        limit: Number.isFinite(parsedLimit) && Number(parsedLimit) > 0 ? parsedLimit : 50,
+      },
+      resolveIdentity(req),
+    );
   }
 
   @Get(':slug/seasons')

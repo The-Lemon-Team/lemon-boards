@@ -1,13 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import { BoardNoteFilters, BoardNoteMedia, BoardTodoItem } from '@lemon/boards-sdk';
+import {
+  BoardNoteFilters,
+  BoardNoteMedia,
+  BoardNoteSort,
+  BoardTodoItem,
+  NoteLikeActorPreview,
+  NoteLikeActorSnapshot,
+  NoteReactionSummary,
+  classifyLikeCadence,
+  normalizeReactionEmoji,
+} from '@lemon/boards-sdk';
 import { DatabaseService } from '../database/database.service';
-import { BoardFolderRow, BoardMemberRow, BoardRow, CrossLinkRow, NoteRow } from '../common/rows';
+import { BoardFolderRow, BoardMemberRow, BoardRow, CrossLinkRow, NoteLikeRow, NoteRow, parseJsonObject, toIso } from '../common/rows';
 
 const BOARD_COLUMNS = new Set([
   'id', 'slug', 'title', 'description', 'folder_id', 'width', 'height', 'style', 'privacy', 'allow_agents',
   'owner_profile_id', 'owner_profile_name', 'default_actor_id', 'tower_element',
   'seasons_stream_slug', 'seasons_feed_slug', 'seasons_enabled', 'board_kind',
-  'board_mode', 'semantic_kind', 'hashtags', 'vibe_id', 'timeline_appearance', 'filter_presets', 'desktop_config', 'simple_boards', 'flow_id',
+  'board_mode', 'semantic_kind', 'hashtags', 'vibe_id', 'timeline_appearance', 'filter_presets', 'desktop_config', 'simple_boards', 'attachments', 'flow_id',
   'timelines_enabled', 'timelines_board_id', 'timelines_board_slug', 'timelines_board_url',
   'timelines_link', 'timelines_synced_at', 'timelines_backfilled_at', 'timelines_sync_error',
   'is_archived', 'is_default', 'created_at', 'updated_at',
@@ -19,7 +29,9 @@ const NOTE_COLUMNS = new Set([
   'actor_accent', 'actor_title', 'sub_actor_id', 'sub_actor_name', 'sub_actor_avatar',
   'workstation_user', 'author_profile_id', 'author_profile_name',
   'content', 'status_emoji', 'accent_color', 'has_pin', 'is_pinned', 'pinned_at',
-  'is_favorite', 'favorited_at', 'is_pinned_to_hero', 'tags',
+  'is_favorite', 'favorited_at', 'is_pinned_to_hero',
+  'likes_count', 'liked_days_count', 'like_span_days', 'first_liked_at', 'last_liked_at', 'like_cadence', 'like_actors_preview', 'reactions_summary',
+  'tags',
   'link_title', 'link_url', 'media', 'todo_items', 'event_at',
   'reply_to_note_id', 'reply_to_author_name', 'reply_to_text_snippet',
   'weather', 'world_moment', 'shared_with_group', 'external_ref',
@@ -40,8 +52,11 @@ function serialize(key: string, value: unknown): unknown {
     key === 'filter_presets' ||
     key === 'desktop_config' ||
     key === 'simple_boards' ||
+    key === 'attachments' ||
     key === 'weather' ||
-    key === 'world_moment'
+    key === 'world_moment' ||
+    key === 'like_actors_preview' ||
+    key === 'reactions_summary'
   ) {
     return typeof value === 'string' ? value : JSON.stringify(value);
   }
@@ -320,6 +335,10 @@ export class BoardsRepository {
   }
 
   private buildNoteFilterArgs(boardId: string, filters: BoardNoteFilters = {}): Array<string | number | boolean | null> {
+    const minLikes =
+      Number.isFinite(filters.minLikes) && Number(filters.minLikes) > 0
+        ? Math.floor(Number(filters.minLikes))
+        : null;
     return [
       boardId,
       filters.tag?.trim() || null,
@@ -333,6 +352,13 @@ export class BoardsRepository {
       filters.dateKey?.trim() || null,
       filters.fromDate?.trim() || null,
       filters.toDate?.trim() || null,
+      filters.simpleBoardId?.trim() || null,
+      minLikes,
+      filters.likeCadence?.trim() || null,
+      filters.likedByActorId?.trim() || null,
+      filters.likedFromDate?.trim() || null,
+      filters.likedToDate?.trim() || null,
+      filters.reactionEmoji?.trim() ? normalizeReactionEmoji(filters.reactionEmoji) : null,
     ];
   }
 
@@ -351,7 +377,53 @@ export class BoardsRepository {
       AND ($9::boolean IS NOT TRUE OR is_favorite = TRUE)
       AND ($10::text IS NULL OR date_key = $10)
       AND ($11::text IS NULL OR date_key >= $11)
-      AND ($12::text IS NULL OR date_key <= $12)`;
+      AND ($12::text IS NULL OR date_key <= $12)
+      AND ($13::text IS NULL OR EXISTS (
+        SELECT 1
+        FROM boards b_sb,
+             jsonb_array_elements(COALESCE(b_sb.simple_boards, '[]'::jsonb)) AS sb_tab
+        WHERE b_sb.id = board_notes.board_id
+          AND sb_tab->>'id' = $13
+          AND COALESCE(sb_tab->'pinnedNoteIds', '[]'::jsonb) ? board_notes.id
+      ))
+      AND ($14::int IS NULL OR likes_count >= $14)
+      AND ($15::text IS NULL OR like_cadence = $15)
+      AND ($16::text IS NULL OR EXISTS (
+        SELECT 1 FROM board_note_likes l
+        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.actor_id = $16
+      ))
+      AND ($17::text IS NULL OR EXISTS (
+        SELECT 1 FROM board_note_likes l
+        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.date_key >= $17
+      ))
+      AND ($18::text IS NULL OR EXISTS (
+        SELECT 1 FROM board_note_likes l
+        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.date_key <= $18
+      ))
+      AND ($19::text IS NULL OR EXISTS (
+        SELECT 1 FROM board_note_likes l
+        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND COALESCE(l.reaction_emoji, '❤️') = $19
+      ))`;
+
+  private resolveNoteOrderBy(sort?: BoardNoteSort, alias = ''): string {
+    const p = alias ? `${alias}.` : '';
+    switch (sort) {
+      case 'likes':
+        return `ORDER BY ${p}likes_count DESC, ${p}liked_days_count DESC, ${p}last_liked_at DESC NULLS LAST, ${p}created_at DESC`;
+      case 'likes_recent':
+        return `ORDER BY ${p}last_liked_at DESC NULLS LAST, ${p}likes_count DESC, ${p}created_at DESC`;
+      case 'liked_days':
+        return `ORDER BY ${p}liked_days_count DESC, ${p}likes_count DESC, ${p}last_liked_at DESC NULLS LAST`;
+      case 'persistent':
+        return `ORDER BY ${p}like_span_days DESC, ${p}liked_days_count DESC, ${p}likes_count DESC, ${p}last_liked_at DESC NULLS LAST`;
+      case 'recent':
+        return `ORDER BY ${p}occurred_at DESC NULLS LAST, ${p}created_at DESC, ${p}id DESC`;
+      case 'chronological':
+        return `ORDER BY ${p}date_key ASC NULLS LAST, ${p}time_minutes ASC NULLS LAST, ${p}occurred_at ASC NULLS LAST, ${p}created_at ASC, ${p}id ASC`;
+      default:
+        return `ORDER BY ${p}is_favorite DESC, ${p}is_pinned DESC, ${p}pinned_at DESC NULLS LAST, ${p}z_index ASC, ${p}created_at ASC`;
+    }
+  }
 
   async countNotes(boardId: string, filters: BoardNoteFilters = {}): Promise<number> {
     const res = await this.db.query<{ total: number }>(
@@ -363,12 +435,7 @@ export class BoardsRepository {
 
   async listNotes(boardId: string, filters: BoardNoteFilters = {}): Promise<NoteRow[]> {
     const args = this.buildNoteFilterArgs(boardId, filters);
-    const orderBy =
-      filters.sort === 'recent'
-        ? 'ORDER BY occurred_at DESC NULLS LAST, created_at DESC, id DESC'
-        : filters.sort === 'chronological'
-          ? 'ORDER BY date_key ASC NULLS LAST, time_minutes ASC NULLS LAST, occurred_at ASC NULLS LAST, created_at ASC, id ASC'
-          : 'ORDER BY is_favorite DESC, is_pinned DESC, pinned_at DESC NULLS LAST, z_index ASC, created_at ASC';
+    const orderBy = this.resolveNoteOrderBy(filters.sort);
 
     const limit = Number.isFinite(filters.limit) && Number(filters.limit) > 0
       ? Math.min(500, Math.floor(Number(filters.limit)))
@@ -380,7 +447,7 @@ export class BoardsRepository {
     let sql = `SELECT * FROM board_notes ${BoardsRepository.NOTES_WHERE_SQL} ${orderBy}`;
     if (limit !== null) {
       args.push(limit, offset);
-      sql += ` LIMIT $13 OFFSET $14`;
+      sql += ` LIMIT $${args.length - 1} OFFSET $${args.length}`;
     }
 
     const res = await this.db.query<NoteRow>(sql, args);
@@ -601,6 +668,46 @@ export class BoardsRepository {
     return res.rows[0] ?? null;
   }
 
+  async moveNoteToBoard(
+    noteId: string,
+    targetBoardId: string,
+    x: number,
+    y: number,
+    zIndex: number,
+  ): Promise<NoteRow | null> {
+    return this.db.withTransaction(async (client) => {
+      const updated = await client.query<NoteRow>(
+        `UPDATE board_notes
+         SET board_id = $1,
+             x = $2,
+             y = $3,
+             z_index = $4,
+             seasons_note_id = NULL,
+             seasons_synced_at = NULL,
+             timelines_note_id = NULL,
+             timelines_synced_at = NULL,
+             updated_at = NOW()
+         WHERE id = $5 AND deleted_at IS NULL
+         RETURNING *`,
+        [targetBoardId, x, y, zIndex, noteId],
+      );
+      if (!updated.rows[0]) return null;
+      await client.query(
+        'UPDATE board_note_likes SET board_id = $1 WHERE note_id = $2',
+        [targetBoardId, noteId],
+      );
+      await client.query(
+        'UPDATE board_cross_links SET source_board_id = $1 WHERE source_note_id = $2',
+        [targetBoardId, noteId],
+      );
+      await client.query(
+        'UPDATE board_cross_links SET target_board_id = $1 WHERE target_note_id = $2',
+        [targetBoardId, noteId],
+      );
+      return updated.rows[0];
+    });
+  }
+
   async softDeleteNote(id: string): Promise<NoteRow | null> {
     const res = await this.db.query<NoteRow>(
       `UPDATE board_notes
@@ -650,6 +757,274 @@ export class BoardsRepository {
       'UPDATE board_notes SET timelines_note_id = $2, timelines_synced_at = NOW() WHERE id = $1',
       [noteId, timelinesNoteId],
     );
+  }
+
+  /* ─────────────────────────── Likes & Top queries ─────────────────────────── */
+
+  async insertNoteLike(fields: {
+    id: string;
+    noteId: string;
+    boardId: string;
+    actorId: string;
+    actorMeta: NoteLikeActorSnapshot;
+    profileId: string;
+    profileName: string | null;
+    simpleBoardId: string | null;
+    dateKey: string;
+    reactionEmoji: string;
+    noteText: string | null;
+  }): Promise<NoteLikeRow> {
+    const res = await this.db.query<NoteLikeRow>(
+      `INSERT INTO board_note_likes (
+         id, note_id, board_id, actor_id, actor_meta, profile_id, profile_name,
+         simple_board_id, date_key, reaction_emoji, note_text
+       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11)
+       RETURNING *`,
+      [
+        fields.id,
+        fields.noteId,
+        fields.boardId,
+        fields.actorId,
+        JSON.stringify(fields.actorMeta),
+        fields.profileId,
+        fields.profileName,
+        fields.simpleBoardId,
+        fields.dateKey,
+        normalizeReactionEmoji(fields.reactionEmoji),
+        fields.noteText,
+      ],
+    );
+    return res.rows[0];
+  }
+
+  async setLikeSeasonsId(likeId: string, seasonsLikeId: string): Promise<void> {
+    await this.db.query(
+      'UPDATE board_note_likes SET seasons_like_id = $2 WHERE id = $1',
+      [likeId, seasonsLikeId],
+    );
+  }
+
+  async findNoteLikeById(likeId: string): Promise<NoteLikeRow | null> {
+    const res = await this.db.query<NoteLikeRow>(
+      'SELECT * FROM board_note_likes WHERE id = $1 AND revoked_at IS NULL',
+      [likeId],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async revokeNoteLike(noteId: string, likeId: string): Promise<NoteLikeRow | null> {
+    const res = await this.db.query<NoteLikeRow>(
+      `UPDATE board_note_likes
+       SET revoked_at = NOW()
+       WHERE id = $1 AND note_id = $2 AND revoked_at IS NULL
+       RETURNING *`,
+      [likeId, noteId],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async listNoteLikes(noteId: string): Promise<NoteLikeRow[]> {
+    const res = await this.db.query<NoteLikeRow>(
+      `SELECT * FROM board_note_likes
+       WHERE note_id = $1 AND revoked_at IS NULL
+       ORDER BY created_at DESC, id DESC`,
+      [noteId],
+    );
+    return res.rows;
+  }
+
+  async listBoardNoteLikes(
+    boardId: string,
+    opts: { simpleBoardId?: string | null; actorId?: string | null; fromDate?: string | null; toDate?: string | null; reactionEmoji?: string | null } = {},
+  ): Promise<NoteLikeRow[]> {
+    const normalizedEmoji = opts.reactionEmoji?.trim() ? normalizeReactionEmoji(opts.reactionEmoji) : null;
+    const res = await this.db.query<NoteLikeRow>(
+      `SELECT l.*
+       FROM board_note_likes l
+       JOIN board_notes n ON n.id = l.note_id
+       WHERE l.board_id = $1
+         AND l.revoked_at IS NULL
+         AND n.deleted_at IS NULL
+         AND n.hidden_at IS NULL
+         AND ($2::text IS NULL OR l.actor_id = $2)
+         AND ($3::text IS NULL OR l.date_key >= $3)
+         AND ($4::text IS NULL OR l.date_key <= $4)
+         AND ($5::text IS NULL OR EXISTS (
+           SELECT 1
+           FROM boards b_sb,
+                jsonb_array_elements(COALESCE(b_sb.simple_boards, '[]'::jsonb)) AS sb_tab
+           WHERE b_sb.id = l.board_id
+             AND sb_tab->>'id' = $5
+             AND COALESCE(sb_tab->'pinnedNoteIds', '[]'::jsonb) ? l.note_id
+         ))
+         AND ($6::text IS NULL OR COALESCE(l.reaction_emoji, '❤️') = $6)
+       ORDER BY l.created_at DESC, l.id DESC`,
+      [
+        boardId,
+        opts.actorId?.trim() || null,
+        opts.fromDate?.trim() || null,
+        opts.toDate?.trim() || null,
+        opts.simpleBoardId?.trim() || null,
+        normalizedEmoji,
+      ],
+    );
+    return res.rows;
+  }
+
+  async recomputeNoteLikesAggregates(noteId: string): Promise<{
+    row: NoteRow | null;
+    likes: NoteLikeRow[];
+    spanDays: number;
+  }> {
+    const likes = await this.listNoteLikes(noteId);
+    const total = likes.length;
+    const stats = classifyLikeCadence(
+      likes.map((l) => l.date_key),
+      total,
+    );
+    const byDateAsc = [...likes].sort(
+      (a, b) =>
+        a.date_key.localeCompare(b.date_key) ||
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+    );
+    const firstLike = byDateAsc[0];
+    const lastLike = byDateAsc[byDateAsc.length - 1];
+    const firstLikedAt = firstLike ? `${firstLike.date_key}T00:00:00.000Z` : null;
+    const lastLikedAt = lastLike ? `${lastLike.date_key}T23:59:59.000Z` : null;
+
+    const previewMap = new Map<string, NoteLikeActorPreview>();
+    const reactionGroups = new Map<string, { count: number; actors: Map<string, NoteLikeActorPreview> }>();
+    for (const like of likes) {
+      const meta = parseJsonObject(like.actor_meta) ?? {};
+      const actorName = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : like.actor_id;
+      const actorAvatar = typeof meta.avatar === 'string' ? meta.avatar : null;
+      const actorAccent = typeof meta.accent === 'string' ? meta.accent : null;
+      const existing = previewMap.get(like.actor_id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        previewMap.set(like.actor_id, {
+          actorId: like.actor_id,
+          actorName,
+          actorAvatar,
+          actorAccent,
+          count: 1,
+        });
+      }
+
+      const emoji = normalizeReactionEmoji(like.reaction_emoji);
+      let rGroup = reactionGroups.get(emoji);
+      if (!rGroup) {
+        rGroup = { count: 0, actors: new Map() };
+        reactionGroups.set(emoji, rGroup);
+      }
+      rGroup.count += 1;
+      const rActor = rGroup.actors.get(like.actor_id);
+      if (rActor) {
+        rActor.count += 1;
+      } else {
+        rGroup.actors.set(like.actor_id, {
+          actorId: like.actor_id,
+          actorName,
+          actorAvatar,
+          actorAccent,
+          count: 1,
+        });
+      }
+    }
+    const preview = Array.from(previewMap.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+    const reactionsSummary: NoteReactionSummary[] = Array.from(reactionGroups.entries())
+      .map(([emoji, group]) => ({
+        emoji,
+        count: group.count,
+        actors: Array.from(group.actors.values())
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 6),
+      }))
+      .sort((a, b) => b.count - a.count || a.emoji.localeCompare(b.emoji));
+
+    const updated = await this.updateNote(noteId, {
+      likes_count: total,
+      liked_days_count: stats.likedDaysCount,
+      like_span_days: stats.spanDays,
+      first_liked_at: firstLikedAt,
+      last_liked_at: lastLikedAt,
+      like_cadence: stats.cadence,
+      like_actors_preview: preview,
+      reactions_summary: reactionsSummary,
+    });
+    return { row: updated, likes, spanDays: stats.spanDays };
+  }
+
+  async listGlobalTopLikedNotes(
+    boardIds: string[],
+    filters: {
+      minLikes?: number;
+      likeCadence?: string;
+      likedByActorId?: string;
+      likedFromDate?: string;
+      likedToDate?: string;
+      reactionEmoji?: string;
+      search?: string;
+      sort?: BoardNoteSort;
+      limit?: number;
+    } = {},
+  ): Promise<Array<NoteRow & { board_slug: string; board_title: string; board_simple_boards: unknown }>> {
+    if (boardIds.length === 0) return [];
+    const minLikes = Math.max(1, Math.floor(Number(filters.minLikes ?? 1)));
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(filters.limit ?? 50))));
+    const normalizedEmoji = filters.reactionEmoji?.trim() ? normalizeReactionEmoji(filters.reactionEmoji) : null;
+    const orderBy = this.resolveNoteOrderBy(filters.sort ?? 'likes', 'n');
+    const res = await this.db.query<
+      NoteRow & { board_slug: string; board_title: string; board_simple_boards: unknown }
+    >(
+      `SELECT n.*,
+              b.slug AS board_slug,
+              b.title AS board_title,
+              b.simple_boards AS board_simple_boards
+       FROM board_notes n
+       JOIN boards b ON b.id = n.board_id
+       WHERE n.board_id = ANY($1)
+         AND n.deleted_at IS NULL
+         AND n.hidden_at IS NULL
+         AND n.likes_count >= $2
+         AND ($3::text IS NULL OR n.like_cadence = $3)
+         AND ($4::text IS NULL OR EXISTS (
+           SELECT 1 FROM board_note_likes l
+           WHERE l.note_id = n.id AND l.revoked_at IS NULL AND l.actor_id = $4
+         ))
+         AND ($5::text IS NULL OR EXISTS (
+           SELECT 1 FROM board_note_likes l
+           WHERE l.note_id = n.id AND l.revoked_at IS NULL AND l.date_key >= $5
+         ))
+         AND ($6::text IS NULL OR EXISTS (
+           SELECT 1 FROM board_note_likes l
+           WHERE l.note_id = n.id AND l.revoked_at IS NULL AND l.date_key <= $6
+         ))
+         AND ($7::text IS NULL OR n.content ILIKE '%' || $7 || '%'
+              OR COALESCE(n.title, '') ILIKE '%' || $7 || '%'
+              OR EXISTS (SELECT 1 FROM unnest(n.tags) AS t WHERE t ILIKE '%' || $7 || '%'))
+         AND ($8::text IS NULL OR EXISTS (
+           SELECT 1 FROM board_note_likes l
+           WHERE l.note_id = n.id AND l.revoked_at IS NULL AND COALESCE(l.reaction_emoji, '❤️') = $8
+         ))
+       ${orderBy}
+       LIMIT $9`,
+      [
+        boardIds,
+        minLikes,
+        filters.likeCadence?.trim() || null,
+        filters.likedByActorId?.trim() || null,
+        filters.likedFromDate?.trim() || null,
+        filters.likedToDate?.trim() || null,
+        filters.search?.trim() || null,
+        normalizedEmoji,
+        limit,
+      ],
+    );
+    return res.rows;
   }
 }
 

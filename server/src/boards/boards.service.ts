@@ -1,19 +1,24 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
+  BoardAttachmentItem,
   BoardFolderView,
   BoardListFilters,
   BoardMemberView,
   BoardStyleConfig,
   BoardView,
+  CreateBoardAttachmentInput,
   CreateBoardFolderInput,
   CreateBoardFromTimelinesInput,
   CreateBoardInput,
   RequestIdentity,
   TimelinesSyncReport,
+  UpdateBoardAttachmentInput,
   UpdateBoardFolderInput,
   UpdateBoardInput,
   clampBoardSize,
+  mediaKindFromMime,
+  normalizeBoardAttachments,
   normalizeBoardMode,
   normalizeBoardSemanticKind,
   normalizeBoardSlug,
@@ -147,6 +152,7 @@ export class BoardsService {
       filter_presets: normalizeFilterPresets(dto.filterPresets),
       desktop_config: normalizeDesktopConfig(dto.desktopConfig, size.width, size.height),
       simple_boards: normalizeSimpleBoards(dto.simpleBoards, size.width, size.height),
+      attachments: normalizeBoardAttachments(dto.attachments),
       flow_id: dto.flowId?.trim() || null,
       timelines_enabled: Boolean(dto.timelinesEnabled),
       timelines_board_id: dto.timelinesBoardId?.trim() || null,
@@ -348,6 +354,9 @@ export class BoardsService {
       const targetWidth = Number(fields.width ?? context.view.width);
       const targetHeight = Number(fields.height ?? context.view.height);
       fields.simple_boards = normalizeSimpleBoards(dto.simpleBoards, targetWidth, targetHeight);
+    }
+    if (dto.attachments !== undefined) {
+      fields.attachments = normalizeBoardAttachments(dto.attachments);
     }
     if (dto.flowId !== undefined) fields.flow_id = dto.flowId?.trim() || null;
     if (dto.width !== undefined || dto.height !== undefined) {
@@ -596,6 +605,81 @@ export class BoardsService {
       throw new BadRequestException('Владельца нельзя удалить из участников доски');
     }
     return { removed: await this.repo.removeMember(context.row.id, profileId) };
+  }
+
+  async addAttachment(
+    slug: string,
+    dto: CreateBoardAttachmentInput,
+    identity: RequestIdentity,
+  ): Promise<BoardView> {
+    const context = await this.access.requireBoard(slug, identity, 'post');
+    const url = dto.url?.trim();
+    if (!url) throw new BadRequestException('URL файла обязателен');
+    const current = normalizeBoardAttachments(context.view.attachments);
+    if (current.length >= 100) {
+      throw new BadRequestException('Можно закрепить не более 100 файлов на одной доске');
+    }
+    const kind = dto.kind ?? mediaKindFromMime(dto.mimeType);
+    const created: BoardAttachmentItem = {
+      id: dto.id?.trim() || `att-${randomUUID().slice(0, 10)}`,
+      mediaAssetId: dto.mediaAssetId?.trim() || null,
+      url,
+      thumbnailUrl: dto.thumbnailUrl?.trim() || null,
+      filename: dto.filename?.trim() || 'attachment',
+      mimeType: dto.mimeType?.trim() || null,
+      sizeBytes: typeof dto.sizeBytes === 'number' && Number.isFinite(dto.sizeBytes) ? Math.round(dto.sizeBytes) : null,
+      kind,
+      title: dto.title?.trim() || null,
+      description: dto.description?.trim() || null,
+      category: dto.category?.trim() || null,
+      pinned: Boolean(dto.pinned),
+      addedByProfileId: identity.profileId,
+      addedByProfileName: identity.profileName,
+      createdAt: new Date().toISOString(),
+    };
+    const next = normalizeBoardAttachments([created, ...current]);
+    await this.repo.updateBoard(context.row.id, { attachments: next });
+    return this.getBoard(slug, identity);
+  }
+
+  async updateAttachment(
+    slug: string,
+    attachmentId: string,
+    dto: UpdateBoardAttachmentInput,
+    identity: RequestIdentity,
+  ): Promise<BoardView> {
+    const context = await this.access.requireBoard(slug, identity, 'post');
+    const current = normalizeBoardAttachments(context.view.attachments);
+    const found = current.some((item) => item.id === attachmentId);
+    if (!found) throw new NotFoundException(`Файл '${attachmentId}' не найден на доске`);
+    const next = current.map((item) =>
+      item.id !== attachmentId
+        ? item
+        : {
+            ...item,
+            title: dto.title !== undefined ? dto.title?.trim() || null : item.title,
+            description: dto.description !== undefined ? dto.description?.trim() || null : item.description,
+            category: dto.category !== undefined ? dto.category?.trim() || null : item.category,
+            pinned: dto.pinned !== undefined ? Boolean(dto.pinned) : item.pinned,
+          },
+    );
+    await this.repo.updateBoard(context.row.id, { attachments: normalizeBoardAttachments(next) });
+    return this.getBoard(slug, identity);
+  }
+
+  async removeAttachment(
+    slug: string,
+    attachmentId: string,
+    identity: RequestIdentity,
+  ): Promise<BoardView> {
+    const context = await this.access.requireBoard(slug, identity, 'post');
+    const current = normalizeBoardAttachments(context.view.attachments);
+    const next = current.filter((item) => item.id !== attachmentId);
+    if (next.length === current.length) {
+      throw new NotFoundException(`Файл '${attachmentId}' не найден на доске`);
+    }
+    await this.repo.updateBoard(context.row.id, { attachments: next });
+    return this.getBoard(slug, identity);
   }
 
   async getSeasonsStatus(slug: string, identity: RequestIdentity) {

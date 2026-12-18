@@ -1,19 +1,86 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
+import { BoardNoteSort, NoteLikeCadence } from '@lemon/boards-sdk';
 import { resolveIdentity } from '../common/request-context';
+import { NotesLikesService } from './notes-likes.service';
 import { NotesService } from './notes.service';
-import { MoveNoteDto, PinNoteDto, FavoriteNoteDto, ToggleTodoDto, UpdateNoteDto, HiddenNoteDto } from './boards.dto';
+import {
+  CreateNoteLikeDto,
+  FavoriteNoteDto,
+  HiddenNoteDto,
+  MoveNoteDto,
+  PinNoteDto,
+  ToggleTodoDto,
+  TransferNoteDto,
+  UpdateNoteDto,
+} from './boards.dto';
+
+const TOP_SORTS = new Set<BoardNoteSort>(['likes', 'likes_recent', 'liked_days', 'persistent']);
+const LIKE_CADENCES = new Set<NoteLikeCadence>(['once', 'daily', 'weekly', 'persistent', 'recurring']);
 
 @ApiTags('notes')
 @Controller('notes')
 export class NotesController {
-  constructor(private readonly notes: NotesService) {}
+  constructor(
+    private readonly notes: NotesService,
+    private readonly likes: NotesLikesService,
+  ) {}
+
+  @Get('top-liked')
+  @ApiOperation({ summary: 'Get most liked notes across all boards visible to the caller' })
+  topLiked(
+    @Query('minLikes') minLikes: string | undefined,
+    @Query('cadence') cadence: string | undefined,
+    @Query('actorId') actorId: string | undefined,
+    @Query('fromDate') fromDate: string | undefined,
+    @Query('toDate') toDate: string | undefined,
+    @Query('reactionEmoji') reactionEmoji: string | undefined,
+    @Query('search') search: string | undefined,
+    @Query('sort') sort: string | undefined,
+    @Query('limit') limit: string | undefined,
+    @Req() req: Request,
+  ) {
+    const parsedMin = minLikes ? Number(minLikes) : undefined;
+    const parsedLimit = limit ? Number(limit) : undefined;
+    return this.likes.listGlobalTopLiked(
+      {
+        minLikes: Number.isFinite(parsedMin) && Number(parsedMin) > 0 ? parsedMin : 1,
+        likeCadence: LIKE_CADENCES.has(cadence as NoteLikeCadence) ? (cadence as NoteLikeCadence) : undefined,
+        likedByActorId: actorId?.trim() || undefined,
+        likedFromDate: fromDate?.trim() || undefined,
+        likedToDate: toDate?.trim() || undefined,
+        reactionEmoji: reactionEmoji?.trim() || undefined,
+        search: search?.trim() || undefined,
+        sort: TOP_SORTS.has(sort as BoardNoteSort) ? (sort as BoardNoteSort) : 'likes',
+        limit: Number.isFinite(parsedLimit) && Number(parsedLimit) > 0 ? parsedLimit : 50,
+      },
+      resolveIdentity(req),
+    );
+  }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a single note' })
   get(@Param('id') id: string, @Req() req: Request) {
     return this.notes.getNote(id, resolveIdentity(req));
+  }
+
+  @Get(':id/likes')
+  @ApiOperation({ summary: 'Get full like history and actor/day cadence breakdown for a note' })
+  getLikes(@Param('id') id: string, @Req() req: Request) {
+    return this.likes.getNoteLikes(id, resolveIdentity(req));
+  }
+
+  @Post(':id/likes')
+  @ApiOperation({ summary: 'Add a character-attributed like event with optional comment (noteText)' })
+  addLike(@Param('id') id: string, @Body() dto: CreateNoteLikeDto, @Req() req: Request) {
+    return this.likes.addLike(id, dto, resolveIdentity(req));
+  }
+
+  @Delete(':id/likes/:likeId')
+  @ApiOperation({ summary: 'Delete/revoke a specific like event from Like History and recompute stats' })
+  removeLike(@Param('id') id: string, @Param('likeId') likeId: string, @Req() req: Request) {
+    return this.likes.removeLike(id, likeId, resolveIdentity(req));
   }
 
   @Patch(':id')
@@ -69,5 +136,11 @@ export class NotesController {
   @ApiOperation({ summary: 'Restore a soft-deleted note (undo delete)' })
   restore(@Param('id') id: string, @Req() req: Request) {
     return this.notes.restoreNote(id, resolveIdentity(req));
+  }
+
+  @Post(':id/transfer')
+  @ApiOperation({ summary: 'Move or copy a note to another board or Simple Board with optional parent cross-link' })
+  transfer(@Param('id') id: string, @Body() dto: TransferNoteDto, @Req() req: Request) {
+    return this.notes.transferNote(id, dto, resolveIdentity(req));
   }
 }

@@ -37,6 +37,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
   public readonly baseUrl: string;
   /** Browser URL of the feed-app (API and UI live on different ports). */
   public readonly webUrl: string;
+  private readonly token: string;
   private readonly client: SeasonsApiClient;
   private readonly bridge: SeasonsCombinatorBridge;
   private readonly ensuredFeeds = new Set<string>();
@@ -45,11 +46,11 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
   constructor() {
     this.baseUrl = (process.env.LEMON_SEASONS_URL || 'http://127.0.0.1:3001').replace(/\/+$/, '');
     this.webUrl = (process.env.LEMON_SEASONS_WEB_URL || 'http://127.0.0.1:5180').replace(/\/+$/, '');
-    const token =
+    this.token =
       process.env.LEMON_SEASONS_TOKEN ||
       process.env.ADMIN_TOKEN ||
       'lenta_adm_master_permanent_7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c';
-    this.client = new SeasonsApiClient({ baseUrl: this.baseUrl, token });
+    this.client = new SeasonsApiClient({ baseUrl: this.baseUrl, token: this.token });
     this.bridge = new SeasonsCombinatorBridge({
       seasons: this.client,
       defaultStreamSlug: BOARDS_SEASONS_STREAM_SLUG,
@@ -205,6 +206,68 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
       return { deleted: true };
     } catch (err) {
       return { deleted: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  /** Best-effort forward of a character reaction/like event to Lemon Seasons (uses actorId + noteText). */
+  async syncNoteLike(
+    seasonsNoteId: string | null | undefined,
+    input: { actorId: string; reactionEmoji?: string | null; noteText?: string | null },
+  ): Promise<{ synced: boolean; seasonsLikeId: string | null }> {
+    if (!seasonsNoteId) return { synced: false, seasonsLikeId: null };
+    const emoji = input.reactionEmoji?.trim();
+    const decoratedText =
+      emoji && emoji !== '❤️'
+        ? `[${emoji}] ${input.noteText ?? ''}`.trim()
+        : (input.noteText ?? undefined);
+    try {
+      const res = await fetch(
+        `${this.baseUrl}/api/v1/notes/${encodeURIComponent(seasonsNoteId)}/likes`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.token}`,
+          },
+          body: JSON.stringify({
+            actorId: input.actorId,
+            ...(decoratedText ? { noteText: decoratedText } : {}),
+          }),
+          signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+        },
+      );
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as { like?: { id?: string } };
+      return { synced: true, seasonsLikeId: data?.like?.id ?? null };
+    } catch (err) {
+      this.logger.debug(`Seasons like sync skipped for ${seasonsNoteId}: ${err instanceof Error ? err.message : String(err)}`);
+      return { synced: false, seasonsLikeId: null };
+    }
+  }
+
+  /** Best-effort removal of a like event in Lemon Seasons. */
+  async removeNoteLike(
+    seasonsNoteId: string | null | undefined,
+    seasonsLikeId: string | null | undefined,
+  ): Promise<boolean> {
+    if (!seasonsNoteId || !seasonsLikeId) return false;
+    try {
+      const res = await fetch(
+        `${this.baseUrl}/api/v1/notes/${encodeURIComponent(seasonsNoteId)}/likes/${encodeURIComponent(seasonsLikeId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${this.token}` },
+          signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+        },
+      );
+      return res.ok;
+    } catch (err) {
+      this.logger.debug(
+        `Seasons like remove skipped for ${seasonsNoteId}/${seasonsLikeId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
     }
   }
 

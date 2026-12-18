@@ -36,6 +36,15 @@ const MIME_BY_EXT: Record<string, string> = {
   '.ogg': 'audio/ogg',
   '.m4a': 'audio/mp4',
   '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.zip': 'application/zip',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 
 @ApiTags('media')
@@ -83,17 +92,43 @@ export class MediaController {
   }
 
   @Get('local/:filename')
-  @ApiOperation({ summary: 'Serve local/seed attachment from disk' })
-  async serveLocal(@Param('filename') filename: string, @Res() res: Response): Promise<void> {
+  @ApiOperation({ summary: 'Serve local/seed attachment from disk with HTTP Range support' })
+  async serveLocal(
+    @Param('filename') filename: string,
+    @Headers('range') range: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
     const filePath = this.media.getLocalMediaPath(filename);
     try {
       const stat = await fsPromises.stat(filePath);
       if (!stat.isFile()) throw new NotFoundException('File not found');
       const ext = path.extname(filePath).toLowerCase();
       res.setHeader('Content-Type', MIME_BY_EXT[ext] || 'application/octet-stream');
-      res.setHeader('Content-Length', String(stat.size));
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       res.setHeader('Accept-Ranges', 'bytes');
+
+      if (range && stat.size > 0) {
+        const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+        if (match) {
+          const rawStart = match[1] ? Number(match[1]) : 0;
+          const rawEnd = match[2] ? Number(match[2]) : stat.size - 1;
+          const start = Math.max(0, rawStart);
+          const end = Math.min(stat.size - 1, rawEnd);
+          if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < stat.size) {
+            res.status(206);
+            res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`);
+            res.setHeader('Content-Length', String(end - start + 1));
+            fs.createReadStream(filePath, { start, end }).pipe(res);
+            return;
+          }
+          res.status(416);
+          res.setHeader('Content-Range', `bytes */${stat.size}`);
+          res.end();
+          return;
+        }
+      }
+
+      res.setHeader('Content-Length', String(stat.size));
       fs.createReadStream(filePath).pipe(res);
     } catch {
       throw new NotFoundException(`Local file '${filename}' not found`);
@@ -138,7 +173,7 @@ export class MediaController {
       const value = upstream.headers.get(header);
       if (value) res.setHeader(header, value);
     }
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', result.fellBack ? 'public, max-age=30' : 'public, max-age=86400');
     const stream = Readable.fromWeb(upstream.body as never);
     stream.on('error', () => {
       if (!res.headersSent) res.status(502);

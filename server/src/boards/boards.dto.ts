@@ -19,6 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  BoardAttachmentItem,
   BoardDesktopConfig,
   BoardFilterPreset,
   BoardMemberRole,
@@ -26,6 +27,7 @@ import {
   BoardPrivacy,
   BoardSemanticKind,
   BoardThemePreset,
+  NoteMediaKind,
   NoteSemanticType,
   NoteStyle,
   NoteWeatherSnapshot,
@@ -177,6 +179,11 @@ export class CreateBoardDto {
   simpleBoards?: SimpleBoardTab[];
 
   @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  attachments?: BoardAttachmentItem[];
+
+  @IsOptional()
   @IsString()
   @MaxLength(120)
   flowId?: string | null;
@@ -316,6 +323,11 @@ export class UpdateBoardDto {
   @IsArray()
   @ArrayMaxSize(16)
   simpleBoards?: SimpleBoardTab[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  attachments?: BoardAttachmentItem[];
 
   @IsOptional()
   @IsString()
@@ -948,6 +960,37 @@ export class FavoriteNoteDto {
   favorite?: boolean;
 }
 
+export class CreateNoteLikeDto {
+  @ApiProperty({ description: 'Character actorId liking the note (e.g. actor-ginny)' })
+  @IsString()
+  @Length(1, 80)
+  actorId!: string;
+
+  @ApiPropertyOptional({ description: 'Optional comment or wish explaining why the note was liked' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  noteText?: string | null;
+
+  @ApiPropertyOptional({ description: 'Optional Simple Board id where the like originated' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  simpleBoardId?: string | null;
+
+  @ApiPropertyOptional({ example: '2026-12-18', description: 'Optional YYYY-MM-DD date key (Moscow time)' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dateKey?: string | null;
+
+  @ApiPropertyOptional({ example: '🔥', description: 'Reaction emoji (default ❤️; supports any preset or custom emoji)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  reactionEmoji?: string | null;
+}
+
 export class HiddenNoteDto {
   @IsOptional()
   @IsBoolean()
@@ -972,6 +1015,117 @@ export class CreateCrossLinkDto {
   @IsString()
   @MaxLength(160)
   relationLabel?: string;
+}
+
+export class TransferNoteDto {
+  @IsIn(['move', 'copy'])
+  mode!: 'move' | 'copy';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  targetBoardSlug?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  targetSimpleBoardId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  sourceSimpleBoardId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  linkParent?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  x?: number;
+
+  @IsOptional()
+  @IsNumber()
+  y?: number;
+}
+
+export class CreateBoardAttachmentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  mediaAssetId?: string | null;
+
+  @IsString()
+  @Length(1, 1024)
+  url!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  thumbnailUrl?: string | null;
+
+  @IsString()
+  @Length(1, 240)
+  filename!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(140)
+  mimeType?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  sizeBytes?: number | null;
+
+  @IsOptional()
+  @IsIn(['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'])
+  kind?: NoteMediaKind;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  title?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  description?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(48)
+  category?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  pinned?: boolean;
+}
+
+export class UpdateBoardAttachmentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  title?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  description?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(48)
+  category?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  pinned?: boolean;
 }
 
 export class AgentSummaryDto {

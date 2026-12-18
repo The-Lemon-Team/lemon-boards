@@ -4,13 +4,18 @@ import {
   BoardFolderRef,
   BoardFolderView,
   BoardMemberView,
+  BoardNoteLikeEventView,
   BoardNoteMedia,
   BoardNoteSource,
   BoardNoteView,
   BoardStyleConfig,
   BoardTodoItem,
   BoardView,
+  NoteLikeActorPreview,
+  NoteLikeActorSnapshot,
+  NoteLikeCadence,
   NoteMediaKind,
+  NoteReactionSummary,
   NoteSemanticType,
   NoteWeatherSnapshot,
   NoteWorldMomentSnapshot,
@@ -23,6 +28,7 @@ import {
   getMoscowDateAndTime,
   mediaKindFromMime,
   normalizeAccentColor,
+  normalizeBoardAttachments,
   normalizeBoardKind,
   normalizeBoardMode,
   normalizeBoardSemanticKind,
@@ -34,6 +40,7 @@ import {
   normalizeNoteSemanticType,
   normalizeNoteStyle,
   normalizePrivacy,
+  normalizeReactionEmoji,
   normalizeSimpleBoards,
   normalizeTags,
   normalizeTimelineAppearance,
@@ -89,6 +96,7 @@ export interface BoardRow {
   filter_presets?: unknown;
   desktop_config?: unknown;
   simple_boards?: unknown;
+  attachments?: unknown;
   flow_id?: string | null;
   timelines_enabled: boolean;
   timelines_board_id: string | null;
@@ -155,6 +163,13 @@ export interface NoteRow {
   is_favorite?: boolean;
   favorited_at?: Date | string | null;
   is_pinned_to_hero?: boolean;
+  likes_count?: number | string;
+  liked_days_count?: number | string;
+  first_liked_at?: Date | string | null;
+  last_liked_at?: Date | string | null;
+  like_cadence?: string | null;
+  like_actors_preview?: unknown;
+  reactions_summary?: unknown;
   tags: string[];
   link_title: string | null;
   link_url: string | null;
@@ -180,6 +195,23 @@ export interface NoteRow {
   deleted_at?: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
+}
+
+export interface NoteLikeRow {
+  id: string;
+  note_id: string;
+  board_id: string;
+  actor_id: string;
+  actor_meta: unknown;
+  profile_id: string;
+  profile_name: string | null;
+  simple_board_id: string | null;
+  date_key: string;
+  reaction_emoji?: string | null;
+  note_text: string | null;
+  seasons_like_id: string | null;
+  created_at: Date | string;
+  revoked_at: Date | string | null;
 }
 
 export interface CrossLinkRow {
@@ -279,6 +311,7 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     filterPresets: normalizeFilterPresets(row.filter_presets),
     desktopConfig: normalizeDesktopConfig(row.desktop_config, size.width, size.height),
     simpleBoards: normalizeSimpleBoards(row.simple_boards, size.width, size.height),
+    attachments: normalizeBoardAttachments(row.attachments),
     flowId: row.flow_id ?? null,
     width: size.width,
     height: size.height,
@@ -395,6 +428,60 @@ export function parseJsonObject(raw: unknown): Record<string, unknown> | null {
   return null;
 }
 
+export function mapNoteLikeRow(row: NoteLikeRow): BoardNoteLikeEventView {
+  const rawMeta = parseJsonObject(row.actor_meta) ?? {};
+  const actorMeta: NoteLikeActorSnapshot = {
+    name: typeof rawMeta.name === 'string' && rawMeta.name.trim() ? rawMeta.name.trim() : row.actor_id,
+    avatar: typeof rawMeta.avatar === 'string' ? rawMeta.avatar : null,
+    avatarUrl: typeof rawMeta.avatarUrl === 'string' ? rawMeta.avatarUrl : null,
+    accent: typeof rawMeta.accent === 'string' ? rawMeta.accent : null,
+    title: typeof rawMeta.title === 'string' ? rawMeta.title : null,
+  };
+  return {
+    id: row.id,
+    noteId: row.note_id,
+    boardId: row.board_id,
+    actorId: row.actor_id,
+    actorMeta,
+    profileId: row.profile_id,
+    profileName: row.profile_name,
+    simpleBoardId: row.simple_board_id,
+    dateKey: row.date_key,
+    reactionEmoji: normalizeReactionEmoji(row.reaction_emoji),
+    noteText: row.note_text,
+    seasonsLikeId: row.seasons_like_id,
+    createdAt: toIso(row.created_at) ?? new Date().toISOString(),
+  };
+}
+
+function normalizeLikeActorsPreview(raw: unknown): NoteLikeActorPreview[] {
+  const items = parseJsonArray<Record<string, unknown>>(raw, []);
+  return items
+    .filter((entry) => entry && typeof entry.actorId === 'string')
+    .map((entry) => ({
+      actorId: String(entry.actorId),
+      actorName: typeof entry.actorName === 'string' ? entry.actorName : String(entry.actorId),
+      actorAvatar: typeof entry.actorAvatar === 'string' ? entry.actorAvatar : null,
+      actorAccent: typeof entry.actorAccent === 'string' ? entry.actorAccent : null,
+      count: Math.max(0, Number(entry.count ?? 0)),
+    }))
+    .filter((entry) => entry.count > 0);
+}
+
+function normalizeReactionsSummary(raw: unknown): NoteReactionSummary[] {
+  const items = parseJsonArray<Record<string, unknown>>(raw, []);
+  return items
+    .filter((entry) => entry && typeof entry.emoji === 'string')
+    .map((entry) => ({
+      emoji: normalizeReactionEmoji(String(entry.emoji)),
+      count: Math.max(0, Number(entry.count ?? 0)),
+      actors: normalizeLikeActorsPreview(entry.actors),
+    }))
+    .filter((entry) => entry.count > 0);
+}
+
+const VALID_CADENCES = new Set<NoteLikeCadence>(['none', 'once', 'daily', 'weekly', 'persistent', 'recurring']);
+
 export function mapCrossLinkRow(row: CrossLinkRow): BoardCrossRefView {
   const cache = parseJsonObject(row.preview_cache) ?? {};
   return {
@@ -474,6 +561,15 @@ export function mapNoteRow(row: NoteRow, crossRefs: BoardCrossRefView[] = []): B
     isFavorite: Boolean(row.is_favorite),
     favoritedAt: toIso(row.favorited_at),
     isPinnedToHero: Boolean(row.is_pinned_to_hero),
+    likesCount: Math.max(0, Number(row.likes_count ?? 0)),
+    likedDaysCount: Math.max(0, Number(row.liked_days_count ?? 0)),
+    firstLikedAt: toIso(row.first_liked_at),
+    lastLikedAt: toIso(row.last_liked_at),
+    likeCadence: VALID_CADENCES.has(row.like_cadence as NoteLikeCadence)
+      ? (row.like_cadence as NoteLikeCadence)
+      : 'none',
+    likeActorsPreview: normalizeLikeActorsPreview(row.like_actors_preview),
+    reactionsSummary: normalizeReactionsSummary(row.reactions_summary),
     tags: normalizeTags(row.tags),
     linkTitle: row.link_title,
     linkUrl: row.link_url,
