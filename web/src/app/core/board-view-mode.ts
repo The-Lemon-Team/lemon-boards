@@ -15,9 +15,9 @@ export const BOARD_VIEW_MODES: readonly BoardViewModeMeta[] = [
   {
     id: 'board',
     boardMode: 'SIMPLE',
-    label: 'Простая',
+    label: 'Холст',
     icon: '🗺',
-    hint: 'Простой холст 1:1: заметки приколоты к карте, избранное в стеке',
+    hint: 'Пространственный холст а-ля Miro с коллекциями, стопками и виджетами',
   },
   {
     id: 'feed',

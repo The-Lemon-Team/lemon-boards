@@ -14,8 +14,8 @@
   </header>
 
   <div class="board-left-boards__list scroll-thin">
-    @if (viewMode() === 'board' && simpleBoards().length) {
-      <p class="board-left-boards__group">Вкладки этой доски</p>
+    @if (simpleBoards().length) {
+      <p class="board-left-boards__group">Коллекции этой доски</p>
       @for (tab of simpleBoards(); track tab.id) {
         <button
           type="button"

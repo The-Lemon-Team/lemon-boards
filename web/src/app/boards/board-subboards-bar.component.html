@@ -1,11 +1,25 @@
 @if (tabs().length) {
   <div class="board-subboards-header">
-    <nav class="board-subboards-header__nav board-scroll--compact" aria-label="Подразделы Simple Board">
+    <nav class="board-subboards-header__nav board-scroll--compact" aria-label="Коллекции доски">
+      <span class="board-subboards-header__label">Коллекции:</span>
+      @if (showAllOption()) {
+        <button
+          type="button"
+          class="board-preset-chip"
+          [class.is-active]="!activeTab()"
+          (click)="selectAll.emit()"
+          title="Показать все сообщения доски"
+        >
+          <span>🌐</span>
+          <span>Все</span>
+          <span class="board-preset-chip__count">{{ allCount() }}</span>
+        </button>
+      }
       @for (tab of tabs(); track tab.id) {
         <button
           type="button"
           class="board-preset-chip"
-          [class.is-active]="activeTab().id === tab.id"
+          [class.is-active]="activeTab()?.id === tab.id"
           (click)="selectTab.emit(tab.id)"
         >
           <span>{{ tab.icon }}</span>
@@ -14,19 +28,21 @@
         </button>
       }
       @if (canManage()) {
-        <button
-          type="button"
-          class="board-preset-chip"
-          title="Переименовать текущий подраздел"
-          (click)="openRename()"
-        >
-          ✎
-        </button>
+        @if (activeTab()) {
+          <button
+            type="button"
+            class="board-preset-chip"
+            title="Переименовать текущую коллекцию"
+            (click)="openRename()"
+          >
+            ✎
+          </button>
+        }
         @if (tabs().length > 1 && activeTab(); as active) {
           <button
             type="button"
             class="board-preset-chip text-rose-500"
-            title="Удалить текущий подраздел"
+            title="Удалить текущую коллекцию"
             (click)="deleteTab.emit(active.id)"
           >
             🗑️
@@ -38,7 +54,7 @@
           [class.is-active]="formMode() === 'create'"
           (click)="formMode() === 'create' ? formMode.set(null) : openCreate()"
         >
-          ＋ Доска
+          ＋ Коллекция
         </button>
       }
     </nav>
@@ -60,7 +76,7 @@
         <input
           type="text"
           class="board-preset-create__input"
-          [placeholder]="formMode() === 'rename' ? 'Новое имя…' : 'Название Simple Board…'"
+          [placeholder]="formMode() === 'rename' ? 'Новое имя коллекции…' : 'Название коллекции…'"
           [value]="draftTitle()"
           (input)="draftTitle.set($any($event.target).value)"
           (keydown.escape)="formMode.set(null)"

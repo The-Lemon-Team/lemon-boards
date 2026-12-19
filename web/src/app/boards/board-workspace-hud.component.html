@@ -40,17 +40,18 @@
         />
       }
     </app-board-topbar>
-    @if (viewMode() === 'board') {
-      <app-board-subboards-bar
-        [tabs]="simpleBoards()"
-        [activeId]="activeSimpleBoardId()"
-        [canManage]="canManage()"
-        (selectTab)="selectSimpleBoard.emit($event)"
-        (createTab)="createSimpleBoard.emit($event)"
-        (renameTab)="renameSimpleBoard.emit($event)"
-        (deleteTab)="deleteSimpleBoard.emit($event)"
-      />
-    }
+    <app-board-subboards-bar
+      [tabs]="simpleBoards()"
+      [activeId]="viewMode() === 'board' ? activeSimpleBoardId() : activeCollectionFilterId()"
+      [showAllOption]="viewMode() !== 'board'"
+      [allCount]="notes().length"
+      [canManage]="canManage()"
+      (selectAll)="selectAllCollections.emit()"
+      (selectTab)="selectSimpleBoard.emit($event)"
+      (createTab)="createSimpleBoard.emit($event)"
+      (renameTab)="renameSimpleBoard.emit($event)"
+      (deleteTab)="deleteSimpleBoard.emit($event)"
+    />
   </div>
 
   @if (headerPanel() === 'filters' || (headerPanel() === 'daytime' && viewMode() === 'horizontal')) {

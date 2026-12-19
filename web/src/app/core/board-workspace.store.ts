@@ -65,8 +65,20 @@ export function filterNotesByCriteria(
   criteria: WorkspaceFilters | BoardFilterPresetCriteria,
 ): BoardNoteView[] {
   const needle = (criteria.search ?? '').trim().toLowerCase();
+  const presetCriteria = criteria as BoardFilterPresetCriteria;
+  const requiredTags = Array.from(
+    new Set(
+      [...(presetCriteria.tags ?? []), ...(criteria.tag ? [criteria.tag] : [])]
+        .map((t) => t.trim().replace(/^#+/, ''))
+        .filter(Boolean),
+    ),
+  );
+  const excludeTags = (presetCriteria.excludeTags ?? [])
+    .map((t) => t.trim().replace(/^#+/, ''))
+    .filter(Boolean);
   const hasAny = Boolean(
-    criteria.tag ||
+    requiredTags.length ||
+      excludeTags.length ||
       criteria.actorId ||
       criteria.style ||
       criteria.pinnedOnly ||
@@ -78,7 +90,16 @@ export function filterNotesByCriteria(
   }
   return notes.filter((note) => {
     if (note.hiddenAt) return false;
-    if (criteria.tag && !note.tags.some((tag) => isSameTag(tag, criteria.tag!))) return false;
+    if (requiredTags.length) {
+      for (const reqTag of requiredTags) {
+        if (!note.tags.some((tag) => isSameTag(tag, reqTag))) return false;
+      }
+    }
+    if (excludeTags.length) {
+      for (const exTag of excludeTags) {
+        if (note.tags.some((tag) => isSameTag(tag, exTag))) return false;
+      }
+    }
     if (criteria.actorId && note.actorId !== criteria.actorId) return false;
     if (criteria.style && note.style !== criteria.style) return false;
     if (criteria.pinnedOnly && !note.isPinned) return false;
@@ -129,6 +150,7 @@ export class BoardWorkspaceStore implements OnDestroy {
   readonly liveNewNoteIds = signal<string[]>([]);
   readonly livePollingEnabled = signal(true);
   readonly activeSimpleBoardId = signal<string>('main');
+  readonly activeCollectionFilterId = signal<string | null>(null);
   readonly canUndoDelete = signal(false);
   private fullLoaded = false;
   private loadMorePromise: Promise<void> | null = null;
@@ -194,6 +216,14 @@ export class BoardWorkspaceStore implements OnDestroy {
 
   readonly visibleNotes = computed(() => {
     let list = filterNotesByCriteria(this.notes(), this.filters());
+    const colId = this.activeCollectionFilterId();
+    if (colId) {
+      const col = this.simpleBoards().find((tab) => tab.id === colId);
+      if (col) {
+        const allowed = new Set(col.pinnedNoteIds);
+        list = list.filter((note) => allowed.has(note.id));
+      }
+    }
     const cadence = this.likeCadenceFilter();
     if (cadence) {
       list = list.filter((note) => note.likeCadence === cadence);
@@ -242,7 +272,13 @@ export class BoardWorkspaceStore implements OnDestroy {
   readonly hasActiveFilters = computed(() => {
     const filters = this.filters();
     return Boolean(
-      filters.tag || filters.actorId || filters.style || filters.pinnedOnly || filters.favoriteOnly || filters.search.trim(),
+      this.activeCollectionFilterId() ||
+        filters.tag ||
+        filters.actorId ||
+        filters.style ||
+        filters.pinnedOnly ||
+        filters.favoriteOnly ||
+        filters.search.trim(),
     );
   });
   readonly activeFilterCount = computed(() => {
@@ -481,6 +517,7 @@ export class BoardWorkspaceStore implements OnDestroy {
     this.filters.set({ ...DEFAULT_FILTERS });
     this.noteSort.set('canvas');
     this.likeCadenceFilter.set(null);
+    this.activeCollectionFilterId.set(null);
   }
 
   setNoteSort(sort: BoardNoteSort): void {
@@ -526,6 +563,7 @@ export class BoardWorkspaceStore implements OnDestroy {
   }
 
   private restoreActiveSimpleBoard(board: BoardView): void {
+    this.activeCollectionFilterId.set(null);
     const tabs = normalizeSimpleBoards(board.simpleBoards, board.width, board.height);
     let saved: string | null = null;
     try {
@@ -535,6 +573,16 @@ export class BoardWorkspaceStore implements OnDestroy {
     }
     const target = tabs.find((tab) => tab.id === saved) ?? tabs[0];
     if (target) this.activeSimpleBoardId.set(target.id);
+  }
+
+  setCollectionFilter(id: string | null): void {
+    if (!id) {
+      this.activeCollectionFilterId.set(null);
+      return;
+    }
+    if (!this.simpleBoards().some((tab) => tab.id === id)) return;
+    this.activeCollectionFilterId.set(id);
+    this.selectSimpleBoard(id);
   }
 
   selectSimpleBoard(id: string): void {
@@ -564,7 +612,7 @@ export class BoardWorkspaceStore implements OnDestroy {
     if (!board || !cleanTitle) return null;
     const current = this.simpleBoards();
     if (current.length >= 16) {
-      this.toast.error('Можно создать не более 16 Simple Boards');
+      this.toast.error('Можно создать не более 16 коллекций');
       return null;
     }
     const id = `sb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -580,7 +628,7 @@ export class BoardWorkspaceStore implements OnDestroy {
     const ok = await this.saveSimpleBoards([...current, created], { silent: true });
     if (ok) {
       this.selectSimpleBoard(created.id);
-      this.toast.success(`Создана доска «${created.title}»`);
+      this.toast.success(`Создана коллекция «${created.title}»`);
     }
     return ok ? created : null;
   }
@@ -596,7 +644,7 @@ export class BoardWorkspaceStore implements OnDestroy {
     if (!board || !cleanTitle) return null;
     const current = this.simpleBoards();
     if (current.length >= 16) {
-      this.toast.error('Можно создать не более 16 Simple Boards');
+      this.toast.error('Можно создать не более 16 коллекций');
       return null;
     }
     const id = `sb-top-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -628,7 +676,7 @@ export class BoardWorkspaceStore implements OnDestroy {
     const ok = await this.saveSimpleBoards([...current, created], { silent: true });
     if (ok) {
       this.selectSimpleBoard(created.id);
-      this.toast.success(`Создан топ в Simple Board «${created.title}»`);
+      this.toast.success(`Создан топ в коллекции «${created.title}»`);
     }
     return ok ? created : null;
   }
@@ -645,15 +693,18 @@ export class BoardWorkspaceStore implements OnDestroy {
   async deleteSimpleBoard(id: string): Promise<boolean> {
     const current = this.simpleBoards();
     if (current.length <= 1) {
-      this.toast.error('Должна остаться хотя бы одна Simple Board');
+      this.toast.error('Должна остаться хотя бы одна коллекция');
       return false;
     }
     const next = current.filter((tab) => tab.id !== id);
     if (this.activeSimpleBoardId() === id && next[0]) {
       this.selectSimpleBoard(next[0].id);
     }
+    if (this.activeCollectionFilterId() === id) {
+      this.activeCollectionFilterId.set(null);
+    }
     const ok = await this.saveSimpleBoards(next, { silent: true });
-    if (ok) this.toast.success('Доска удалена');
+    if (ok) this.toast.success('Коллекция удалена');
     return ok;
   }
 
@@ -752,6 +803,62 @@ export class BoardWorkspaceStore implements OnDestroy {
       tab.id === simpleBoardId ? { ...tab, widgets } : tab,
     );
     return this.saveSimpleBoards(nextTabs, { silent: true });
+  }
+
+  async addNoteToManualStack(opts: {
+    source: 'board' | 'desktop';
+    widgetId: string;
+    noteId: string;
+    simpleBoardId?: string;
+  }): Promise<boolean> {
+    const board = this.board();
+    if (!board) return false;
+    if (opts.source === 'desktop') {
+      const cfg = normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
+      const nextWidgets = cfg.widgets.map((w) => {
+        if (w.id !== opts.widgetId || w.kind !== 'MANUAL_STACK') return w;
+        const ids = w.noteIds ?? [];
+        if (ids.includes(opts.noteId)) return w;
+        return { ...w, noteIds: [opts.noteId, ...ids] };
+      });
+      return this.saveDesktopConfig({ widgets: nextWidgets });
+    }
+    const targetTabId = opts.simpleBoardId ?? this.activeSimpleBoardId();
+    const tab = this.simpleBoards().find((t) => t.id === targetTabId);
+    if (!tab) return false;
+    const nextWidgets = tab.widgets.map((w) => {
+      if (w.id !== opts.widgetId || w.kind !== 'MANUAL_STACK') return w;
+      const ids = w.noteIds ?? [];
+      if (ids.includes(opts.noteId)) return w;
+      return { ...w, noteIds: [opts.noteId, ...ids] };
+    });
+    return this.saveSimpleBoardWidgets(tab.id, nextWidgets);
+  }
+
+  async removeNoteFromManualStack(opts: {
+    source: 'board' | 'desktop';
+    widgetId: string;
+    noteId: string;
+    simpleBoardId?: string;
+  }): Promise<boolean> {
+    const board = this.board();
+    if (!board) return false;
+    if (opts.source === 'desktop') {
+      const cfg = normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
+      const nextWidgets = cfg.widgets.map((w) => {
+        if (w.id !== opts.widgetId || w.kind !== 'MANUAL_STACK') return w;
+        return { ...w, noteIds: (w.noteIds ?? []).filter((id) => id !== opts.noteId) };
+      });
+      return this.saveDesktopConfig({ widgets: nextWidgets });
+    }
+    const targetTabId = opts.simpleBoardId ?? this.activeSimpleBoardId();
+    const tab = this.simpleBoards().find((t) => t.id === targetTabId);
+    if (!tab) return false;
+    const nextWidgets = tab.widgets.map((w) => {
+      if (w.id !== opts.widgetId || w.kind !== 'MANUAL_STACK') return w;
+      return { ...w, noteIds: (w.noteIds ?? []).filter((id) => id !== opts.noteId) };
+    });
+    return this.saveSimpleBoardWidgets(tab.id, nextWidgets);
   }
 
   async arrangeNotes(moves: Array<{ note: BoardNoteView; x: number; y: number }>): Promise<void> {

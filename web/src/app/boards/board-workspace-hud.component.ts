@@ -78,6 +78,7 @@ export class BoardWorkspaceHudComponent {
   readonly allBoards = input<BoardView[]>([]);
   readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly activeSimpleBoardId = input<string>('simple-main');
+  readonly activeCollectionFilterId = input<string | null>(null);
   readonly activeBoardStyle = input<BoardStyleConfig | null>(null);
   readonly seasons = input<BoardSeasonsStatus | null>(null);
   readonly stats = input.required<BoardStatsView>();
@@ -138,6 +139,7 @@ export class BoardWorkspaceHudComponent {
   readonly chatSend = output<BoardChatSendEvent>();
   readonly openLikesTop = output<void>();
   readonly switchBoard = output<string>();
+  readonly selectAllCollections = output<void>();
   readonly selectSimpleBoard = output<string>();
   readonly createSimpleBoard = output<{ title: string; icon: string }>();
   readonly renameSimpleBoard = output<{ id: string; title: string; icon: string }>();

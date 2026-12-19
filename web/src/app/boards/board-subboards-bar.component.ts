@@ -14,9 +14,12 @@ const SIMPLE_BOARD_ICONS = ['📌', '🏆', '💡', '🔥', '📚', '✅', '🎵
 })
 export class BoardSubboardsBarComponent {
   readonly tabs = input<SimpleBoardTab[]>([]);
-  readonly activeId = input<string>('main');
+  readonly activeId = input<string | null>('main');
+  readonly showAllOption = input(false);
+  readonly allCount = input(0);
   readonly canManage = input(false);
 
+  readonly selectAll = output<void>();
   readonly selectTab = output<string>();
   readonly createTab = output<{ title: string; icon: string }>();
   readonly renameTab = output<{ id: string; title: string; icon: string }>();
@@ -27,9 +30,11 @@ export class BoardSubboardsBarComponent {
   readonly draftIcon = signal('📌');
   readonly iconChoices = SIMPLE_BOARD_ICONS;
 
-  readonly activeTab = computed(
-    () => this.tabs().find((t) => t.id === this.activeId()) ?? this.tabs()[0] ?? null,
-  );
+  readonly activeTab = computed(() => {
+    const id = this.activeId();
+    if (!id) return null;
+    return this.tabs().find((t) => t.id === id) ?? (this.showAllOption() ? null : this.tabs()[0] ?? null);
+  });
 
   openCreate(): void {
     this.draftTitle.set('');
