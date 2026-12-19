@@ -18,6 +18,7 @@ export type BoardMode = 'SIMPLE' | 'VERTICAL_TIMELINE' | 'HORIZONTAL_TIMELINE' |
 export type BoardDesktopWidgetKind =
   | 'ALL_NOTES_STACK'
   | 'FILTER_STACK'
+  | 'MANUAL_STACK'
   | 'MEDIA_GALLERY'
   | 'WEATHER_SATELLITE'
   | 'TOP_LIKED_STACK'
@@ -76,6 +77,8 @@ export type BoardNoteSort =
 
 export interface BoardFilterPresetCriteria {
   tag?: string | null;
+  tags?: string[] | null;
+  excludeTags?: string[] | null;
   actorId?: string | null;
   style?: NoteStyle | null;
   pinnedOnly?: boolean;
@@ -105,6 +108,8 @@ export interface BoardDesktopWidget {
   height?: number | null;
   presetId?: string | null;
   criteria?: BoardFilterPresetCriteria | null;
+  noteIds?: string[] | null;
+  hideStacked?: boolean;
   location?: string | null;
 }
 
@@ -497,6 +502,94 @@ export interface BoardLikesAnalyticsView {
   byDay: BoardNoteLikeDaySummary[];
 }
 
+/* ─────────────────────────── Comments & emotions ─────────────────────────── */
+
+export interface BoardNoteCommentReactionSummary {
+  emoji: string;
+  count: number;
+  actors: NoteLikeActorPreview[];
+}
+
+export interface BoardNoteCommentPreview {
+  id: string;
+  actorId: string;
+  actorName: string;
+  actorAvatar: string | null;
+  actorAccent: string | null;
+  emotionEmoji: string | null;
+  contentSnippet: string;
+  createdAt: string;
+}
+
+export interface BoardNoteCommentView {
+  id: string;
+  noteId: string;
+  boardId: string;
+  parentCommentId: string | null;
+  actorId: string;
+  actorMeta: NoteLikeActorSnapshot;
+  profileId: string;
+  profileName: string | null;
+  content: string;
+  emotionEmoji: string | null;
+  reactionsSummary: BoardNoteCommentReactionSummary[];
+  reactionsCount: number;
+  createdAt: string;
+  updatedAt: string;
+  isEdited: boolean;
+}
+
+export interface CreateNoteCommentInput {
+  actorId: string;
+  content: string;
+  emotionEmoji?: string | null;
+  parentCommentId?: string | null;
+}
+
+export interface UpdateNoteCommentInput {
+  content?: string;
+  emotionEmoji?: string | null;
+  actorId?: string;
+}
+
+export interface ToggleCommentReactionInput {
+  actorId: string;
+  reactionEmoji?: string;
+  /** 'add' appends a repeatable reaction (supports counters from any actor); 'toggle' toggles per actor+emoji. */
+  mode?: 'add' | 'toggle';
+}
+
+export interface BoardCommentReactionEventView {
+  id: string;
+  commentId: string;
+  noteId: string;
+  boardId: string;
+  actorId: string;
+  actorMeta: NoteLikeActorSnapshot;
+  profileId: string;
+  reactionEmoji: string;
+  createdAt: string;
+}
+
+export interface BoardCommentReactionsSummaryView {
+  commentId: string;
+  reactionsCount: number;
+  byReaction: Array<{ emoji: string; count: number }>;
+  byActor: Array<{
+    actorId: string;
+    actorMeta: NoteLikeActorSnapshot;
+    totalReactions: number;
+  }>;
+  items: BoardCommentReactionEventView[];
+}
+
+export interface BoardNoteCommentsResponse {
+  noteId: string;
+  commentsCount: number;
+  comments: BoardNoteCommentView[];
+  emotionsSummary: Array<{ emoji: string; count: number }>;
+}
+
 export interface GlobalTopLikedNoteView extends BoardNoteView {
   boardSlug: string;
   boardTitle: string;
@@ -544,6 +637,9 @@ export interface BoardNoteView {
   likeCadence: NoteLikeCadence;
   likeActorsPreview: NoteLikeActorPreview[];
   reactionsSummary: NoteReactionSummary[];
+  commentsCount: number;
+  lastCommentAt: string | null;
+  commentsPreview: BoardNoteCommentPreview[];
   tags: string[];
   linkTitle: string | null;
   linkUrl: string | null;
@@ -803,6 +899,9 @@ export interface BoardNoteFilters {
 
 export interface DeckSeasonsSyncStatus {
   connected: boolean;
+  enabled?: boolean;
+  disabled?: boolean;
+  deprecated?: boolean;
   baseUrl: string;
   streamSlug: string;
   feedSlug?: string;
@@ -814,6 +913,8 @@ export interface SeasonsSyncResult {
   synced: boolean;
   noteId: string | null;
   feedSlug: string;
+  disabled?: boolean;
+  skipped?: boolean;
   error?: string;
 }
 

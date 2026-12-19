@@ -38,9 +38,9 @@ import {
 
 export const BOARD_LIMITS = {
   minWidth: 720,
-  maxWidth: 4096,
+  maxWidth: 8192,
   minHeight: 480,
-  maxHeight: 2400,
+  maxHeight: 5120,
   defaultWidth: 1920,
   defaultHeight: 1080,
   /** Free space kept between a note anchor and the canvas edge. */
@@ -52,6 +52,13 @@ export const BOARD_LIMITS = {
   maxNoteWidth: 420,
   defaultNoteWidth: 280,
 } as const;
+
+export const BOARD_CANVAS_SIZE_PRESETS = [
+  { id: 'standard', label: 'Стандарт', width: 1920, height: 1080 },
+  { id: 'spacious', label: 'Просторный', width: 3200, height: 2000 },
+  { id: 'large', label: 'Большой Miro', width: 4800, height: 3200 },
+  { id: 'mega', label: 'Мега-холст', width: 6400, height: 4000 },
+] as const;
 
 export function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -611,6 +618,7 @@ export function normalizeTimelineAppearance(raw: unknown): TimelineAppearanceCon
 const VALID_WIDGET_KINDS = new Set<BoardDesktopWidgetKind>([
   'ALL_NOTES_STACK',
   'FILTER_STACK',
+  'MANUAL_STACK',
   'MEDIA_GALLERY',
   'WEATHER_SATELLITE',
   'TOP_LIKED_STACK',
@@ -640,6 +648,8 @@ const VALID_NOTE_SORTS = new Set<BoardNoteSort>([
 function normalizeFilterCriteria(raw: unknown): BoardFilterPresetCriteria {
   const src = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const rawTag = typeof src.tag === 'string' ? src.tag.trim().replace(/^#+/, '') : '';
+  const rawTags = Array.isArray(src.tags) ? normalizeTags(src.tags as string[]) : [];
+  const rawExcludeTags = Array.isArray(src.excludeTags) ? normalizeTags(src.excludeTags as string[]) : [];
   const rawActor = typeof src.actorId === 'string' ? src.actorId.trim() : '';
   const rawStyle = typeof src.style === 'string' && NOTE_STYLES.includes(src.style as NoteStyle) ? (src.style as NoteStyle) : null;
   const rawSearch = typeof src.search === 'string' ? src.search.trim().slice(0, 80) : '';
@@ -657,6 +667,8 @@ function normalizeFilterCriteria(raw: unknown): BoardFilterPresetCriteria {
       : null;
   return {
     tag: rawTag || null,
+    ...(rawTags.length ? { tags: rawTags } : {}),
+    ...(rawExcludeTags.length ? { excludeTags: rawExcludeTags } : {}),
     actorId: rawActor || null,
     style: rawStyle,
     pinnedOnly: Boolean(src.pinnedOnly),
@@ -813,18 +825,29 @@ function normalizeWidgetsList(
     });
     const defaultTitle =
       kind === 'ALL_NOTES_STACK'
-        ? 'Все Notes'
+        ? 'Общая стопка'
         : kind === 'FILTER_STACK'
           ? 'Стек по фильтру'
-          : kind === 'TOP_LIKED_STACK'
-            ? 'Топ по лайкам'
-            : kind === 'MEDIA_GALLERY'
-              ? 'Галерея медиа'
-              : kind === 'TRASH'
-                ? 'Корзина'
-                : kind === 'FILES_BOARD'
-                  ? 'Файлы доски'
-                  : 'Спутник погоды';
+          : kind === 'MANUAL_STACK'
+            ? 'Простая стопка'
+            : kind === 'TOP_LIKED_STACK'
+              ? 'Топ по лайкам'
+              : kind === 'MEDIA_GALLERY'
+                ? 'Галерея медиа'
+                : kind === 'TRASH'
+                  ? 'Корзина'
+                  : kind === 'FILES_BOARD'
+                    ? 'Файлы доски'
+                    : 'Спутник погоды';
+    const noteIds = Array.isArray(w.noteIds)
+      ? Array.from(
+          new Set(
+            w.noteIds
+              .filter((nid): nid is string => typeof nid === 'string' && nid.trim().length > 0)
+              .map((nid) => nid.trim()),
+          ),
+        ).slice(0, 300)
+      : undefined;
     widgets.push({
       id,
       kind,
@@ -835,6 +858,8 @@ function normalizeWidgetsList(
       height: widgetHeight,
       presetId: typeof w.presetId === 'string' && w.presetId.trim() ? w.presetId.trim().slice(0, 64) : null,
       criteria: w.criteria ? normalizeFilterCriteria(w.criteria) : null,
+      ...(noteIds !== undefined ? { noteIds } : {}),
+      ...(w.hideStacked ? { hideStacked: true } : {}),
       location: typeof w.location === 'string' && w.location.trim() ? w.location.trim().slice(0, 80) : null,
     });
     if (widgets.length >= 24) break;
@@ -1137,4 +1162,25 @@ export function classifyLikeCadence(
     return { cadence: 'persistent', likedDaysCount, spanDays, maxStreakDays };
   }
   return { cadence: 'recurring', likedDaysCount, spanDays, maxStreakDays };
+}
+
+/* ─────────────────────────── Comments & emotions ─────────────────────────── */
+
+export const BOARD_COMMENT_EMOTION_PRESETS: readonly string[] = [
+  '😊', '🔥', '💡', '❤️', '🤔', '🎉', '😮', '😢', '😤', '🙏', '👍', '👎',
+];
+
+/** Normalizes an optional comment emotion emoji, returning null when blank. */
+export function normalizeEmotionEmoji(raw?: string | null): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (!cleaned) return null;
+  return Array.from(cleaned).slice(0, 8).join('');
+}
+
+/** Builds a compact single-line snippet for comment previews on note cards. */
+export function buildCommentSnippet(content: string, maxLen = 110): string {
+  const collapsed = String(content || '').replace(/\s+/g, ' ').trim();
+  if (collapsed.length <= maxLen) return collapsed;
+  return `${collapsed.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }

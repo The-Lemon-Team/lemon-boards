@@ -43,6 +43,9 @@ import {
   normalizeFolderColor,
   normalizeSimpleBoards,
   classifyLikeCadence,
+  BOARD_COMMENT_EMOTION_PRESETS,
+  normalizeEmotionEmoji,
+  buildCommentSnippet,
   DEFAULT_REACTION_EMOJI,
   BOARD_REACTION_PRESETS,
   normalizeReactionEmoji,
@@ -66,7 +69,43 @@ test('note anchors are clamped into the bounded canvas', () => {
 
 test('board sizes are clamped to supported bounds', () => {
   assert.deepEqual(clampBoardSize(undefined, undefined), { width: 1920, height: 1080 });
-  assert.deepEqual(clampBoardSize(10, 99999), { width: 720, height: 2400 });
+  assert.deepEqual(clampBoardSize(10, 99999), { width: 720, height: BOARD_LIMITS.maxHeight });
+  assert.deepEqual(clampBoardSize(99999, 10), { width: BOARD_LIMITS.maxWidth, height: BOARD_LIMITS.minHeight });
+});
+
+test('manual stack widgets and multi-tag/exclude filter criteria are normalized', () => {
+  const cfg = normalizeDesktopConfig(
+    {
+      hideNotes: true,
+      widgets: [
+        {
+          id: 'w-manual',
+          kind: 'MANUAL_STACK',
+          title: 'Идеи UX',
+          x: 600,
+          y: 500,
+          width: 320,
+          noteIds: ['n1', 'n2', 'n1', ''],
+        },
+        {
+          id: 'w-filter',
+          kind: 'FILTER_STACK',
+          title: 'Живой поток',
+          x: 1000,
+          y: 500,
+          width: 320,
+          criteria: { tags: ['#news', 'ui'], excludeTags: ['#done', 'archive'] },
+        },
+      ],
+    },
+    3200,
+    2000,
+  );
+  assert.equal(cfg.widgets.length, 2);
+  assert.equal(cfg.widgets[0].kind, 'MANUAL_STACK');
+  assert.deepEqual(cfg.widgets[0].noteIds, ['n1', 'n2']);
+  assert.deepEqual(cfg.widgets[1].criteria?.tags, ['news', 'ui']);
+  assert.deepEqual(cfg.widgets[1].criteria?.excludeTags, ['done', 'archive']);
 });
 
 test('board slug transliterates Russian titles and stays unique-friendly', () => {
@@ -420,4 +459,16 @@ test('normalizeReactionEmoji handles presets, custom emojis, and filter criteria
   ]);
   assert.equal(presets[0].criteria.reactionEmoji, '🔥');
   assert.equal(presets[1].criteria.reactionEmoji, undefined);
+});
+
+test('comments & emotions helpers normalize emojis and build compact snippets', () => {
+  assert.ok(BOARD_COMMENT_EMOTION_PRESETS.length >= 8);
+  assert.ok(BOARD_COMMENT_EMOTION_PRESETS.includes('😊'));
+  assert.ok(BOARD_COMMENT_EMOTION_PRESETS.includes('🔥'));
+  assert.equal(normalizeEmotionEmoji(null), null);
+  assert.equal(normalizeEmotionEmoji('   '), null);
+  assert.equal(normalizeEmotionEmoji('  🔥  '), '🔥');
+  assert.equal(normalizeEmotionEmoji('💡✨'), '💡✨');
+  assert.equal(buildCommentSnippet('  Привет,\n   мир!  '), 'Привет, мир!');
+  assert.equal(buildCommentSnippet('a'.repeat(150), 20), `${'a'.repeat(19)}…`);
 });
