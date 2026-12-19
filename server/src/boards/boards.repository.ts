@@ -7,11 +7,24 @@ import {
   NoteLikeActorPreview,
   NoteLikeActorSnapshot,
   NoteReactionSummary,
+  buildCommentSnippet,
   classifyLikeCadence,
+  normalizeEmotionEmoji,
   normalizeReactionEmoji,
 } from '@lemon/boards-sdk';
 import { DatabaseService } from '../database/database.service';
-import { BoardFolderRow, BoardMemberRow, BoardRow, CrossLinkRow, NoteLikeRow, NoteRow, parseJsonObject, toIso } from '../common/rows';
+import {
+  BoardFolderRow,
+  BoardMemberRow,
+  BoardRow,
+  CommentReactionRow,
+  CrossLinkRow,
+  NoteCommentRow,
+  NoteLikeRow,
+  NoteRow,
+  parseJsonObject,
+  toIso,
+} from '../common/rows';
 
 const BOARD_COLUMNS = new Set([
   'id', 'slug', 'title', 'description', 'folder_id', 'width', 'height', 'style', 'privacy', 'allow_agents',
@@ -31,6 +44,7 @@ const NOTE_COLUMNS = new Set([
   'content', 'status_emoji', 'accent_color', 'has_pin', 'is_pinned', 'pinned_at',
   'is_favorite', 'favorited_at', 'is_pinned_to_hero',
   'likes_count', 'liked_days_count', 'like_span_days', 'first_liked_at', 'last_liked_at', 'like_cadence', 'like_actors_preview', 'reactions_summary',
+  'comments_count', 'last_comment_at', 'comments_preview',
   'tags',
   'link_title', 'link_url', 'media', 'todo_items', 'event_at',
   'reply_to_note_id', 'reply_to_author_name', 'reply_to_text_snippet',
@@ -56,7 +70,8 @@ function serialize(key: string, value: unknown): unknown {
     key === 'weather' ||
     key === 'world_moment' ||
     key === 'like_actors_preview' ||
-    key === 'reactions_summary'
+    key === 'reactions_summary' ||
+    key === 'comments_preview'
   ) {
     return typeof value === 'string' ? value : JSON.stringify(value);
   }
@@ -697,6 +712,14 @@ export class BoardsRepository {
         [targetBoardId, noteId],
       );
       await client.query(
+        'UPDATE board_note_comments SET board_id = $1 WHERE note_id = $2',
+        [targetBoardId, noteId],
+      );
+      await client.query(
+        'UPDATE board_comment_reactions SET board_id = $1 WHERE note_id = $2',
+        [targetBoardId, noteId],
+      );
+      await client.query(
         'UPDATE board_cross_links SET source_board_id = $1 WHERE source_note_id = $2',
         [targetBoardId, noteId],
       );
@@ -1025,6 +1048,260 @@ export class BoardsRepository {
       ],
     );
     return res.rows;
+  }
+
+  /* ─────────────────────────── Comments & Emotions ─────────────────────────── */
+
+  async listNoteComments(noteId: string): Promise<NoteCommentRow[]> {
+    const res = await this.db.query<NoteCommentRow>(
+      `SELECT * FROM board_note_comments
+       WHERE note_id = $1 AND deleted_at IS NULL
+       ORDER BY created_at ASC, id ASC`,
+      [noteId],
+    );
+    return res.rows;
+  }
+
+  async findNoteComment(noteId: string, commentId: string): Promise<NoteCommentRow | null> {
+    const res = await this.db.query<NoteCommentRow>(
+      `SELECT * FROM board_note_comments
+       WHERE id = $1 AND note_id = $2 AND deleted_at IS NULL`,
+      [commentId, noteId],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async createNoteComment(fields: {
+    id: string;
+    noteId: string;
+    boardId: string;
+    parentCommentId: string | null;
+    actorId: string;
+    actorMeta: NoteLikeActorSnapshot;
+    profileId: string;
+    profileName: string | null;
+    content: string;
+    emotionEmoji: string | null;
+  }): Promise<NoteCommentRow> {
+    const res = await this.db.query<NoteCommentRow>(
+      `INSERT INTO board_note_comments (
+         id, note_id, board_id, parent_comment_id, actor_id, actor_meta,
+         profile_id, profile_name, content, emotion_emoji
+       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10)
+       RETURNING *`,
+      [
+        fields.id,
+        fields.noteId,
+        fields.boardId,
+        fields.parentCommentId,
+        fields.actorId,
+        JSON.stringify(fields.actorMeta),
+        fields.profileId,
+        fields.profileName,
+        fields.content,
+        normalizeEmotionEmoji(fields.emotionEmoji),
+      ],
+    );
+    return res.rows[0];
+  }
+
+  async updateNoteComment(
+    noteId: string,
+    commentId: string,
+    fields: {
+      content?: string;
+      emotionEmoji?: string | null;
+      actorId?: string;
+      actorMeta?: NoteLikeActorSnapshot;
+    },
+  ): Promise<NoteCommentRow | null> {
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    if (fields.content !== undefined) {
+      values.push(fields.content);
+      sets.push(`content = $${values.length}`);
+    }
+    if (fields.emotionEmoji !== undefined) {
+      values.push(normalizeEmotionEmoji(fields.emotionEmoji));
+      sets.push(`emotion_emoji = $${values.length}`);
+    }
+    if (fields.actorId !== undefined) {
+      values.push(fields.actorId);
+      sets.push(`actor_id = $${values.length}`);
+    }
+    if (fields.actorMeta !== undefined) {
+      values.push(JSON.stringify(fields.actorMeta));
+      sets.push(`actor_meta = $${values.length}::jsonb`);
+    }
+    if (sets.length === 0) return this.findNoteComment(noteId, commentId);
+    values.push(commentId, noteId);
+    const res = await this.db.query<NoteCommentRow>(
+      `UPDATE board_note_comments
+       SET ${sets.join(', ')}, updated_at = NOW()
+       WHERE id = $${values.length - 1} AND note_id = $${values.length} AND deleted_at IS NULL
+       RETURNING *`,
+      values,
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async softDeleteNoteComment(noteId: string, commentId: string): Promise<NoteCommentRow | null> {
+    return this.db.withTransaction(async (client) => {
+      const deleted = await client.query<NoteCommentRow>(
+        `UPDATE board_note_comments
+         SET deleted_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND note_id = $2 AND deleted_at IS NULL
+         RETURNING *`,
+        [commentId, noteId],
+      );
+      if (!deleted.rows[0]) return null;
+      await client.query(
+        `UPDATE board_note_comments
+         SET deleted_at = NOW(), updated_at = NOW()
+         WHERE parent_comment_id = $1 AND note_id = $2 AND deleted_at IS NULL`,
+        [commentId, noteId],
+      );
+      return deleted.rows[0];
+    });
+  }
+
+  async toggleCommentReaction(fields: {
+    id: string;
+    commentId: string;
+    noteId: string;
+    boardId: string;
+    actorId: string;
+    actorMeta: NoteLikeActorSnapshot;
+    profileId: string;
+    reactionEmoji: string;
+    mode?: 'add' | 'toggle';
+  }): Promise<{ reacted: boolean; reactionId: string | null; row: CommentReactionRow | null }> {
+    const emoji = normalizeReactionEmoji(fields.reactionEmoji);
+    if (fields.mode !== 'add') {
+      const existing = await this.db.query<CommentReactionRow>(
+        `SELECT * FROM board_comment_reactions
+         WHERE comment_id = $1 AND actor_id = $2 AND reaction_emoji = $3 AND revoked_at IS NULL
+         ORDER BY created_at DESC LIMIT 1`,
+        [fields.commentId, fields.actorId, emoji],
+      );
+      if (existing.rows[0]) {
+        await this.db.query(
+          `UPDATE board_comment_reactions SET revoked_at = NOW() WHERE id = $1`,
+          [existing.rows[0].id],
+        );
+        return { reacted: false, reactionId: existing.rows[0].id, row: null };
+      }
+    }
+    const inserted = await this.db.query<CommentReactionRow>(
+      `INSERT INTO board_comment_reactions (
+         id, comment_id, note_id, board_id, actor_id, actor_meta, profile_id, reaction_emoji
+       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+       RETURNING *`,
+      [
+        fields.id,
+        fields.commentId,
+        fields.noteId,
+        fields.boardId,
+        fields.actorId,
+        JSON.stringify(fields.actorMeta),
+        fields.profileId,
+        emoji,
+      ],
+    );
+    return { reacted: true, reactionId: fields.id, row: inserted.rows[0] ?? null };
+  }
+
+  async listCommentReactions(commentId: string): Promise<CommentReactionRow[]> {
+    const res = await this.db.query<CommentReactionRow>(
+      `SELECT * FROM board_comment_reactions
+       WHERE comment_id = $1 AND revoked_at IS NULL
+       ORDER BY created_at DESC, id DESC`,
+      [commentId],
+    );
+    return res.rows;
+  }
+
+  async revokeCommentReaction(commentId: string, reactionId: string): Promise<CommentReactionRow | null> {
+    const res = await this.db.query<CommentReactionRow>(
+      `UPDATE board_comment_reactions
+       SET revoked_at = NOW()
+       WHERE id = $1 AND comment_id = $2 AND revoked_at IS NULL
+       RETURNING *`,
+      [reactionId, commentId],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async recomputeCommentReactionsAggregates(commentId: string): Promise<NoteCommentRow | null> {
+    const res = await this.db.query<CommentReactionRow>(
+      `SELECT * FROM board_comment_reactions
+       WHERE comment_id = $1 AND revoked_at IS NULL
+       ORDER BY created_at DESC, id DESC`,
+      [commentId],
+    );
+    const reactionGroups = new Map<string, { count: number; actors: Map<string, NoteLikeActorPreview> }>();
+    for (const r of res.rows) {
+      const emoji = normalizeReactionEmoji(r.reaction_emoji);
+      const meta = parseJsonObject(r.actor_meta) ?? {};
+      const actorName = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : r.actor_id;
+      const actorAvatar = typeof meta.avatar === 'string' ? meta.avatar : null;
+      const actorAccent = typeof meta.accent === 'string' ? meta.accent : null;
+      let group = reactionGroups.get(emoji);
+      if (!group) {
+        group = { count: 0, actors: new Map() };
+        reactionGroups.set(emoji, group);
+      }
+      group.count += 1;
+      const actor = group.actors.get(r.actor_id);
+      if (actor) actor.count += 1;
+      else {
+        group.actors.set(r.actor_id, { actorId: r.actor_id, actorName, actorAvatar, actorAccent, count: 1 });
+      }
+    }
+    const summary: NoteReactionSummary[] = Array.from(reactionGroups.entries())
+      .map(([emoji, group]) => ({
+        emoji,
+        count: group.count,
+        actors: Array.from(group.actors.values())
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 6),
+      }))
+      .sort((a, b) => b.count - a.count || a.emoji.localeCompare(b.emoji));
+
+    const updated = await this.db.query<NoteCommentRow>(
+      `UPDATE board_note_comments
+       SET reactions_summary = $1::jsonb, reactions_count = $2
+       WHERE id = $3
+       RETURNING *`,
+      [JSON.stringify(summary), res.rows.length, commentId],
+    );
+    return updated.rows[0] ?? null;
+  }
+
+  async recomputeNoteCommentsAggregates(noteId: string): Promise<{ row: NoteRow | null; comments: NoteCommentRow[] }> {
+    const comments = await this.listNoteComments(noteId);
+    const total = comments.length;
+    const lastComment = comments[comments.length - 1];
+    const lastCommentAt = lastComment ? (toIso(lastComment.created_at) ?? new Date().toISOString()) : null;
+    const preview = comments.slice(-2).map((c) => {
+      const meta = parseJsonObject(c.actor_meta) ?? {};
+      return {
+        id: c.id,
+        actorId: c.actor_id,
+        actorName: typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : c.actor_id,
+        actorAvatar: typeof meta.avatarUrl === 'string' ? meta.avatarUrl : (typeof meta.avatar === 'string' ? meta.avatar : null),
+        actorAccent: typeof meta.accent === 'string' ? meta.accent : null,
+        emotionEmoji: normalizeEmotionEmoji(c.emotion_emoji),
+        contentSnippet: buildCommentSnippet(c.content),
+        createdAt: toIso(c.created_at) ?? new Date().toISOString(),
+      };
+    });
+    const updated = await this.updateNote(noteId, {
+      comments_count: total,
+      last_comment_at: lastCommentAt,
+      comments_preview: preview,
+    });
+    return { row: updated, comments };
   }
 }
 

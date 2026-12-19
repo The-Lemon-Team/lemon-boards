@@ -34,37 +34,50 @@ function noteTitle(note: BoardNoteView): string {
 @Injectable()
 export class SeasonsIntegrationService implements OnModuleDestroy {
   private readonly logger = new Logger(SeasonsIntegrationService.name);
+  public readonly enabled: boolean;
   public readonly baseUrl: string;
   /** Browser URL of the feed-app (API and UI live on different ports). */
   public readonly webUrl: string;
   private readonly token: string;
-  private readonly client: SeasonsApiClient;
-  private readonly bridge: SeasonsCombinatorBridge;
+  private client: SeasonsApiClient | null = null;
+  private bridge: SeasonsCombinatorBridge | null = null;
   private readonly ensuredFeeds = new Set<string>();
   private lastSyncedAt: string | null = null;
 
   constructor() {
+    this.enabled = process.env.LEMON_SEASONS_INTEGRATION_ENABLED === 'true';
     this.baseUrl = (process.env.LEMON_SEASONS_URL || 'http://127.0.0.1:3001').replace(/\/+$/, '');
     this.webUrl = (process.env.LEMON_SEASONS_WEB_URL || 'http://127.0.0.1:5180').replace(/\/+$/, '');
     this.token =
       process.env.LEMON_SEASONS_TOKEN ||
       process.env.ADMIN_TOKEN ||
       'lenta_adm_master_permanent_7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c';
-    this.client = new SeasonsApiClient({ baseUrl: this.baseUrl, token: this.token });
-    this.bridge = new SeasonsCombinatorBridge({
-      seasons: this.client,
-      defaultStreamSlug: BOARDS_SEASONS_STREAM_SLUG,
-      defaultPrivacy: 'private',
-      bestEffortTelemetry: true,
-    });
+  }
+
+  private ensureClient(): { client: SeasonsApiClient; bridge: SeasonsCombinatorBridge } {
+    if (!this.client) {
+      this.client = new SeasonsApiClient({ baseUrl: this.baseUrl, token: this.token });
+    }
+    if (!this.bridge) {
+      this.bridge = new SeasonsCombinatorBridge({
+        seasons: this.client,
+        defaultStreamSlug: BOARDS_SEASONS_STREAM_SLUG,
+        defaultPrivacy: 'private',
+        bestEffortTelemetry: true,
+      });
+    }
+    return { client: this.client, bridge: this.bridge };
   }
 
   onModuleDestroy(): void {
-    this.bridge.destroy();
+    this.bridge?.destroy();
   }
 
   async getStatus(feedSlug?: string): Promise<{
     connected: boolean;
+    enabled: boolean;
+    disabled?: boolean;
+    deprecated?: boolean;
     baseUrl: string;
     webUrl: string;
     streamSlug: string;
@@ -72,10 +85,24 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     lastSyncedAt: string | null;
     error?: string;
   }> {
+    if (!this.enabled) {
+      return {
+        connected: false,
+        enabled: false,
+        disabled: true,
+        deprecated: true,
+        baseUrl: this.baseUrl,
+        webUrl: this.webUrl,
+        streamSlug: BOARDS_SEASONS_STREAM_SLUG,
+        feedSlug,
+        lastSyncedAt: this.lastSyncedAt,
+      };
+    }
     try {
       const res = await fetch(`${this.baseUrl}/api/health`, { signal: AbortSignal.timeout(8000) });
       return {
         connected: res.ok,
+        enabled: true,
         baseUrl: this.baseUrl,
         webUrl: this.webUrl,
         streamSlug: BOARDS_SEASONS_STREAM_SLUG,
@@ -85,6 +112,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     } catch (err) {
       return {
         connected: false,
+        enabled: true,
         baseUrl: this.baseUrl,
         webUrl: this.webUrl,
         streamSlug: BOARDS_SEASONS_STREAM_SLUG,
@@ -96,8 +124,10 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
   }
 
   async ensureBoardFeed(board: BoardView): Promise<void> {
+    if (!this.enabled) return;
     if (this.ensuredFeeds.has(board.seasonsFeedSlug)) return;
-    await this.bridge.ensureTopology({
+    const { bridge } = this.ensureClient();
+    await bridge.ensureTopology({
       streamSlug: BOARDS_SEASONS_STREAM_SLUG,
       streamTitle: 'Lemon Boards',
       streamIcon: '📌',
@@ -120,8 +150,12 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
   /** Best-effort projection of a board note into the bound Lemon Seasons feed. */
   async syncNote(board: BoardView, note: BoardNoteView): Promise<SeasonsSyncResult> {
     const feedSlug = board.seasonsFeedSlug;
+    if (!this.enabled) {
+      return { synced: false, noteId: null, feedSlug, skipped: true, disabled: true };
+    }
     try {
       await withTimeout(this.ensureBoardFeed(board), SYNC_TIMEOUT_MS);
+      const { bridge } = this.ensureClient();
       const todoList: NoteTodoItem[] = note.todoItems.map((item) => ({
         id: item.id,
         title: item.title,
@@ -150,7 +184,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
         .filter((value): value is string => Boolean(value));
 
       const result = await withTimeout(
-        this.bridge.ingestNote({
+        bridge.ingestNote({
           externalId: buildNoteExternalId(board.id, note.id),
           title: noteTitle(note),
           content: this.renderContent(board, note),
@@ -199,10 +233,12 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     }
   }
 
-  async deleteNote(note: BoardNoteView): Promise<{ deleted: boolean; error?: string }> {
+  async deleteNote(note: BoardNoteView): Promise<{ deleted: boolean; skipped?: boolean; disabled?: boolean; error?: string }> {
+    if (!this.enabled) return { deleted: false, skipped: true, disabled: true };
     if (!note.seasonsNoteId) return { deleted: false };
     try {
-      await withTimeout(this.client.deleteNote(note.seasonsNoteId), SYNC_TIMEOUT_MS);
+      const { client } = this.ensureClient();
+      await withTimeout(client.deleteNote(note.seasonsNoteId), SYNC_TIMEOUT_MS);
       return { deleted: true };
     } catch (err) {
       return { deleted: false, error: err instanceof Error ? err.message : String(err) };
@@ -214,7 +250,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     seasonsNoteId: string | null | undefined,
     input: { actorId: string; reactionEmoji?: string | null; noteText?: string | null },
   ): Promise<{ synced: boolean; seasonsLikeId: string | null }> {
-    if (!seasonsNoteId) return { synced: false, seasonsLikeId: null };
+    if (!this.enabled || !seasonsNoteId) return { synced: false, seasonsLikeId: null };
     const emoji = input.reactionEmoji?.trim();
     const decoratedText =
       emoji && emoji !== '❤️'
@@ -252,7 +288,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     seasonsNoteId: string | null | undefined,
     seasonsLikeId: string | null | undefined,
   ): Promise<boolean> {
-    if (!seasonsNoteId || !seasonsLikeId) return false;
+    if (!this.enabled || !seasonsNoteId || !seasonsLikeId) return false;
     try {
       const res = await fetch(
         `${this.baseUrl}/api/v1/notes/${encodeURIComponent(seasonsNoteId)}/likes/${encodeURIComponent(seasonsLikeId)}`,
@@ -271,7 +307,10 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     }
   }
 
-  async syncBoard(board: BoardView, notes: BoardNoteView[]): Promise<{ synced: number; failed: number; feedSlug: string }> {
+  async syncBoard(board: BoardView, notes: BoardNoteView[]): Promise<{ synced: number; failed: number; feedSlug: string; disabled?: boolean }> {
+    if (!this.enabled) {
+      return { synced: 0, failed: 0, feedSlug: board.seasonsFeedSlug, disabled: true };
+    }
     let synced = 0;
     let failed = 0;
     for (const note of notes) {

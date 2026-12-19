@@ -582,7 +582,7 @@ export class NotesService {
     identity: RequestIdentity,
   ): Promise<TransferNoteResult> {
     await Promise.all([
-      sourceBoard.seasonsEnabled ? this.seasons.deleteNote(sourceNote).catch(() => null) : Promise.resolve(null),
+      this.seasons.enabled && sourceBoard.seasonsEnabled ? this.seasons.deleteNote(sourceNote).catch(() => null) : Promise.resolve(null),
       sourceBoard.timelinesEnabled ? this.timelines.deleteNote(sourceBoard, sourceNote).catch(() => null) : Promise.resolve(null),
     ]);
     await this.removeNoteFromSourceBoardLayouts(sourceBoard, sourceNote.id, sourceSimpleBoardId);
@@ -802,7 +802,7 @@ export class NotesService {
       if (!softDeleted) throw new NotFoundException('Заметка не найдена');
     }
     const [seasonsResult, timelinesResult] = await Promise.all([
-      context.view.seasonsEnabled ? this.seasons.deleteNote(note) : Promise.resolve({ deleted: false }),
+      this.seasons.enabled && context.view.seasonsEnabled ? this.seasons.deleteNote(note) : Promise.resolve({ deleted: false }),
       context.view.timelinesEnabled ? this.timelines.deleteNote(context.view, note) : Promise.resolve({ deleted: false }),
     ]);
     return {
@@ -860,8 +860,8 @@ export class NotesService {
         return { ...note, timelinesNoteId: timeline.noteId, timelinesSyncedAt: new Date().toISOString() };
       }
       // Best-effort fallback so a TimeLines outage does not lose the Seasons projection.
-      if (!board.seasonsEnabled) return note;
-    } else if (!board.seasonsEnabled) {
+      if (!this.seasons.enabled || !board.seasonsEnabled) return note;
+    } else if (!this.seasons.enabled || !board.seasonsEnabled) {
       return note;
     }
 

@@ -85,14 +85,16 @@ export class NotesLikesService {
       noteText,
     });
 
-    const seasonsSync = await this.seasons.syncNoteLike(context.note.seasons_note_id, {
-      actorId,
-      reactionEmoji,
-      noteText,
-    });
-    if (seasonsSync.synced && seasonsSync.seasonsLikeId) {
-      await this.repo.setLikeSeasonsId(likeId, seasonsSync.seasonsLikeId);
-      inserted = { ...inserted, seasons_like_id: seasonsSync.seasonsLikeId };
+    if (this.seasons.enabled && context.view.seasonsEnabled && context.note.seasons_note_id) {
+      const seasonsSync = await this.seasons.syncNoteLike(context.note.seasons_note_id, {
+        actorId,
+        reactionEmoji,
+        noteText,
+      });
+      if (seasonsSync.synced && seasonsSync.seasonsLikeId) {
+        await this.repo.setLikeSeasonsId(likeId, seasonsSync.seasonsLikeId);
+        inserted = { ...inserted, seasons_like_id: seasonsSync.seasonsLikeId };
+      }
     }
 
     const { row, likes, spanDays } = await this.repo.recomputeNoteLikesAggregates(noteId);
@@ -134,7 +136,9 @@ export class NotesLikesService {
       throw new NotFoundException(`Лайк '${likeId}' не найден`);
     }
 
-    await this.seasons.removeNoteLike(context.note.seasons_note_id, revoked.seasons_like_id);
+    if (this.seasons.enabled && context.view.seasonsEnabled && context.note.seasons_note_id) {
+      await this.seasons.removeNoteLike(context.note.seasons_note_id, revoked.seasons_like_id);
+    }
 
     const { row, likes, spanDays } = await this.repo.recomputeNoteLikesAggregates(noteId);
     const updatedRow = row ?? context.note;

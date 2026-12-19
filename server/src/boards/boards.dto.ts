@@ -991,6 +991,68 @@ export class CreateNoteLikeDto {
   reactionEmoji?: string | null;
 }
 
+export class CreateNoteCommentDto {
+  @ApiProperty({ description: 'Character actorId authoring the comment (e.g. actor-ginny)' })
+  @IsString()
+  @Length(1, 80)
+  actorId!: string;
+
+  @ApiProperty({ description: 'Comment text content (1..2000 chars)' })
+  @IsString()
+  @Length(1, 2000)
+  content!: string;
+
+  @ApiPropertyOptional({ example: '🔥', description: 'Optional emotion emoji attached to the comment' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  emotionEmoji?: string | null;
+
+  @ApiPropertyOptional({ description: 'Optional parent comment ID (replies are flattened to 1 level)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  parentCommentId?: string | null;
+}
+
+export class UpdateNoteCommentDto {
+  @ApiPropertyOptional({ description: 'Updated comment text (1..2000 chars)' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 2000)
+  content?: string;
+
+  @ApiPropertyOptional({ description: 'Updated emotion emoji (pass null or empty string to clear)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  emotionEmoji?: string | null;
+
+  @ApiPropertyOptional({ description: 'Updated author character actorId' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 80)
+  actorId?: string;
+}
+
+export class ToggleCommentReactionDto {
+  @ApiProperty({ description: 'Character actorId reacting to the comment' })
+  @IsString()
+  @Length(1, 80)
+  actorId!: string;
+
+  @ApiPropertyOptional({ example: '👍', description: 'Reaction emoji (default ❤️)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  reactionEmoji?: string;
+
+  @ApiPropertyOptional({ enum: ['add', 'toggle'], description: 'add = repeatable reaction with counter; toggle = legacy toggle' })
+  @IsOptional()
+  @IsIn(['add', 'toggle'])
+  mode?: 'add' | 'toggle';
+}
+
 export class HiddenNoteDto {
   @IsOptional()
   @IsBoolean()

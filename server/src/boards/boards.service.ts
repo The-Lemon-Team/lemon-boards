@@ -187,7 +187,7 @@ export class BoardsService {
     if (!row) throw new NotFoundException('Созданная доска не найдена');
     const members = await this.repo.loadMembers(boardId);
     const view = await this.ensureTimelinesLink(mapBoardRow(row, members), identity.profileId);
-    if (view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
+    if (this.seasons.enabled && view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
     return view;
   }
 
@@ -398,7 +398,7 @@ export class BoardsService {
     if (!updated) throw new NotFoundException('Доска не найдена');
     const members = await this.repo.loadMembers(context.row.id);
     const view = await this.ensureTimelinesLink(mapBoardRow(updated, members), identity.profileId);
-    if (view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
+    if (this.seasons.enabled && view.seasonsEnabled) void this.seasons.ensureBoardFeed(view).catch(() => undefined);
     return view;
   }
 
@@ -552,16 +552,19 @@ export class BoardsService {
   async getIntegrations(slug: string, identity: RequestIdentity) {
     const context = await this.access.requireBoard(slug, identity, 'view');
     const [seasonsStatus, timelinesStatus] = await Promise.all([
-      context.view.seasonsEnabled
+      this.seasons.enabled && context.view.seasonsEnabled
         ? this.seasons.getStatus(context.view.seasonsFeedSlug)
         : Promise.resolve({
             connected: false,
+            enabled: false,
+            disabled: !this.seasons.enabled,
+            deprecated: !this.seasons.enabled,
             baseUrl: this.seasons.baseUrl,
             webUrl: this.seasons.webUrl,
             streamSlug: context.view.seasonsStreamSlug,
             feedSlug: context.view.seasonsFeedSlug,
             lastSyncedAt: null as string | null,
-            error: 'Seasons integration is disabled',
+            error: this.seasons.enabled ? 'Seasons integration is disabled for this board' : 'Seasons integration is deprecated and disabled',
           }),
       this.timelines.getStatus(context.view),
     ]);
@@ -569,7 +572,7 @@ export class BoardsService {
       mode: context.view.integrationMode,
       seasons: {
         ...seasonsStatus,
-        enabled: context.view.seasonsEnabled,
+        enabled: this.seasons.enabled && context.view.seasonsEnabled,
         feedSlug: context.view.seasonsFeedSlug,
       },
       timelines: {
@@ -687,7 +690,7 @@ export class BoardsService {
     const status = await this.seasons.getStatus(context.view.seasonsFeedSlug);
     return {
       ...status,
-      enabled: context.view.seasonsEnabled,
+      enabled: this.seasons.enabled && context.view.seasonsEnabled,
       boardSlug: context.view.slug,
       streamSlug: context.view.seasonsStreamSlug,
       feedSlug: context.view.seasonsFeedSlug,
@@ -696,6 +699,17 @@ export class BoardsService {
 
   async syncBoardToSeasons(slug: string, identity: RequestIdentity) {
     const context = await this.access.requireBoard(slug, identity, 'manage');
+    if (!this.seasons.enabled && !context.view.timelinesEnabled) {
+      return {
+        synced: 0,
+        skipped: context.view.notesCount,
+        failed: 0,
+        errors: [],
+        feedSlug: context.view.seasonsFeedSlug,
+        disabled: true,
+        deprecated: true,
+      };
+    }
     if (!context.view.seasonsEnabled && !context.view.timelinesEnabled) {
       return { synced: 0, failed: 0, feedSlug: context.view.seasonsFeedSlug, disabled: true };
     }
@@ -717,9 +731,13 @@ export class BoardsService {
       if (synced > 0 || failed === 0) {
         return { synced, failed, feedSlug: context.view.seasonsFeedSlug, mode: context.view.integrationMode };
       }
-      if (!context.view.seasonsEnabled) {
+      if (!this.seasons.enabled || !context.view.seasonsEnabled) {
         return { synced, failed, feedSlug: context.view.seasonsFeedSlug, mode: context.view.integrationMode };
       }
+    }
+
+    if (!this.seasons.enabled || !context.view.seasonsEnabled) {
+      return { synced, failed, feedSlug: context.view.seasonsFeedSlug, mode: context.view.integrationMode, disabled: true, deprecated: !this.seasons.enabled };
     }
 
     for (const note of notes) {

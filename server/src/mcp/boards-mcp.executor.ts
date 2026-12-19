@@ -20,6 +20,7 @@ import {
 } from '@lemon/boards-sdk';
 import { ActorsService } from '../actors/actors.service';
 import { BoardsService } from '../boards/boards.service';
+import { NotesCommentsService } from '../boards/notes-comments.service';
 import { NotesLikesService } from '../boards/notes-likes.service';
 import { NotesService } from '../boards/notes.service';
 
@@ -433,6 +434,68 @@ export const BOARDS_MCP_TOOLS = [
     },
   },
   {
+    name: 'boards_list_note_comments',
+    description: 'List native comments (with emotions and reactions) on a note.',
+    inputSchema: {
+      type: 'object',
+      properties: { noteId: { type: 'string' } },
+      required: ['noteId'],
+    },
+  },
+  {
+    name: 'boards_add_note_comment',
+    description: 'Add a native comment to a note with optional emotion emoji and 1-level reply.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        noteId: { type: 'string' },
+        actorId: { type: 'string', description: 'Canonical actorId authoring the comment' },
+        content: { type: 'string', description: 'Comment text (1..2000 chars)' },
+        emotionEmoji: { type: 'string', description: 'Optional emotion emoji (e.g. 😊, 🔥, 💡)' },
+        parentCommentId: { type: 'string', description: 'Optional parent comment id for replies' },
+      },
+      required: ['noteId', 'actorId', 'content'],
+    },
+  },
+  {
+    name: 'boards_update_note_comment',
+    description: 'Update text, emotion emoji, or character of a note comment.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        noteId: { type: 'string' },
+        commentId: { type: 'string' },
+        content: { type: 'string' },
+        emotionEmoji: { type: ['string', 'null'] },
+        actorId: { type: 'string' },
+      },
+      required: ['noteId', 'commentId'],
+    },
+  },
+  {
+    name: 'boards_delete_note_comment',
+    description: 'Soft-delete a comment (and its direct replies) from a note.',
+    inputSchema: {
+      type: 'object',
+      properties: { noteId: { type: 'string' }, commentId: { type: 'string' } },
+      required: ['noteId', 'commentId'],
+    },
+  },
+  {
+    name: 'boards_react_note_comment',
+    description: 'Toggle an emoji reaction on a note comment from a character.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        noteId: { type: 'string' },
+        commentId: { type: 'string' },
+        actorId: { type: 'string' },
+        reactionEmoji: { type: 'string' },
+      },
+      required: ['noteId', 'commentId', 'actorId'],
+    },
+  },
+  {
     name: 'boards_top_liked_notes',
     description: 'Get top liked notes globally across all accessible boards (privacy & allowAgents aware).',
     inputSchema: {
@@ -560,6 +623,7 @@ export class BoardsMcpExecutor {
     private readonly notes: NotesService,
     private readonly actors: ActorsService,
     @Optional() private readonly likes?: NotesLikesService,
+    @Optional() private readonly comments?: NotesCommentsService,
   ) {}
 
   async handleJsonRpc(body: { id?: unknown; method: string; params?: Record<string, any> }, identity: RequestIdentity) {
@@ -855,6 +919,52 @@ export class BoardsMcpExecutor {
       case 'boards_remove_note_like': {
         if (!this.likes) throw new BadRequestException('Likes service is not configured');
         return this.likes.removeLike(String(args.noteId), String(args.likeId), identity);
+      }
+      case 'boards_list_note_comments': {
+        if (!this.comments) throw new BadRequestException('Comments service is not configured');
+        return this.comments.listComments(String(args.noteId), identity);
+      }
+      case 'boards_add_note_comment': {
+        if (!this.comments) throw new BadRequestException('Comments service is not configured');
+        return this.comments.addComment(
+          String(args.noteId),
+          {
+            actorId: String(args.actorId),
+            content: String(args.content),
+            emotionEmoji: args.emotionEmoji ? String(args.emotionEmoji) : undefined,
+            parentCommentId: args.parentCommentId ? String(args.parentCommentId) : undefined,
+          },
+          identity,
+        );
+      }
+      case 'boards_update_note_comment': {
+        if (!this.comments) throw new BadRequestException('Comments service is not configured');
+        return this.comments.updateComment(
+          String(args.noteId),
+          String(args.commentId),
+          {
+            content: args.content !== undefined ? String(args.content) : undefined,
+            emotionEmoji: args.emotionEmoji === null ? null : args.emotionEmoji !== undefined ? String(args.emotionEmoji) : undefined,
+            actorId: args.actorId !== undefined ? String(args.actorId) : undefined,
+          },
+          identity,
+        );
+      }
+      case 'boards_delete_note_comment': {
+        if (!this.comments) throw new BadRequestException('Comments service is not configured');
+        return this.comments.deleteComment(String(args.noteId), String(args.commentId), identity);
+      }
+      case 'boards_react_note_comment': {
+        if (!this.comments) throw new BadRequestException('Comments service is not configured');
+        return this.comments.toggleReaction(
+          String(args.noteId),
+          String(args.commentId),
+          {
+            actorId: String(args.actorId),
+            reactionEmoji: args.reactionEmoji ? String(args.reactionEmoji) : undefined,
+          },
+          identity,
+        );
       }
       case 'boards_top_liked_notes': {
         if (!this.likes) throw new BadRequestException('Likes service is not configured');

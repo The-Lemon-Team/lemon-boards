@@ -122,7 +122,7 @@ export class TimelinesCompatController {
         defaultActorId: body.defaultActorId,
         seasonsStreamSlug: body.seasonsStreamSlug,
         seasonsFeedSlug: body.seasonsFeedSlug,
-        seasonsEnabled: true,
+        seasonsEnabled: false,
       },
       resolveIdentity(req),
     );

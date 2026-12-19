@@ -3,16 +3,20 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { BoardNoteSort, NoteLikeCadence } from '@lemon/boards-sdk';
 import { resolveIdentity } from '../common/request-context';
+import { NotesCommentsService } from './notes-comments.service';
 import { NotesLikesService } from './notes-likes.service';
 import { NotesService } from './notes.service';
 import {
+  CreateNoteCommentDto,
   CreateNoteLikeDto,
   FavoriteNoteDto,
   HiddenNoteDto,
   MoveNoteDto,
   PinNoteDto,
+  ToggleCommentReactionDto,
   ToggleTodoDto,
   TransferNoteDto,
+  UpdateNoteCommentDto,
   UpdateNoteDto,
 } from './boards.dto';
 
@@ -25,6 +29,7 @@ export class NotesController {
   constructor(
     private readonly notes: NotesService,
     private readonly likes: NotesLikesService,
+    private readonly comments: NotesCommentsService,
   ) {}
 
   @Get('top-liked')
@@ -81,6 +86,71 @@ export class NotesController {
   @ApiOperation({ summary: 'Delete/revoke a specific like event from Like History and recompute stats' })
   removeLike(@Param('id') id: string, @Param('likeId') likeId: string, @Req() req: Request) {
     return this.likes.removeLike(id, likeId, resolveIdentity(req));
+  }
+
+  @Get(':id/comments')
+  @ApiOperation({ summary: 'List native comments and emotion summary for a note' })
+  getComments(@Param('id') id: string, @Req() req: Request) {
+    return this.comments.listComments(id, resolveIdentity(req));
+  }
+
+  @Post(':id/comments')
+  @ApiOperation({ summary: 'Add a native comment with optional emotion emoji and 1-level reply support' })
+  addComment(@Param('id') id: string, @Body() dto: CreateNoteCommentDto, @Req() req: Request) {
+    return this.comments.addComment(id, dto, resolveIdentity(req));
+  }
+
+  @Patch(':id/comments/:commentId')
+  @ApiOperation({ summary: 'Edit a comment text, emotion emoji, or author character' })
+  updateComment(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body() dto: UpdateNoteCommentDto,
+    @Req() req: Request,
+  ) {
+    return this.comments.updateComment(id, commentId, dto, resolveIdentity(req));
+  }
+
+  @Delete(':id/comments/:commentId')
+  @ApiOperation({ summary: 'Soft-delete a comment (and its direct replies)' })
+  deleteComment(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Req() req: Request,
+  ) {
+    return this.comments.deleteComment(id, commentId, resolveIdentity(req));
+  }
+
+  @Get(':id/comments/:commentId/reactions')
+  @ApiOperation({ summary: 'List all emoji reactions and actor breakdown for a comment' })
+  listCommentReactions(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Req() req: Request,
+  ) {
+    return this.comments.listReactions(id, commentId, resolveIdentity(req));
+  }
+
+  @Post(':id/comments/:commentId/reactions')
+  @ApiOperation({ summary: 'Add or toggle an emoji reaction on a comment from any character' })
+  reactToComment(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body() dto: ToggleCommentReactionDto,
+    @Req() req: Request,
+  ) {
+    return this.comments.toggleReaction(id, commentId, dto, resolveIdentity(req));
+  }
+
+  @Delete(':id/comments/:commentId/reactions/:reactionId')
+  @ApiOperation({ summary: 'Remove a single emoji reaction event from a comment' })
+  removeCommentReaction(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Param('reactionId') reactionId: string,
+    @Req() req: Request,
+  ) {
+    return this.comments.removeReaction(id, commentId, reactionId, resolveIdentity(req));
   }
 
   @Patch(':id')

@@ -10,6 +10,7 @@ import { BoardsRepository } from './boards/boards.repository';
 import { BoardsSeedService } from './boards/boards.seed.service';
 import { BoardsService } from './boards/boards.service';
 import { NotesController } from './boards/notes.controller';
+import { NotesCommentsService } from './boards/notes-comments.service';
 import { NotesLikesService } from './boards/notes-likes.service';
 import { NotesService } from './boards/notes.service';
 import { DatabaseModule } from './database/database.module';
@@ -46,6 +47,7 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     BoardsService,
     NotesService,
     NotesLikesService,
+    NotesCommentsService,
     BoardsSeedService,
     BoardsMcpExecutor,
   ],

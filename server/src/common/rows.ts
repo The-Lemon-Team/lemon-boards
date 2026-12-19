@@ -1,9 +1,13 @@
 import {
   AccentColor,
   BoardCrossRefView,
+  BoardCommentReactionEventView,
   BoardFolderRef,
   BoardFolderView,
   BoardMemberView,
+  BoardNoteCommentPreview,
+  BoardNoteCommentReactionSummary,
+  BoardNoteCommentView,
   BoardNoteLikeEventView,
   BoardNoteMedia,
   BoardNoteSource,
@@ -34,6 +38,7 @@ import {
   normalizeBoardSemanticKind,
   normalizeBoardStyle,
   normalizeDesktopConfig,
+  normalizeEmotionEmoji,
   normalizeFilterPresets,
   normalizeFolderColor,
   normalizeFolderIcon,
@@ -170,6 +175,9 @@ export interface NoteRow {
   like_cadence?: string | null;
   like_actors_preview?: unknown;
   reactions_summary?: unknown;
+  comments_count?: number | string;
+  last_comment_at?: Date | string | null;
+  comments_preview?: unknown;
   tags: string[];
   link_title: string | null;
   link_url: string | null;
@@ -210,6 +218,37 @@ export interface NoteLikeRow {
   reaction_emoji?: string | null;
   note_text: string | null;
   seasons_like_id: string | null;
+  created_at: Date | string;
+  revoked_at: Date | string | null;
+}
+
+export interface NoteCommentRow {
+  id: string;
+  note_id: string;
+  board_id: string;
+  parent_comment_id: string | null;
+  actor_id: string;
+  actor_meta: unknown;
+  profile_id: string;
+  profile_name: string | null;
+  content: string;
+  emotion_emoji: string | null;
+  reactions_summary: unknown;
+  reactions_count: number | string;
+  created_at: Date | string;
+  updated_at: Date | string;
+  deleted_at: Date | string | null;
+}
+
+export interface CommentReactionRow {
+  id: string;
+  comment_id: string;
+  note_id: string;
+  board_id: string;
+  actor_id: string;
+  actor_meta: unknown;
+  profile_id: string;
+  reaction_emoji: string;
   created_at: Date | string;
   revoked_at: Date | string | null;
 }
@@ -324,7 +363,7 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     towerElement: normalizeTowerElement(row.tower_element),
     seasonsStreamSlug: row.seasons_stream_slug,
     seasonsFeedSlug: row.seasons_feed_slug,
-    seasonsEnabled: row.seasons_enabled !== false,
+    seasonsEnabled: row.seasons_enabled === true,
     timelinesEnabled: Boolean(row.timelines_enabled),
     timelinesBoardId: row.timelines_board_id,
     timelinesBoardSlug: row.timelines_board_slug,
@@ -334,7 +373,7 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     timelinesBackfilledAt: toIso(row.timelines_backfilled_at),
     timelinesSyncError: row.timelines_sync_error,
     integrationMode: boardIntegrationMode({
-      seasonsEnabled: row.seasons_enabled !== false,
+      seasonsEnabled: row.seasons_enabled === true,
       timelinesEnabled: Boolean(row.timelines_enabled),
       boardKind,
     }),
@@ -480,6 +519,75 @@ function normalizeReactionsSummary(raw: unknown): NoteReactionSummary[] {
     .filter((entry) => entry.count > 0);
 }
 
+function normalizeCommentsPreview(raw: unknown): BoardNoteCommentPreview[] {
+  const items = parseJsonArray<Record<string, unknown>>(raw, []);
+  return items
+    .filter((entry) => entry && typeof entry.id === 'string')
+    .map((entry) => ({
+      id: String(entry.id),
+      actorId: typeof entry.actorId === 'string' ? entry.actorId : 'actor-alexey',
+      actorName: typeof entry.actorName === 'string' ? entry.actorName : 'Персонаж',
+      actorAvatar: typeof entry.actorAvatar === 'string' ? entry.actorAvatar : null,
+      actorAccent: typeof entry.actorAccent === 'string' ? entry.actorAccent : null,
+      emotionEmoji: typeof entry.emotionEmoji === 'string' ? normalizeEmotionEmoji(entry.emotionEmoji) : null,
+      contentSnippet: typeof entry.contentSnippet === 'string' ? entry.contentSnippet : '',
+      createdAt: toIso(entry.createdAt as string | Date | null) ?? new Date().toISOString(),
+    }));
+}
+
+export function mapNoteCommentRow(row: NoteCommentRow): BoardNoteCommentView {
+  const rawMeta = parseJsonObject(row.actor_meta) ?? {};
+  const actorMeta: NoteLikeActorSnapshot = {
+    name: typeof rawMeta.name === 'string' && rawMeta.name.trim() ? rawMeta.name.trim() : row.actor_id,
+    avatar: typeof rawMeta.avatar === 'string' ? rawMeta.avatar : null,
+    avatarUrl: typeof rawMeta.avatarUrl === 'string' ? rawMeta.avatarUrl : null,
+    accent: typeof rawMeta.accent === 'string' ? rawMeta.accent : null,
+    title: typeof rawMeta.title === 'string' ? rawMeta.title : null,
+  };
+  const createdAt = toIso(row.created_at) ?? new Date().toISOString();
+  const updatedAt = toIso(row.updated_at) ?? createdAt;
+  const createdMs = new Date(createdAt).getTime();
+  const updatedMs = new Date(updatedAt).getTime();
+  return {
+    id: row.id,
+    noteId: row.note_id,
+    boardId: row.board_id,
+    parentCommentId: row.parent_comment_id ?? null,
+    actorId: row.actor_id,
+    actorMeta,
+    profileId: row.profile_id,
+    profileName: row.profile_name ?? null,
+    content: row.content ?? '',
+    emotionEmoji: normalizeEmotionEmoji(row.emotion_emoji),
+    reactionsSummary: normalizeReactionsSummary(row.reactions_summary) as BoardNoteCommentReactionSummary[],
+    reactionsCount: Math.max(0, Number(row.reactions_count ?? 0)),
+    createdAt,
+    updatedAt,
+    isEdited: Number.isFinite(createdMs) && Number.isFinite(updatedMs) && updatedMs - createdMs > 1000,
+  };
+}
+
+export function mapCommentReactionRow(row: CommentReactionRow): BoardCommentReactionEventView {
+  const rawMeta = parseJsonObject(row.actor_meta) ?? {};
+  return {
+    id: row.id,
+    commentId: row.comment_id,
+    noteId: row.note_id,
+    boardId: row.board_id,
+    actorId: row.actor_id,
+    actorMeta: {
+      name: typeof rawMeta.name === 'string' && rawMeta.name.trim() ? rawMeta.name.trim() : row.actor_id,
+      avatar: typeof rawMeta.avatar === 'string' ? rawMeta.avatar : null,
+      avatarUrl: typeof rawMeta.avatarUrl === 'string' ? rawMeta.avatarUrl : null,
+      accent: typeof rawMeta.accent === 'string' ? rawMeta.accent : null,
+      title: typeof rawMeta.title === 'string' ? rawMeta.title : null,
+    },
+    profileId: row.profile_id,
+    reactionEmoji: normalizeReactionEmoji(row.reaction_emoji),
+    createdAt: toIso(row.created_at) ?? new Date().toISOString(),
+  };
+}
+
 const VALID_CADENCES = new Set<NoteLikeCadence>(['none', 'once', 'daily', 'weekly', 'persistent', 'recurring']);
 
 export function mapCrossLinkRow(row: CrossLinkRow): BoardCrossRefView {
@@ -570,6 +678,9 @@ export function mapNoteRow(row: NoteRow, crossRefs: BoardCrossRefView[] = []): B
       : 'none',
     likeActorsPreview: normalizeLikeActorsPreview(row.like_actors_preview),
     reactionsSummary: normalizeReactionsSummary(row.reactions_summary),
+    commentsCount: Math.max(0, Number(row.comments_count ?? 0)),
+    lastCommentAt: toIso(row.last_comment_at),
+    commentsPreview: normalizeCommentsPreview(row.comments_preview),
     tags: normalizeTags(row.tags),
     linkTitle: row.link_title,
     linkUrl: row.link_url,
