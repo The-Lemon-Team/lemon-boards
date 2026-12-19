@@ -14,7 +14,7 @@ import {
   normalizeDesktopConfig,
   normalizeSimpleBoards,
 } from '@lemon/boards-sdk';
-import type { StackFolderOpenRequest } from '../../boards/board-desktop-widget.component';
+import type { StackCreateNoteRequest, StackFolderOpenRequest } from '../../boards/board-desktop-widget.component';
 import type { BoardAttachmentUploadEvent } from '../../boards/board-files-widget.component';
 import type { HorizontalAddRequest, TimelineInspectRequest } from '../../boards/board-horizontal-timeline.component';
 import type { BoardMacroKind } from '../../boards/board-macro-dock.component';
@@ -24,6 +24,7 @@ import { BoardWorkspaceModalsComponent, StackFolderModalData } from '../../board
 import { BoardWorkspaceStageComponent } from '../../boards/board-workspace-stage.component';
 import type { ComposerPoint, QuickNoteSubmitEvent } from '../../boards/quick-note-composer.component';
 import { AppThemeService } from '../../core/app-theme.service';
+import { BoardCommentsUiService } from '../../core/board-comments-ui.service';
 import { BoardDragDropService, TrashDropRequest } from '../../core/board-drag-drop.service';
 import { BoardLikesUiService } from '../../core/board-likes-ui.service';
 import type { NoteTransferDecision } from '../../boards/note-transfer-modal.component';
@@ -52,7 +53,7 @@ import { ToastService } from '../../core/toast.service';
   standalone: true,
   imports: [RouterLink, BoardWorkspaceHudComponent, BoardWorkspaceStageComponent, BoardWorkspaceModalsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [BoardWorkspaceStore, BoardLikesUiService, BoardDragDropService],
+  providers: [BoardWorkspaceStore, BoardLikesUiService, BoardCommentsUiService, BoardDragDropService],
   host: {
     '(document:keydown)': 'onDocumentKeydown($event)',
   },
@@ -69,12 +70,14 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
 
   readonly store = inject(BoardWorkspaceStore);
   readonly likesUi = inject(BoardLikesUiService);
+  readonly commentsUi = inject(BoardCommentsUiService);
   readonly dnd = inject(BoardDragDropService);
   readonly appTheme = inject(AppThemeService);
   readonly dayTime = inject(HorizontalDayTimeService);
   readonly hudMetrics = signal<WorkspaceHudMetrics>({ topClear: 180, headerClear: 110, bottomClear: 220 });
   readonly composerPoint = signal<ComposerPoint | null>(null);
   readonly composerPrefill = signal<ComposerPrefill>(EMPTY_PREFILL);
+  readonly pendingManualStackTarget = signal<{ source: 'board' | 'desktop'; widgetId: string; simpleBoardId?: string } | null>(null);
   readonly replyingNote = signal<BoardNoteView | null>(null);
   readonly editingNote = signal<BoardNoteView | null>(null);
   readonly inspectPayload = signal<InspectModalPayload | null>(null);
@@ -145,12 +148,28 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     const simpleTab = isSimple ? (simpleTabs.find((t) => t.id === req.simpleBoardId) ?? simpleTabs[0]) : null;
     const cfg = isSimple ? null : normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
     const widget = (isSimple ? simpleTab?.widgets : cfg?.widgets)?.find((w) => w.id === req.widgetId);
-    const base = (widget?.kind === 'ALL_NOTES_STACK' ? this.store.notes() : this.store.visibleNotes()).filter(
-      (n) => !n.hiddenAt,
-    );
+    const base = (
+      widget?.kind === 'ALL_NOTES_STACK' || widget?.kind === 'MANUAL_STACK'
+        ? this.store.notes()
+        : this.store.visibleNotes()
+    ).filter((n) => !n.hiddenAt);
     const ordered = [...base].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     let filtered = ordered;
-    if (widget?.kind === 'TOP_LIKED_STACK') {
+    if (widget?.kind === 'MANUAL_STACK') {
+      const byId = new Map(base.map((n) => [n.id, n]));
+      filtered = (widget.noteIds ?? [])
+        .map((id) => byId.get(id))
+        .filter((n): n is BoardNoteView => Boolean(n));
+    } else if (widget?.kind === 'ALL_NOTES_STACK' && widget.hideStacked) {
+      const widgets = isSimple ? (simpleTab?.widgets ?? []) : (cfg?.widgets ?? []);
+      const stackedIds = new Set<string>();
+      for (const w of widgets) {
+        if (w.kind === 'MANUAL_STACK' && w.noteIds?.length) {
+          for (const id of w.noteIds) stackedIds.add(id);
+        }
+      }
+      if (stackedIds.size) filtered = ordered.filter((n) => !stackedIds.has(n.id));
+    } else if (widget?.kind === 'TOP_LIKED_STACK') {
       filtered = [...ordered]
         .filter((n) => n.likesCount > 0)
         .sort(
@@ -166,14 +185,24 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
       const criteria = preset?.criteria ?? widget.criteria;
       if (criteria) filtered = filterNotesByCriteria(ordered, criteria);
     }
+    const isFilterStack = widget?.kind === 'FILTER_STACK';
+    const isManualStack = widget?.kind === 'MANUAL_STACK';
+    const canCreateInStack = isFilterStack || isManualStack || widget?.kind === 'ALL_NOTES_STACK';
     return {
       title: widget?.title || req.title,
-      subtitle: req.subtitle,
+      subtitle: isFilterStack
+        ? 'Живой поток по фильтру · только чтение (создавайте сообщения прямо сюда)'
+        : isManualStack
+          ? 'Простая стопка · ручная подборка сообщений'
+          : req.subtitle,
       notes: filtered,
       pinnedIds: isSimple ? (simpleTab?.pinnedNoteIds ?? []) : (cfg?.pinnedNoteIds ?? []),
       surfaceActive: isSimple ? true : Boolean(cfg?.hideNotes),
-      placeLabel: isSimple ? '📤 На доску' : '📤 На стол',
-      removeLabel: isSimple ? '📥 В папку' : '📥 В папку',
+      readOnlyStack: isFilterStack,
+      canRemoveFromStack: isManualStack,
+      canCreateInStack,
+      placeLabel: isSimple ? '📤 На холст' : '📤 На стол',
+      removeLabel: '📥 В стопку',
     };
   });
 
@@ -270,9 +299,105 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.openComposer(EMPTY_PREFILL, { x: Math.round(board.width / 2), y: Math.round(board.height / 2), clientX: req.clientX, clientY: req.clientY, dateKey: req.dateKey, time: req.time }, true);
   }
 
+  onCreateNoteInStack(req: StackCreateNoteRequest): void {
+    const board = this.store.board();
+    if (!board || !this.store.canPost()) {
+      if (board) this.toast.error('На этой доске у вас нет прав на добавление заметок');
+      return;
+    }
+    this.folderModalRequest.set(null);
+    if (req.widgetKind === 'MANUAL_STACK') {
+      this.pendingManualStackTarget.set({
+        source: req.source === 'desktop' ? 'desktop' : 'board',
+        widgetId: req.widgetId,
+        simpleBoardId: req.simpleBoardId,
+      });
+    } else {
+      this.pendingManualStackTarget.set(null);
+    }
+    const tags = req.tags.join(', ');
+    const slot = findSmartSlotForNewNote(board.width, board.height, this.store.visibleNotes(), req.style ?? 'MESSAGE');
+    this.composerPrefill.set({
+      ...EMPTY_PREFILL,
+      style: req.style ?? 'MESSAGE',
+      tags,
+    });
+    this.composerPoint.set({
+      ...slot,
+      clientX: Math.round(window.innerWidth / 2),
+      clientY: Math.max(180, Math.round(window.innerHeight / 2) - 120),
+    });
+  }
+
+  onCreateInFolderModal(): void {
+    const req = this.folderModalRequest();
+    const board = this.store.board();
+    if (!req || !board) return;
+    const isSimple = req.source === 'simple-board';
+    const simpleTabs = normalizeSimpleBoards(board.simpleBoards, board.width, board.height);
+    const simpleTab = isSimple ? (simpleTabs.find((t) => t.id === req.simpleBoardId) ?? simpleTabs[0]) : null;
+    const cfg = isSimple ? null : normalizeDesktopConfig(board.desktopConfig, board.width, board.height);
+    const widget = (isSimple ? simpleTab?.widgets : cfg?.widgets)?.find((w) => w.id === req.widgetId);
+    if (!widget) return;
+    const preset = widget.presetId
+      ? (board.filterPresets ?? []).find((p) => p.id === widget.presetId) ?? null
+      : null;
+    const c = preset?.criteria ?? widget.criteria;
+    const tags = c ? Array.from(new Set([...(c.tags ?? []), ...(c.tag ? [c.tag] : [])])) : [];
+    this.onCreateNoteInStack({
+      widgetId: widget.id,
+      widgetKind: widget.kind,
+      widgetTitle: widget.title,
+      tags,
+      style: c?.style ?? null,
+      actorId: c?.actorId ?? null,
+      source: req.source,
+      simpleBoardId: req.simpleBoardId,
+    });
+  }
+
+  onRemoveFromFolderStack(note: BoardNoteView): void {
+    const req = this.folderModalRequest();
+    if (!req) return;
+    void this.store.removeNoteFromManualStack({
+      source: req.source === 'simple-board' ? 'board' : 'desktop',
+      widgetId: req.widgetId,
+      noteId: note.id,
+      simpleBoardId: req.simpleBoardId,
+    });
+    this.toast.success('Сообщение убрано из простой стопки');
+  }
+
+  onBoardSizeChange(size: { width: number; height: number }): void {
+    void this.store.saveBoard({ width: size.width, height: size.height }).then((ok) => {
+      if (ok) this.toast.success(`Размер холста: ${size.width} × ${size.height}`);
+    });
+  }
+
+  onSelectCollectionTab(id: string): void {
+    if (this.viewMode() === 'board') {
+      this.store.selectSimpleBoard(id);
+    } else {
+      this.store.setCollectionFilter(id);
+    }
+  }
+
+  onSelectAllCollections(): void {
+    this.store.setCollectionFilter(null);
+  }
+
+  onCloseComposer(): void {
+    this.composerPoint.set(null);
+    this.pendingManualStackTarget.set(null);
+  }
+
   async onCreate(event: QuickNoteSubmitEvent | CreateNoteInput): Promise<void> {
     const payload = 'input' in event ? event.input : event;
-    const pinToSimpleBoardIds = 'input' in event ? event.pinToSimpleBoardIds : undefined;
+    const manualTarget = this.pendingManualStackTarget();
+    // If creating directly inside a manual stack, keep it in the stack rather than pinning loose on canvas unless user checked collections.
+    const pinToSimpleBoardIds = 'input' in event
+      ? (manualTarget ? [] : event.pinToSimpleBoardIds)
+      : (this.store.activeCollectionFilterId() ? [this.store.activeCollectionFilterId()!] : undefined);
     const filters = this.store.filters();
     const note = await this.store.createNote(
       {
@@ -284,7 +409,16 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
       pinToSimpleBoardIds?.length ? { pinToSimpleBoardIds } : undefined,
     );
     if (note) {
+      if (manualTarget) {
+        await this.store.addNoteToManualStack({
+          source: manualTarget.source,
+          widgetId: manualTarget.widgetId,
+          noteId: note.id,
+          simpleBoardId: manualTarget.simpleBoardId,
+        });
+      }
       this.composerPoint.set(null);
+      this.pendingManualStackTarget.set(null);
       this.replyingNote.set(null);
     }
   }
@@ -293,7 +427,8 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     const board = this.store.board();
     if (!board) return;
     const payload = buildChatNoteInput(board, this.store.visibleNotes(), this.store.filters(), event, this.replyingNote()?.id);
-    const pinIds = this.viewMode() === 'board' ? [this.store.activeSimpleBoardId()] : undefined;
+    const activeCol = this.viewMode() === 'board' ? this.store.activeSimpleBoardId() : this.store.activeCollectionFilterId();
+    const pinIds = activeCol ? [activeCol] : undefined;
     void this.store.createNote(payload, pinIds ? { pinToSimpleBoardIds: pinIds } : undefined);
     this.replyingNote.set(null);
   }
@@ -345,7 +480,10 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     this.composerPoint.set(null);
     this.replyingNote.set(null);
     if (mode === 'board' || mode === 'horizontal' || mode === 'desktop') void this.store.ensureAllNotesLoaded();
-    if (mode === 'board') this.stage()?.resetBoardView();
+    if (mode === 'board') {
+      this.store.setCollectionFilter(null);
+      this.stage()?.resetBoardView();
+    }
     if (updateUrl && board) {
       void this.router.navigate(['/boards', board.slug, mode], { replaceUrl: true });
     }

@@ -2,13 +2,16 @@ import { NgZone } from '@angular/core';
 import { clampNotePosition } from '@lemon/boards-sdk';
 
 const PAN_THRESHOLD_PX = 4;
-const PAN_MARGIN_PX = 24;
+const PAN_MARGIN_PX = 140;
 const SCROLL_IDLE_MS = 120;
 const WHEEL_LINE_PX = 32;
-const MIN_ZOOM = 0.4;
-const MAX_ZOOM = 1.15;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.0;
 const STAGE_NO_PAN_SELECTOR = 'button, a, input, textarea, select, video, audio, .note-anchor, [data-no-drag]';
+const STAGE_NO_HAND_PAN_SELECTOR = 'button, a, input, textarea, select, [data-no-drag]';
 const STAGE_NO_CLICK_SELECTOR = '.note-anchor, button, a, input, textarea, select';
+
+export type CanvasToolMode = 'select' | 'hand';
 
 function clampValue(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -31,6 +34,7 @@ export interface StagePanCallbacks {
   getBoardSize: () => { width: number; height: number };
   onStageClick?: (point: { x: number; y: number; clientX: number; clientY: number }) => void;
   onZoomChange?: (zoom: number) => void;
+  onToolModeChange?: (mode: CanvasToolMode) => void;
 }
 
 /**
@@ -44,6 +48,8 @@ export class BoardStagePanController {
   private panX = 0;
   private panY = 0;
   private zoom = 1;
+  private toolMode: CanvasToolMode = 'select';
+  private spacePressed = false;
   private rafId = 0;
   private scrollIdleTimer?: ReturnType<typeof setTimeout>;
   private suppressNextClick = false;
@@ -93,24 +99,44 @@ export class BoardStagePanController {
       const onPointerUp = (event: PointerEvent) => this.onPointerUp(event, stageEl);
       const onWheel = (event: WheelEvent) => this.onWheel(event, stageEl);
       const onClick = (event: MouseEvent) => this.onClick(event);
+      const onAuxClick = (event: MouseEvent) => {
+        if (event.button === 1) event.preventDefault();
+      };
+      const onKeyDown = (event: KeyboardEvent) => this.onKeyDown(event, stageEl);
+      const onKeyUp = (event: KeyboardEvent) => this.onKeyUp(event, stageEl);
+      const onWindowBlur = () => {
+        if (this.spacePressed) {
+          this.spacePressed = false;
+          this.syncStageToolClass();
+        }
+      };
 
-      stageEl.addEventListener('pointerdown', onPointerDown);
+      stageEl.addEventListener('pointerdown', onPointerDown, { capture: true });
       stageEl.addEventListener('pointermove', onPointerMove, { passive: true });
       stageEl.addEventListener('pointerup', onPointerUp);
       stageEl.addEventListener('pointercancel', onPointerUp);
       stageEl.addEventListener('wheel', onWheel, { passive: false });
       stageEl.addEventListener('click', onClick);
+      stageEl.addEventListener('auxclick', onAuxClick);
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('blur', onWindowBlur);
 
       this.detachListeners = () => {
-        stageEl.removeEventListener('pointerdown', onPointerDown);
+        stageEl.removeEventListener('pointerdown', onPointerDown, { capture: true });
         stageEl.removeEventListener('pointermove', onPointerMove);
         stageEl.removeEventListener('pointerup', onPointerUp);
         stageEl.removeEventListener('pointercancel', onPointerUp);
         stageEl.removeEventListener('wheel', onWheel);
         stageEl.removeEventListener('click', onClick);
+        stageEl.removeEventListener('auxclick', onAuxClick);
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', onWindowBlur);
       };
     });
 
+    this.syncStageToolClass();
     this.applyTransform();
   }
 
@@ -131,6 +157,66 @@ export class BoardStagePanController {
 
   getZoom(): number {
     return this.zoom;
+  }
+
+  getToolMode(): CanvasToolMode {
+    return this.toolMode;
+  }
+
+  setToolMode(mode: CanvasToolMode): void {
+    if (this.toolMode === mode) return;
+    this.toolMode = mode;
+    this.syncStageToolClass();
+    if (this.callbacks.onToolModeChange) {
+      this.ngZone.run(() => this.callbacks.onToolModeChange?.(mode));
+    }
+  }
+
+  private isEffectiveHandMode(): boolean {
+    return this.toolMode === 'hand' || this.spacePressed;
+  }
+
+  private syncStageToolClass(): void {
+    if (!this.stageEl) return;
+    const hand = this.isEffectiveHandMode();
+    this.stageEl.classList.toggle('is-hand-tool', hand);
+    this.stageEl.classList.toggle('is-select-tool', !hand);
+  }
+
+  private isTypingTarget(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return Boolean(el && (el.closest('input, textarea, select') || el.isContentEditable));
+  }
+
+  private onKeyDown(event: KeyboardEvent, _stage: HTMLElement): void {
+    if (this.isTypingTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Space' && !event.repeat) {
+      event.preventDefault();
+      this.spacePressed = true;
+      this.syncStageToolClass();
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key === 'v') {
+      this.setToolMode('select');
+    } else if (key === 'h') {
+      this.setToolMode('hand');
+    } else if (key === '0') {
+      this.resetView();
+    } else if (key === '1') {
+      this.fitToViewport();
+    } else if (key === '=' || key === '+') {
+      this.stepZoom(0.15);
+    } else if (key === '-') {
+      this.stepZoom(-0.15);
+    }
+  }
+
+  private onKeyUp(event: KeyboardEvent, _stage: HTMLElement): void {
+    if (event.code === 'Space' && this.spacePressed) {
+      this.spacePressed = false;
+      this.syncStageToolClass();
+    }
   }
 
   resetView(): void {
@@ -228,9 +314,25 @@ export class BoardStagePanController {
   }
 
   private onPointerDown(event: PointerEvent, stage: HTMLElement): void {
-    if (event.button !== 0) return;
+    const isMiddle = event.button === 1;
+    const isPrimary = event.button === 0;
+    if (!isMiddle && !isPrimary) return;
+
     const target = event.target as HTMLElement | null;
-    if (target?.closest(STAGE_NO_PAN_SELECTOR)) return;
+    const handMode = this.isEffectiveHandMode();
+
+    if (isMiddle) {
+      if (target?.closest(STAGE_NO_HAND_PAN_SELECTOR)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (handMode) {
+      if (target?.closest(STAGE_NO_HAND_PAN_SELECTOR)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    } else {
+      if (target?.closest(STAGE_NO_PAN_SELECTOR)) return;
+    }
+
     this.panGesture = {
       pointerId: event.pointerId,
       startX: event.clientX,

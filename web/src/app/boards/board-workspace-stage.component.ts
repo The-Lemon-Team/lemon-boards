@@ -20,7 +20,7 @@ import { BoardSceneryComponent } from '../shared/board-scenery.component';
 import { BoardCanvasComponent } from './board-canvas.component';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import { BoardDesktopViewComponent } from './board-desktop-view.component';
-import { StackFolderOpenRequest } from './board-desktop-widget.component';
+import { StackCreateNoteRequest, StackFolderOpenRequest } from './board-desktop-widget.component';
 import { BoardAttachmentUploadEvent } from './board-files-widget.component';
 import { BoardFeedViewComponent } from './board-feed-view.component';
 import {
@@ -107,6 +107,8 @@ export class BoardWorkspaceStageComponent {
   readonly addHorizontalNote = output<HorizontalAddRequest>();
   readonly desktopConfigChange = output<Partial<BoardDesktopConfig>>();
   readonly desktopNoteMoved = output<{ note: BoardNoteView; x: number; y: number }>();
+  readonly boardSizeChange = output<{ width: number; height: number }>();
+  readonly createNoteInStack = output<StackCreateNoteRequest>();
   readonly openFolderModal = output<StackFolderOpenRequest>();
   readonly acknowledgeNotes = output<string[]>();
   readonly toggleLivePolling = output<void>();

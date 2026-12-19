@@ -28,11 +28,14 @@
     <div #scaleEl class="board-scale" [style.width.px]="boardWidth()" [style.height.px]="boardHeight()">
       <div
         #surfaceEl
-        class="board-surface board-surface--full board-surface--pattern-{{ effectiveStyle().pattern }}"
+        class="board-surface board-surface--full board-surface--miro board-surface--pattern-{{ effectiveStyle().pattern }}"
         [style.width.px]="boardWidth()"
         [style.height.px]="boardHeight()"
         (dblclick)="onSurfaceDoubleClick($event)"
       >
+        <div class="board-surface__world-badge" aria-hidden="true">
+          {{ activeTab().icon }} {{ activeTab().title }} · {{ boardWidth() }} × {{ boardHeight() }}
+        </div>
 
         @for (widget of activeTab().widgets; track widget.id; let idx = $index) {
           <div
@@ -51,11 +54,12 @@
           >
             <app-board-desktop-widget
               [widget]="widget"
-              [notes]="widget.kind === 'ALL_NOTES_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
+              [notes]="widget.kind === 'ALL_NOTES_STACK' || widget.kind === 'MANUAL_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
               [boardAttachments]="board().attachments"
               [busy]="busy()"
               [presets]="filterPresets()"
               [pinnedNoteIds]="activeTab().pinnedNoteIds"
+              [manualStackedNoteIds]="manualStackedNoteIds()"
               [simpleBoards]="simpleBoards()"
               [liveNewNoteIds]="liveNewNoteIds()"
               [hideNotes]="true"
@@ -70,6 +74,7 @@
               (toggleNoteOnDesktop)="toggleNoteFromWidget($event, widget)"
               (placeNoteAtClientPoint)="placeNoteFromStack($event)"
               (openFolderModal)="openStackFolder($event)"
+              (createNoteInStack)="onWidgetCreateNote($event)"
               (acknowledgeNotes)="acknowledgeNotes.emit($event)"
               (openModal)="openModal.emit($event)"
               (edit)="noteEdit.emit($event)"
@@ -117,7 +122,7 @@
               [canReply]="canReply()"
               [canInspect]="true"
               [canStash]="canPin()"
-              stashTitle="Убрать с этой Simple Board"
+              stashTitle="Убрать с холста коллекции"
               [canEdit]="canEdit()"
               [canDelete]="canDelete()"
               [simpleBoards]="simpleBoards()"
@@ -140,9 +145,105 @@
     </div>
   </div>
 
-  <div class="board-canvas-controls board-canvas-controls--capsule" aria-label="Управление Simple Board" data-no-drag>
+  <aside class="miro-tool-dock" aria-label="Инструменты холста" data-no-drag>
+    <button
+      type="button"
+      class="miro-tool-btn"
+      [class.is-active]="toolMode() === 'select'"
+      (click)="setToolMode('select')"
+      title="Курсор / Выделение (V)"
+      aria-label="Курсор"
+    >
+      ↖
+    </button>
+    <button
+      type="button"
+      class="miro-tool-btn"
+      [class.is-active]="toolMode() === 'hand'"
+      (click)="setToolMode('hand')"
+      title="Рука / Перемещение холста (H или удерживайте Пробел)"
+      aria-label="Рука"
+    >
+      ✋
+    </button>
+    <span class="miro-tool-sep" aria-hidden="true"></span>
+    @if (canEdit()) {
+      <button
+        type="button"
+        class="miro-tool-btn miro-tool-btn--primary"
+        (click)="createNoteAtCenter()"
+        title="Создать заметку на холсте (N или двойной клик)"
+        aria-label="Создать заметку"
+      >
+        ＋
+      </button>
+    }
+    @if (canManage()) {
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasAllNotesStack()"
+        (click)="addWidget('ALL_NOTES_STACK')"
+        title="Общая стопка (Все сообщения доски)"
+        aria-label="Общая стопка"
+      >
+        📚
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        (click)="addWidget('FILTER_STACK')"
+        title="Добавить стопку-фильтр (живой поток по хештегам)"
+        aria-label="Стопка-фильтр"
+      >
+        🗂️
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        (click)="addWidget('MANUAL_STACK')"
+        title="Создать простую стопку (ручное складирование сообщений)"
+        aria-label="Простая стопка"
+      >
+        📦
+      </button>
+      <span class="miro-tool-sep" aria-hidden="true"></span>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasMediaGallery()"
+        (click)="addWidget('MEDIA_GALLERY')"
+        title="Галерея медиа"
+        aria-label="Галерея медиа"
+      >
+        🖼️
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasFilesWidget()"
+        (click)="addWidget('FILES_BOARD')"
+        title="Файлы доски"
+        aria-label="Файлы доски"
+      >
+        📎
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasTrashWidget()"
+        (click)="addWidget('TRASH')"
+        title="Корзина"
+        aria-label="Корзина"
+      >
+        🗑️
+      </button>
+    }
+  </aside>
+
+  <div class="board-canvas-controls board-canvas-controls--capsule" aria-label="Управление холстом коллекции" data-no-drag>
     @if (pinnedNotes().length && canPin()) {
-      <button type="button" class="board-canvas-ctrl" (click)="stashAllNotes()" title="Убрать карточки этой Simple Board обратно в стопку">
+      <button type="button" class="board-canvas-ctrl" (click)="stashAllNotes()" title="Убрать карточки этой коллекции обратно в стопку">
         📥 В стопку ({{ pinnedNotes().length }})
       </button>
     }
@@ -158,7 +259,7 @@
           class="board-canvas-ctrl"
           [class.is-active]="widgetsMenuOpen()"
           (click)="toggleWidgetsMenu($event)"
-          title="Добавить стопку на Simple Board"
+          title="Добавить виджет или стопку на холст"
         >
           ＋ Виджеты ▾
         </button>
@@ -171,7 +272,7 @@
               (click)="addWidget('ALL_NOTES_STACK'); widgetsMenuOpen.set(false)"
             >
               <span>📚</span>
-              <span class="flex-1">Все Notes</span>
+              <span class="flex-1">Общая стопка (Все)</span>
               @if (hasAllNotesStack()) { <span class="text-[10px] opacity-65">✓</span> }
             </button>
             <button
@@ -180,7 +281,15 @@
               (click)="addWidget('FILTER_STACK'); widgetsMenuOpen.set(false)"
             >
               <span>🗂️</span>
-              <span class="flex-1">Стек фильтра</span>
+              <span class="flex-1">Стопка с фильтром</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('MANUAL_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>📦</span>
+              <span class="flex-1">Простая стопка</span>
             </button>
             <button
               type="button"
@@ -189,6 +298,16 @@
             >
               <span>🏆</span>
               <span class="flex-1">Топ лайков</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              [disabled]="hasMediaGallery()"
+              (click)="addWidget('MEDIA_GALLERY'); widgetsMenuOpen.set(false)"
+            >
+              <span>🖼️</span>
+              <span class="flex-1">Галерея медиа</span>
+              @if (hasMediaGallery()) { <span class="text-[10px] opacity-65">✓</span> }
             </button>
             <button
               type="button"
@@ -211,14 +330,41 @@
           </div>
         }
       </div>
+
+      <div class="relative">
+        <button
+          type="button"
+          class="board-canvas-ctrl"
+          [class.is-active]="sizeMenuOpen()"
+          (click)="toggleSizeMenu($event)"
+          title="Изменить размер холста (зоны работы)"
+        >
+          ⤢ {{ boardWidth() }}×{{ boardHeight() }}
+        </button>
+        @if (sizeMenuOpen()) {
+          <div class="board-widgets-menu" role="menu" (click)="$event.stopPropagation()">
+            @for (preset of canvasSizePresets; track preset.id) {
+              <button
+                type="button"
+                class="note-sb-menu__item"
+                [class.is-checked]="boardWidth() === preset.width && boardHeight() === preset.height"
+                (click)="pickBoardSize(preset.width, preset.height)"
+              >
+                <span class="flex-1">{{ preset.label }}</span>
+                <span class="font-mono text-[10px] opacity-70">{{ preset.width }}×{{ preset.height }}</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
     }
 
     <span class="board-canvas-controls__sep" aria-hidden="true"></span>
     <div class="board-zoom-group" aria-label="Масштаб холста">
-      <button type="button" class="board-zoom-btn" (click)="zoomOut()" title="Отдалить (или колёсико вниз)">−</button>
-      <button type="button" class="board-zoom-val" (click)="resetView()" title="Сбросить масштаб 100%">{{ zoomPercent() }}%</button>
-      <button type="button" class="board-zoom-btn" (click)="zoomIn()" title="Приблизить (или колёсико вверх)">+</button>
-      <button type="button" class="board-zoom-btn" (click)="fitView()" title="Вся карта целиком">⊡</button>
+      <button type="button" class="board-zoom-btn" (click)="zoomOut()" title="Отдалить (− или колёсико вниз)">−</button>
+      <button type="button" class="board-zoom-val" (click)="resetView()" title="Сбросить масштаб 100% (0)">{{ zoomPercent() }}%</button>
+      <button type="button" class="board-zoom-btn" (click)="zoomIn()" title="Приблизить (+ или колёсико вверх)">+</button>
+      <button type="button" class="board-zoom-btn" (click)="fitView()" title="Вся карта целиком (1)">⊡</button>
     </div>
 
     <button

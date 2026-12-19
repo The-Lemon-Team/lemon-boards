@@ -9011,3 +9011,201 @@ app-board-feed-view {
 .dwidget__files-body {
   padding: 0;
 }
+
+/* ───────── Miro-style Canvas, World Grid & Floating Toolbars ───────── */
+
+.board-stage.is-select-tool {
+  cursor: default;
+}
+
+.board-stage.is-hand-tool,
+.board-stage.is-hand-tool .board-surface,
+.board-stage.is-hand-tool .note-anchor,
+.board-stage.is-hand-tool .dwidget {
+  cursor: grab !important;
+}
+
+.board-stage.is-panning,
+.board-stage.is-panning * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.board-surface.board-surface--miro {
+  border-radius: 28px;
+  border: 1.5px dashed color-mix(in srgb, var(--board-ink, #1d1a24) 16%, transparent);
+  background-image:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--board-ink, #1d1a24) 16%, transparent) 1.25px,
+      transparent 1.25px
+    );
+  background-size: 32px 32px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-card, #ffffff) 22%, transparent);
+}
+
+[data-board-dark='true'] .board-surface.board-surface--miro,
+.board-fullscreen--dark .board-surface.board-surface--miro {
+  border-color: rgba(255, 255, 255, 0.14);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.14) 1.2px, transparent 1.2px);
+}
+
+.board-surface__world-badge {
+  position: absolute;
+  left: 18px;
+  top: 14px;
+  z-index: 2;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: color-mix(in srgb, var(--board-ink, #1d1a24) 68%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 10%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.miro-tool-dock {
+  position: absolute;
+  left: 36px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 13%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 92%, transparent);
+  box-shadow: 0 14px 32px -12px rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+}
+
+.board-fullscreen--left-closed .miro-tool-dock {
+  left: 36px;
+}
+
+.board-fullscreen:not(.board-fullscreen--left-closed) .miro-tool-dock {
+  left: 332px;
+}
+
+.board-fullscreen--chrome-hidden .miro-tool-dock {
+  display: none;
+}
+
+.miro-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--board-ink, #1d1a24);
+  background: transparent;
+  transition: background-color 120ms ease, color 120ms ease, transform 100ms ease;
+}
+
+.miro-tool-btn:hover {
+  background: color-mix(in srgb, var(--board-accent, #6d28d9) 14%, transparent);
+}
+
+.miro-tool-btn.is-active {
+  background: var(--board-accent, #6d28d9);
+  color: #ffffff;
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--board-accent, #6d28d9) 65%, transparent);
+}
+
+[data-board-dark='true'] .miro-tool-btn.is-active,
+.board-fullscreen--dark .miro-tool-btn.is-active {
+  color: #1e1b4b;
+}
+
+.miro-tool-btn--primary {
+  background: color-mix(in srgb, var(--board-accent, #6d28d9) 14%, transparent);
+  color: var(--board-accent, #6d28d9);
+}
+
+.miro-tool-btn--primary:hover {
+  background: var(--board-accent, #6d28d9);
+  color: #ffffff;
+}
+
+.miro-tool-sep {
+  width: 22px;
+  height: 1px;
+  margin: 2px 0;
+  background: color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
+}
+
+.board-subboards-header__label {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.62;
+  padding: 0 4px 0 2px;
+}
+
+.dwidget__title-input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--board-accent, #6d28d9);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 96%, transparent);
+  color: var(--board-ink, #1d1a24);
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
+
+.dwidget__ro-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 9px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--board-accent, #6d28d9) 14%, transparent);
+  color: var(--board-accent, #6d28d9);
+}
+
+.dwidget__btn--create {
+  border-color: color-mix(in srgb, var(--board-accent, #6d28d9) 34%, transparent);
+  background: color-mix(in srgb, var(--board-accent, #6d28d9) 12%, transparent);
+  color: var(--board-accent, #6d28d9);
+  font-weight: 700;
+}
+
+.dwidget__btn--create:hover {
+  background: var(--board-accent, #6d28d9);
+  color: #ffffff;
+}
+
+@media (max-width: 720px) {
+  .miro-tool-dock {
+    left: 8px;
+    top: auto;
+    bottom: 120px;
+    transform: none;
+    flex-direction: row;
+    padding: 4px 6px;
+  }
+
+  .miro-tool-sep {
+    width: 1px;
+    height: 20px;
+    margin: 0 2px;
+  }
+}

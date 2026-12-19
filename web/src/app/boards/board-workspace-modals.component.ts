@@ -10,6 +10,7 @@ import {
   UpdateNoteInput,
 } from '@lemon/boards-sdk';
 import { CloudThemedSelectComponent } from '@lemon/universe-ui';
+import { BoardCommentsUiService } from '../core/board-comments-ui.service';
 import { BoardDragDropService } from '../core/board-drag-drop.service';
 import { BoardLikesUiService } from '../core/board-likes-ui.service';
 import { toActorSelectOptions } from '../core/board-style.utils';
@@ -20,6 +21,7 @@ import { ActorAvatarComponent } from '../shared/actor-avatar.component';
 import { BoardLikesTopModalComponent } from './board-likes-top-modal.component';
 import { BoardResourcesPanelComponent } from './board-resources-panel.component';
 import { BoardSettingsModalComponent } from './board-settings-modal.component';
+import { NoteCommentsModalComponent } from './note-comments-modal.component';
 import { NoteEditModalComponent } from './note-edit-modal.component';
 import { NoteLikesModalComponent } from './note-likes-modal.component';
 import { NoteTransferDecision, NoteTransferModalComponent } from './note-transfer-modal.component';
@@ -33,6 +35,9 @@ export interface StackFolderModalData {
   notes: BoardNoteView[];
   pinnedIds: string[];
   surfaceActive: boolean;
+  readOnlyStack?: boolean;
+  canRemoveFromStack?: boolean;
+  canCreateInStack?: boolean;
   placeLabel?: string;
   removeLabel?: string;
 }
@@ -47,6 +52,7 @@ export interface StackFolderModalData {
     NoteEditModalComponent,
     BoardResourcesPanelComponent,
     BoardSettingsModalComponent,
+    NoteCommentsModalComponent,
     NoteLikesModalComponent,
     BoardLikesTopModalComponent,
     NoteTransferModalComponent,
@@ -59,6 +65,7 @@ export interface StackFolderModalData {
 })
 export class BoardWorkspaceModalsComponent {
   readonly likesUi = inject(BoardLikesUiService);
+  readonly commentsUi = inject(BoardCommentsUiService);
   readonly dnd = inject(BoardDragDropService, { optional: true });
 
   readonly board = input.required<BoardView>();
@@ -95,6 +102,8 @@ export class BoardWorkspaceModalsComponent {
   readonly todoToggle = output<{ note: BoardNoteView; todoId: string }>();
   readonly closeInspect = output<void>();
   readonly toggleFolderNotePlace = output<BoardNoteView>();
+  readonly createInFolderStack = output<void>();
+  readonly removeFromFolderStack = output<BoardNoteView>();
   readonly inspectFolderNote = output<BoardNoteView>();
   readonly closeFolderModal = output<void>();
   readonly saveNote = output<UpdateNoteInput>();

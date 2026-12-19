@@ -335,7 +335,7 @@ export function findDropStackWidgetAt(
   y: number,
 ): string | null {
   for (const w of widgets) {
-    if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'FILTER_STACK') continue;
+    if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'MANUAL_STACK') continue;
     const half = w.width / 2;
     const height = w.height ?? 360;
     if (x >= w.x - half && x <= w.x + half && y >= w.y - height && y <= w.y + 24) {

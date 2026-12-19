@@ -14,8 +14,10 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  BOARD_CANVAS_SIZE_PRESETS,
   BoardCrossRefView,
   BoardDesktopWidget,
+  BoardDesktopWidgetKind,
   BoardNoteView,
   BoardStyleConfig,
   BoardView,
@@ -33,13 +35,14 @@ import {
   resolveSlotNearWidget,
 } from '../core/board-columns.utils';
 import { BoardDragDirective } from '../core/board-drag.directive';
-import { BoardStagePanController } from '../core/board-stage-pan';
+import { BoardStagePanController, CanvasToolMode } from '../core/board-stage-pan';
 import { boardStyleVars } from '../core/board-style.utils';
 import { ToastService } from '../core/toast.service';
 import { BoardSceneryComponent } from '../shared/board-scenery.component';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import {
   BoardDesktopWidgetComponent,
+  StackCreateNoteRequest,
   StackFolderOpenRequest,
   StackNoteDropOutEvent,
 } from './board-desktop-widget.component';
@@ -67,8 +70,8 @@ export interface SimpleBoardPositionedNote {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-canvas.component.html',
   host: {
-    '(document:click)': 'widgetsMenuOpen.set(false)',
-    '(document:keydown.escape)': 'widgetsMenuOpen.set(false)',
+    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false)',
+    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false)',
   },
 })
 export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
@@ -80,10 +83,14 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly surfaceRef = viewChild<ElementRef<HTMLElement>>('surfaceEl');
   readonly zoom = signal(1);
   readonly zoomPercent = computed(() => Math.round(this.zoom() * 100));
+  readonly toolMode = signal<CanvasToolMode>('select');
   readonly widgetsMenuOpen = signal(false);
+  readonly sizeMenuOpen = signal(false);
+  readonly canvasSizePresets = BOARD_CANVAS_SIZE_PRESETS;
   private readonly panController = new BoardStagePanController(inject(NgZone), {
     getBoardSize: () => ({ width: this.boardWidth(), height: this.boardHeight() }),
     onZoomChange: (next) => this.zoom.set(next),
+    onToolModeChange: (mode) => this.toolMode.set(mode),
   });
   private lastAnchoredNoteId: string | null = null;
   readonly isDraggingCard = signal(false);
@@ -112,6 +119,8 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly canUndoDelete = input(false);
 
   readonly canvasClick = output<ComposerPoint>();
+  readonly createNoteInStack = output<StackCreateNoteRequest>();
+  readonly boardSizeChange = output<{ width: number; height: number }>();
   readonly undoDelete = output<void>();
   readonly uploadBoardFiles = output<BoardAttachmentUploadEvent>();
   readonly updateBoardAttachment = output<{ id: string; patch: UpdateBoardAttachmentInput }>();
@@ -169,8 +178,18 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   });
 
   readonly hasAllNotesStack = computed(() => this.activeTab().widgets.some((w) => w.kind === 'ALL_NOTES_STACK'));
+  readonly hasMediaGallery = computed(() => this.activeTab().widgets.some((w) => w.kind === 'MEDIA_GALLERY'));
   readonly hasFilesWidget = computed(() => this.activeTab().widgets.some((w) => w.kind === 'FILES_BOARD'));
   readonly hasTrashWidget = computed(() => this.activeTab().widgets.some((w) => w.kind === 'TRASH'));
+  readonly manualStackedNoteIds = computed(() => {
+    const out = new Set<string>();
+    for (const w of this.activeTab().widgets) {
+      if (w.kind === 'MANUAL_STACK' && w.noteIds?.length) {
+        for (const id of w.noteIds) out.add(id);
+      }
+    }
+    return Array.from(out);
+  });
 
   constructor() {
     effect(() => {
@@ -216,9 +235,43 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
     this.panController.fitToViewport();
   }
 
+  setToolMode(mode: CanvasToolMode): void {
+    this.toolMode.set(mode);
+    this.panController.setToolMode(mode);
+  }
+
   toggleWidgetsMenu(event: MouseEvent): void {
     event.stopPropagation();
+    this.sizeMenuOpen.set(false);
     this.widgetsMenuOpen.update((v) => !v);
+  }
+
+  toggleSizeMenu(event: MouseEvent): void {
+    event.stopPropagation();
+    this.widgetsMenuOpen.set(false);
+    this.sizeMenuOpen.update((v) => !v);
+  }
+
+  pickBoardSize(width: number, height: number): void {
+    this.sizeMenuOpen.set(false);
+    if (width === this.boardWidth() && height === this.boardHeight()) return;
+    this.boardSizeChange.emit({ width, height });
+  }
+
+  createNoteAtCenter(): void {
+    const cx = Math.round(this.boardWidth() / 2);
+    const cy = Math.round(this.boardHeight() / 2);
+    const clamped = clampNotePosition({ x: cx, y: cy, boardWidth: this.boardWidth(), boardHeight: this.boardHeight() });
+    this.canvasClick.emit({
+      x: clamped.x,
+      y: clamped.y,
+      clientX: Math.round(window.innerWidth / 2),
+      clientY: Math.max(180, Math.round(window.innerHeight / 2) - 120),
+    });
+  }
+
+  onWidgetCreateNote(req: StackCreateNoteRequest): void {
+    this.createNoteInStack.emit({ ...req, source: 'simple-board', simpleBoardId: this.activeTab().id });
   }
 
   centerOnNote(note: BoardNoteView): void {
@@ -243,53 +296,62 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
     this.canvasClick.emit({ x: clamped.x, y: clamped.y, clientX: event.clientX, clientY: event.clientY });
   }
 
-  addWidget(kind: 'ALL_NOTES_STACK' | 'FILTER_STACK' | 'TOP_LIKED_STACK' | 'FILES_BOARD' | 'TRASH'): void {
+  addWidget(kind: BoardDesktopWidgetKind): void {
     const tab = this.activeTab();
     if (
       (kind === 'ALL_NOTES_STACK' && this.hasAllNotesStack()) ||
+      (kind === 'MEDIA_GALLERY' && this.hasMediaGallery()) ||
       (kind === 'FILES_BOARD' && this.hasFilesWidget()) ||
       (kind === 'TRASH' && this.hasTrashWidget())
     ) {
-      this.toast.success('Этот виджет уже открыт на Simple Board');
+      this.toast.success('Этот виджет уже открыт в этой коллекции');
       return;
     }
-    if (tab.widgets.length >= 8) {
-      this.toast.error('На одной Simple Board можно держать до 8 виджетов');
+    if (tab.widgets.length >= 16) {
+      this.toast.error('На одном холсте коллекции можно держать до 16 виджетов');
       return;
     }
     const prefix =
       kind === 'ALL_NOTES_STACK'
         ? 'all'
-        : kind === 'TOP_LIKED_STACK'
-          ? 'top'
-          : kind === 'FILES_BOARD'
-            ? 'files'
-            : kind === 'TRASH'
-              ? 'trash'
-              : 'flt';
+        : kind === 'MANUAL_STACK'
+          ? 'man'
+          : kind === 'MEDIA_GALLERY'
+            ? 'gal'
+            : kind === 'TOP_LIKED_STACK'
+              ? 'top'
+              : kind === 'FILES_BOARD'
+                ? 'files'
+                : kind === 'TRASH'
+                  ? 'trash'
+                  : 'flt';
     const title =
       kind === 'ALL_NOTES_STACK'
-        ? 'Все Notes'
-        : kind === 'TOP_LIKED_STACK'
-          ? 'Топ по лайкам'
-          : kind === 'FILES_BOARD'
-            ? 'Файлы доски'
-            : kind === 'TRASH'
-              ? 'Корзина'
-              : 'Стек по фильтру';
+        ? 'Общая стопка'
+        : kind === 'MANUAL_STACK'
+          ? `Простая стопка ${tab.widgets.filter((w) => w.kind === 'MANUAL_STACK').length + 1}`
+          : kind === 'MEDIA_GALLERY'
+            ? 'Галерея медиа'
+            : kind === 'TOP_LIKED_STACK'
+              ? 'Топ по лайкам'
+              : kind === 'FILES_BOARD'
+                ? 'Файлы доски'
+                : kind === 'TRASH'
+                  ? 'Корзина'
+                  : 'Стек по фильтру';
     const id = `${prefix}-${Date.now().toString(36)}`;
-    const width = kind === 'TRASH' ? 260 : kind === 'FILES_BOARD' ? 350 : 292;
+    const width = kind === 'TRASH' ? 260 : kind === 'FILES_BOARD' ? 350 : 300;
     const midX = Math.round(this.boardWidth() / 2);
     const halfView = typeof window !== 'undefined' ? Math.max(260, Math.floor(window.innerWidth / 2) - 24) : 460;
     const minVisX = midX - halfView + Math.round(width / 2) + 8;
     const maxVisX = midX + halfView - Math.round(width / 2) - 8;
     const colXs = [
-      Math.max(minVisX, midX - 280),
+      Math.max(minVisX, midX - 310),
       midX,
-      Math.min(maxVisX, midX + 280),
+      Math.min(maxVisX, midX + 310),
     ];
     const slotX = colXs[tab.widgets.length % colXs.length];
-    const slotY = 500 + Math.floor(tab.widgets.length / colXs.length) * 240;
+    const slotY = Math.round(this.boardHeight() / 2) + (Math.floor(tab.widgets.length / colXs.length) % 3) * 240 - 60;
     const pos = clampNotePosition({
       x: Math.max(minVisX, Math.min(maxVisX, slotX)),
       y: slotY,
@@ -297,7 +359,16 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
       boardHeight: this.boardHeight(),
       noteWidth: width,
     });
-    const created: BoardDesktopWidget = { id, kind, title, x: pos.x, y: pos.y, width };
+    const created: BoardDesktopWidget = {
+      id,
+      kind,
+      title,
+      x: pos.x,
+      y: pos.y,
+      width,
+      ...(kind === 'MANUAL_STACK' ? { noteIds: [] } : {}),
+    };
+    this.activeWidgetId.set(id);
     this.simpleBoardWidgetsChange.emit({ simpleBoardId: tab.id, widgets: [...tab.widgets, created] });
   }
 
@@ -372,16 +443,32 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
 
   onNoteMoved(note: BoardNoteView, event: { x: number; y: number; clientX?: number; clientY?: number }): void {
     this.dropTargetWidgetId.set(null);
+    const tab = this.activeTab();
     const hitStack =
       event.clientX !== undefined && event.clientY !== undefined
         ? findStackDropIdAtPoint(event.clientX, event.clientY)
-        : findDropStackWidgetAt(this.activeTab().widgets, event.x, event.y);
+        : findDropStackWidgetAt(tab.widgets, event.x, event.y);
     if (this.canPin() && hitStack) {
-      this.toggleSimpleBoardPin.emit({ note, simpleBoardId: this.activeTab().id });
-      this.toast.success('Заметка убрана в стопку');
+      const targetWidget = tab.widgets.find((w) => w.id === hitStack);
+      if (targetWidget?.kind === 'MANUAL_STACK') {
+        const ids = targetWidget.noteIds ?? [];
+        if (!ids.includes(note.id)) {
+          this.simpleBoardWidgetsChange.emit({
+            simpleBoardId: tab.id,
+            widgets: tab.widgets.map((w) =>
+              w.id === targetWidget.id ? { ...w, noteIds: [note.id, ...ids] } : w,
+            ),
+          });
+        }
+        this.toggleSimpleBoardPin.emit({ note, simpleBoardId: tab.id });
+        this.toast.success(`Сложено в стопку «${targetWidget.title}»`);
+        return;
+      }
+      this.toggleSimpleBoardPin.emit({ note, simpleBoardId: tab.id });
+      this.toast.success('Заметка убрана в общую стопку');
       return;
     }
-    this.simpleBoardNoteMoved.emit({ simpleBoardId: this.activeTab().id, note, x: event.x, y: event.y });
+    this.simpleBoardNoteMoved.emit({ simpleBoardId: tab.id, note, x: event.x, y: event.y });
   }
 
   stashAllNotes(): void {

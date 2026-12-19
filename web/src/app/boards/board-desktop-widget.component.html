@@ -5,13 +5,17 @@
   [class.is-trash-hover]="widget().kind === 'TRASH' && dnd?.isHoveredTrash(widget().id)"
   [class.dwidget--sized]="effectiveHeight() !== null"
   [attr.data-drop-trash-id]="widget().kind === 'TRASH' ? widget().id : null"
-  [attr.data-stack-drop-id]="(widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK') ? widget().id : null"
+  [attr.data-stack-drop-id]="acceptsNoteDrop() ? widget().id : null"
   [style.width.px]="effectiveWidth()"
   [style.height.px]="effectiveHeight()"
 >
   @if (dropHighlight()) {
     <div class="dwidget__drop-hint" aria-hidden="true">
-      📥 Отпустите, чтобы убрать в стопку
+      @if (widget().kind === 'MANUAL_STACK') {
+        📦 Отпустите, чтобы сложить в «{{ widget().title }}»
+      } @else {
+        📥 Отпустите, чтобы убрать в общую стопку
+      }
     </div>
   } @else if (widget().kind === 'TRASH' && dnd?.isHoveredTrash(widget().id)) {
     <div class="dwidget__drop-hint dwidget__drop-hint--trash" aria-hidden="true">
@@ -27,6 +31,7 @@
       @switch (widget().kind) {
         @case ('ALL_NOTES_STACK') { 📚 }
         @case ('FILTER_STACK') { 🗂️ }
+        @case ('MANUAL_STACK') { 📦 }
         @case ('TOP_LIKED_STACK') { 🏆 }
         @case ('MEDIA_GALLERY') { 🖼️ }
         @case ('FILES_BOARD') { 📎 }
@@ -36,13 +41,41 @@
     </span>
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5">
-        <h3 class="font-display truncate text-[12px] font-bold leading-tight">{{ widget().title }}</h3>
+        @if (editingTitle()) {
+          <input
+            type="text"
+            class="dwidget__title-input"
+            data-no-drag
+            [value]="draftTitle()"
+            (input)="draftTitle.set($any($event.target).value)"
+            (blur)="commitRenameTitle()"
+            (keydown.enter)="commitRenameTitle()"
+            (keydown.escape)="editingTitle.set(false)"
+            maxlength="64"
+            autofocus
+          />
+        } @else {
+          <h3
+            class="font-display truncate text-[12px] font-bold leading-tight"
+            (dblclick)="startRenameTitle()"
+            [title]="canManage() ? 'Двойной клик — переименовать' : widget().title"
+          >
+            {{ widget().title }}
+          </h3>
+        }
         @if (freshCount() > 0) {
           <span class="dwidget__fresh" title="Новые сообщения в стопке">+{{ freshCount() }}</span>
         }
       </div>
-      @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK' || widget().kind === 'TOP_LIKED_STACK') {
-        <p class="text-[10px] opacity-70">{{ stackNotes().length }} сообщений в стопке</p>
+      @if (isStackKind()) {
+        <p class="flex items-center gap-1.5 text-[10px] opacity-70">
+          <span>{{ stackNotes().length }} сообщений</span>
+          @if (isReadOnlyStack()) {
+            <span class="dwidget__ro-badge" title="Живая стопка по фильтру — только чтение, на стол не выносится">📡 чтение</span>
+          } @else if (widget().kind === 'MANUAL_STACK') {
+            <span class="dwidget__ro-badge">ручная</span>
+          }
+        </p>
       } @else if (widget().kind === 'MEDIA_GALLERY') {
         <p class="text-[10px] opacity-70">{{ galleryEntries().length }} медиа-элементов</p>
       } @else if (widget().kind === 'FILES_BOARD') {
@@ -54,6 +87,18 @@
       }
     </div>
 
+    @if (canManage() && (widget().kind === 'MANUAL_STACK' || widget().kind === 'FILTER_STACK') && !editingTitle()) {
+      <button
+        type="button"
+        class="dwidget__close"
+        data-no-drag
+        (click)="$event.stopPropagation(); startRenameTitle()"
+        title="Переименовать стопку"
+        aria-label="Переименовать стопку"
+      >
+        ✎
+      </button>
+    }
     @if (canManage()) {
       <button
         type="button"
@@ -68,28 +113,46 @@
     }
   </header>
 
-  @if (widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'FILTER_STACK' || widget().kind === 'TOP_LIKED_STACK') {
+  @if (isStackKind()) {
     <div class="dwidget__body board-scroll--compact">
       @if (widget().kind === 'FILTER_STACK') {
-        <div class="mb-2 flex items-center gap-1.5" data-no-drag>
-          @if (presets().length) {
-            <select class="dwidget__select flex-1" [value]="widget().presetId || ''" (change)="onPresetSelect($event)" aria-label="Пресет фильтра">
-              <option value="">По тегу / все сообщения</option>
-              @for (preset of presets(); track preset.id) {
-                <option [value]="preset.id">{{ preset.icon }} {{ preset.name }}</option>
-              }
-            </select>
-          }
-          @if (!widget().presetId) {
-            <input
-              type="text"
-              class="dwidget__select flex-1"
-              placeholder="#тег фильтра…"
-              [value]="widget().criteria?.tag || ''"
-              (change)="onTagFilterInput($event)"
-              aria-label="Тег фильтра стопки"
-            />
-          }
+        <div class="mb-2 flex flex-col gap-1" data-no-drag>
+          <div class="flex items-center gap-1.5">
+            @if (presets().length) {
+              <select class="dwidget__select flex-1" [value]="widget().presetId || ''" (change)="onPresetSelect($event)" aria-label="Пресет фильтра">
+                <option value="">По хештегам…</option>
+                @for (preset of presets(); track preset.id) {
+                  <option [value]="preset.id">{{ preset.icon }} {{ preset.name }}</option>
+                }
+              </select>
+            }
+            @if (!widget().presetId) {
+              <input
+                type="text"
+                class="dwidget__select flex-1"
+                placeholder="#тег1 #тег2 -#исключить"
+                [value]="filterExpressionText()"
+                (change)="onTagFilterInput($event)"
+                (keydown.enter)="$any($event.target).blur()"
+                title="Укажите #хештеги (и -#тег для исключения пересечений)"
+                aria-label="Теги фильтра стопки"
+              />
+            }
+          </div>
+        </div>
+      } @else if (widget().kind === 'ALL_NOTES_STACK' && manualStackedNoteIds().length > 0 && canManage()) {
+        <div class="mb-1.5 flex items-center justify-between gap-1 text-[10px]" data-no-drag>
+          <span class="opacity-65">В простых стопках: {{ manualStackedNoteIds().length }}</span>
+          <button
+            type="button"
+            class="dwidget__btn"
+            [class.dwidget__btn--accent]="widget().hideStacked"
+            [class.is-active]="widget().hideStacked"
+            (click)="toggleHideStacked()"
+            title="Скрывать сообщения, которые уже сложены в простые стопки"
+          >
+            {{ widget().hideStacked ? '✓ Неразобранные' : 'Показать все' }}
+          </button>
         </div>
       }
 
@@ -103,9 +166,9 @@
           }
           <div
             class="dwidget__stack-front"
-            [class.cursor-grab]="canManage()"
+            [class.cursor-grab]="canManage() && !isReadOnlyStack()"
             (pointerdown)="onStackCardPointerDown($event, note)"
-            [title]="canManage() ? 'Потяните карточку, чтобы вынести на рабочий стол' : ''"
+            [title]="isReadOnlyStack() ? 'Живой стек по фильтру (только чтение)' : (canManage() ? 'Потяните карточку, чтобы вынести на рабочий стол' : '')"
           >
             <app-board-note-card
               [note]="note"
@@ -148,7 +211,17 @@
           >
             📁 Папка
           </button>
-          @if (hideNotes()) {
+          @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK')) {
+            <button
+              type="button"
+              class="dwidget__btn dwidget__btn--create"
+              (click)="emitCreateNoteInStack()"
+              [title]="widget().kind === 'FILTER_STACK' ? 'Создать сообщение с хештегами этой стопки' : 'Создать сообщение прямо в эту стопку'"
+            >
+              ＋ Создать
+            </button>
+          }
+          @if (hideNotes() && !isReadOnlyStack()) {
             <button
               type="button"
               class="dwidget__btn dwidget__btn--accent"
@@ -161,7 +234,27 @@
           }
         </footer>
       } @else {
-        <p class="dwidget__empty">В этой стопке пока пусто</p>
+        <div class="dwidget__empty">
+          <p>
+            @if (widget().kind === 'MANUAL_STACK') {
+              Перетащите сюда карточку или создайте сообщение
+            } @else if (widget().kind === 'FILTER_STACK') {
+              Под фильтр пока ничего не попало
+            } @else {
+              В этой стопке пока пусто
+            }
+          </p>
+          @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK')) {
+            <button
+              type="button"
+              class="dwidget__btn dwidget__btn--create mt-2"
+              data-no-drag
+              (click)="emitCreateNoteInStack()"
+            >
+              ＋ Создать сообщение
+            </button>
+          }
+        </div>
       }
     </div>
   } @else if (widget().kind === 'MEDIA_GALLERY') {

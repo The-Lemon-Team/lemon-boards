@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  BOARD_CANVAS_SIZE_PRESETS,
   BoardCrossRefView,
   BoardDesktopConfig,
   BoardDesktopWidget,
@@ -29,7 +30,7 @@ import {
 } from '@lemon/boards-sdk';
 import { BoardDragDirective } from '../core/board-drag.directive';
 import { findStackDropIdAtPoint, resolveSlotNearWidget } from '../core/board-columns.utils';
-import { BoardStagePanController } from '../core/board-stage-pan';
+import { BoardStagePanController, CanvasToolMode } from '../core/board-stage-pan';
 import { boardStyleVars } from '../core/board-style.utils';
 import { ToastService } from '../core/toast.service';
 import { HorizontalDayTimeSnapshot } from '../core/horizontal-daytime.service';
@@ -37,6 +38,7 @@ import { BoardSceneryComponent } from '../shared/board-scenery.component';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import {
   BoardDesktopWidgetComponent,
+  StackCreateNoteRequest,
   StackFolderOpenRequest,
   StackNoteDropOutEvent,
 } from './board-desktop-widget.component';
@@ -60,8 +62,8 @@ const DESKTOP_CLEARANCE_Y = 190;
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-desktop-view.component.html',
   host: {
-    '(document:click)': 'widgetsMenuOpen.set(false)',
-    '(document:keydown.escape)': 'widgetsMenuOpen.set(false)',
+    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false)',
+    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false)',
   },
 })
 export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
@@ -92,6 +94,9 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly canUndoDelete = input(false);
 
   readonly desktopConfigChange = output<Partial<BoardDesktopConfig>>();
+  readonly boardSizeChange = output<{ width: number; height: number }>();
+  readonly createNoteInStack = output<StackCreateNoteRequest>();
+  readonly addNoteAtCenter = output<void>();
   readonly undoDelete = output<void>();
   readonly uploadBoardFiles = output<BoardAttachmentUploadEvent>();
   readonly updateBoardAttachment = output<{ id: string; patch: UpdateBoardAttachmentInput }>();
@@ -130,13 +135,25 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly activeWidgetId = signal<string | null>(null);
   readonly zoom = signal(1);
   readonly zoomPercent = computed(() => Math.round(this.zoom() * 100));
+  readonly toolMode = signal<CanvasToolMode>('select');
   readonly widgetsMenuOpen = signal(false);
+  readonly sizeMenuOpen = signal(false);
+  readonly canvasSizePresets = BOARD_CANVAS_SIZE_PRESETS;
 
   readonly hasAllNotesStack = computed(() => this.widgets().some((w) => w.kind === 'ALL_NOTES_STACK'));
   readonly hasMediaGallery = computed(() => this.widgets().some((w) => w.kind === 'MEDIA_GALLERY'));
   readonly hasWeatherSatellite = computed(() => this.widgets().some((w) => w.kind === 'WEATHER_SATELLITE'));
   readonly hasFilesWidget = computed(() => this.widgets().some((w) => w.kind === 'FILES_BOARD'));
   readonly hasTrashWidget = computed(() => this.widgets().some((w) => w.kind === 'TRASH'));
+  readonly manualStackedNoteIds = computed(() => {
+    const out = new Set<string>();
+    for (const w of this.widgets()) {
+      if (w.kind === 'MANUAL_STACK' && w.noteIds?.length) {
+        for (const id of w.noteIds) out.add(id);
+      }
+    }
+    return Array.from(out);
+  });
 
   readonly visibleDesktopNotes = computed(() => {
     const visible = this.notes();
@@ -148,6 +165,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   private readonly pan = new BoardStagePanController(this.ngZone, {
     getBoardSize: () => ({ width: this.boardWidth(), height: this.boardHeight() }),
     onZoomChange: (next) => this.zoom.set(next),
+    onToolModeChange: (mode) => this.toolMode.set(mode),
   });
 
   constructor() {
@@ -187,9 +205,31 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     this.pan.fitToViewport();
   }
 
+  setToolMode(mode: CanvasToolMode): void {
+    this.toolMode.set(mode);
+    this.pan.setToolMode(mode);
+  }
+
   toggleWidgetsMenu(event: MouseEvent): void {
     event.stopPropagation();
+    this.sizeMenuOpen.set(false);
     this.widgetsMenuOpen.update((v) => !v);
+  }
+
+  toggleSizeMenu(event: MouseEvent): void {
+    event.stopPropagation();
+    this.widgetsMenuOpen.set(false);
+    this.sizeMenuOpen.update((v) => !v);
+  }
+
+  pickBoardSize(width: number, height: number): void {
+    this.sizeMenuOpen.set(false);
+    if (width === this.boardWidth() && height === this.boardHeight()) return;
+    this.boardSizeChange.emit({ width, height });
+  }
+
+  onWidgetCreateNote(req: StackCreateNoteRequest): void {
+    this.createNoteInStack.emit({ ...req, source: 'desktop' });
   }
 
   toggleHideNotes(): void {
@@ -231,7 +271,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
 
   addWidget(kind: BoardDesktopWidgetKind): void {
     const existing = this.widgets();
-    if (kind !== 'FILTER_STACK' && existing.some((w) => w.kind === kind)) {
+    if (kind !== 'FILTER_STACK' && kind !== 'MANUAL_STACK' && existing.some((w) => w.kind === kind)) {
       const current = existing.find((w) => w.kind === kind);
       if (current) this.activeWidgetId.set(current.id);
       this.toast.success('Этот виджет уже открыт на рабочем столе');
@@ -275,8 +315,9 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       noteWidth: width,
     });
     const widgetTitles: Record<BoardDesktopWidgetKind, string> = {
-      ALL_NOTES_STACK: 'Все Notes',
+      ALL_NOTES_STACK: 'Общая стопка',
       FILTER_STACK: 'Стек по фильтру',
+      MANUAL_STACK: `Простая стопка ${existing.filter((w) => w.kind === 'MANUAL_STACK').length + 1}`,
       TOP_LIKED_STACK: 'Топ по лайкам',
       MEDIA_GALLERY: 'Галерея медиа',
       WEATHER_SATELLITE: 'Спутник погоды',
@@ -294,6 +335,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       height: null,
       presetId: kind === 'FILTER_STACK' ? this.filterPresets()[0]?.id ?? null : null,
       criteria: null,
+      ...(kind === 'MANUAL_STACK' ? { noteIds: [] } : {}),
       location: this.weatherLocation(),
     };
   }
@@ -397,6 +439,25 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
           ? findStackDropIdAtPoint(pos.clientX, pos.clientY)
           : this.findDropStackWidget(pos.x, pos.y)?.id ?? null;
       if (targetId) {
+        const targetWidget = this.widgets().find((w) => w.id === targetId);
+        if (targetWidget?.kind === 'MANUAL_STACK') {
+          const ids = targetWidget.noteIds ?? [];
+          const nextWidgets = ids.includes(note.id)
+            ? this.widgets()
+            : this.widgets().map((w) => (w.id === targetWidget.id ? { ...w, noteIds: [note.id, ...ids] } : w));
+          const remainingIds = this.hideNotes()
+            ? this.config().pinnedNoteIds.filter((id) => id !== note.id)
+            : this.visibleDesktopNotes()
+                .filter((item) => item.id !== note.id)
+                .map((item) => item.id);
+          this.desktopConfigChange.emit({
+            hideNotes: true,
+            pinnedNoteIds: remainingIds,
+            widgets: nextWidgets,
+          });
+          this.toast.success(`Сложено в стопку «${targetWidget.title}»`);
+          return;
+        }
         this.stashNoteToStack(note);
         return;
       }
@@ -406,7 +467,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
 
   private findDropStackWidget(x: number, y: number): BoardDesktopWidget | null {
     for (const w of this.widgets()) {
-      if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'FILTER_STACK') continue;
+      if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'MANUAL_STACK') continue;
       const half = w.width / 2;
       const height = w.height ?? 360;
       if (x >= w.x - half && x <= w.x + half && y >= w.y - height && y <= w.y + 24) {

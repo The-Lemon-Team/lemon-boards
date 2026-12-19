@@ -11,7 +11,7 @@
       <div class="min-w-0 flex-1">
         <h2 id="board-settings-title" class="font-display board-settings__title">Настройки доски</h2>
         <p class="board-settings__subtitle">
-          Стиль, приватность, доступ агентов и привязка к Lemon Seasons.
+          Стиль, приватность, участники и доступ AI-агентов.
         </p>
       </div>
       <button type="button" class="board-settings__close" (click)="closed.emit()" aria-label="Закрыть">
@@ -95,7 +95,7 @@
               type="number"
               class="bs-input bs-input--xs"
               min="720"
-              max="4096"
+              max="8192"
               [value]="width()"
               (input)="setWidth($event)"
             />
@@ -106,7 +106,7 @@
               type="number"
               class="bs-input bs-input--xs"
               min="480"
-              max="2400"
+              max="5120"
               [value]="height()"
               (input)="setHeight($event)"
             />
@@ -161,6 +161,7 @@
           </label>
         </div>
       </section>
+      @if (!seasons()?.disabled || board().seasonsEnabled) {
       <section>
         <p class="bs-section-title">Интеграции</p>
         <div class="mt-1 space-y-2">
@@ -210,6 +211,7 @@
           </div>
         </div>
       </section>
+      }
       <section>
         <p class="bs-section-title">Участники</p>
         <div class="bs-member-list mt-1">

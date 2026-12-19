@@ -4,8 +4,10 @@ import {
   BoardCrossRefView,
   BoardDesktopWidget,
   BoardFilterPreset,
+  BoardFilterPresetCriteria,
   BoardNoteMedia,
   BoardNoteView,
+  NoteStyle,
   SimpleBoardTab,
   UpdateBoardAttachmentInput,
   clamp,
@@ -38,6 +40,49 @@ export interface StackFolderOpenRequest {
   simpleBoardId?: string;
 }
 
+export interface StackCreateNoteRequest {
+  widgetId: string;
+  widgetKind: BoardDesktopWidget['kind'];
+  widgetTitle: string;
+  tags: string[];
+  style?: NoteStyle | null;
+  actorId?: string | null;
+  source?: 'desktop' | 'simple-board';
+  simpleBoardId?: string;
+}
+
+function parseStackFilterExpression(raw: string): { tags: string[]; excludeTags: string[] } {
+  const tags: string[] = [];
+  const excludeTags: string[] = [];
+  const seenPos = new Set<string>();
+  const seenNeg = new Set<string>();
+  for (const part of raw.split(/[\s,;]+/)) {
+    const token = part.trim();
+    if (!token) continue;
+    if (token.startsWith('-') || token.startsWith('!')) {
+      const clean = token.slice(1).replace(/^#+/, '').trim();
+      if (clean && !seenNeg.has(clean.toLowerCase())) {
+        seenNeg.add(clean.toLowerCase());
+        excludeTags.push(clean);
+      }
+    } else {
+      const clean = token.replace(/^#+/, '').trim();
+      if (clean && !seenPos.has(clean.toLowerCase())) {
+        seenPos.add(clean.toLowerCase());
+        tags.push(clean);
+      }
+    }
+  }
+  return { tags: tags.slice(0, 8), excludeTags: excludeTags.slice(0, 8) };
+}
+
+function formatStackFilterExpression(criteria?: BoardFilterPresetCriteria | null): string {
+  if (!criteria) return '';
+  const pos = Array.from(new Set([...(criteria.tags ?? []), ...(criteria.tag ? [criteria.tag] : [])]));
+  const neg = criteria.excludeTags ?? [];
+  return [...pos.map((t) => `#${t}`), ...neg.map((t) => `-#${t}`)].join(' ');
+}
+
 const NO_STACK_DRAG_SELECTOR = 'button, a, input, textarea, select, video, audio, [data-no-drag]';
 
 @Component({
@@ -58,6 +103,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly busy = input(false);
   readonly presets = input<BoardFilterPreset[]>([]);
   readonly pinnedNoteIds = input<string[]>([]);
+  readonly manualStackedNoteIds = input<string[]>([]);
   readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly liveNewNoteIds = input<string[]>([]);
   readonly hideNotes = input(false);
@@ -75,6 +121,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly toggleNoteOnDesktop = output<BoardNoteView>();
   readonly placeNoteAtClientPoint = output<StackNoteDropOutEvent>();
   readonly openFolderModal = output<StackFolderOpenRequest>();
+  readonly createNoteInStack = output<StackCreateNoteRequest>();
   readonly openModal = output<TimelineInspectRequest>();
   readonly acknowledgeNotes = output<string[]>();
   readonly edit = output<BoardNoteView>();
@@ -95,6 +142,8 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly thumbFailedIds = signal<Record<string, boolean>>({});
   readonly resizeWidth = signal<number | null>(null);
   readonly resizeHeight = signal<number | null>(null);
+  readonly editingTitle = signal(false);
+  readonly draftTitle = signal('');
 
   readonly effectiveWidth = computed(() => this.resizeWidth() ?? this.widget().width);
   readonly effectiveHeight = computed(() => this.resizeHeight() ?? this.widget().height ?? null);
@@ -105,12 +154,61 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     return this.presets().find((p) => p.id === presetId) ?? null;
   });
 
+  readonly isStackKind = computed(() => {
+    const k = this.widget().kind;
+    return k === 'ALL_NOTES_STACK' || k === 'FILTER_STACK' || k === 'MANUAL_STACK' || k === 'TOP_LIKED_STACK';
+  });
+
+  readonly activeFilterCriteria = computed<BoardFilterPresetCriteria | null>(() => {
+    const w = this.widget();
+    if (w.kind !== 'FILTER_STACK') return null;
+    return this.activePreset()?.criteria ?? w.criteria ?? null;
+  });
+
+  readonly hasActiveFilter = computed(() => {
+    const c = this.activeFilterCriteria();
+    if (!c) return false;
+    return Boolean(
+      c.tag ||
+        (c.tags && c.tags.length) ||
+        (c.excludeTags && c.excludeTags.length) ||
+        c.actorId ||
+        c.style ||
+        c.pinnedOnly ||
+        c.favoriteOnly ||
+        c.search,
+    );
+  });
+
+  /** Active filter stacks are read-only live feeds: cards cannot be dragged out onto the canvas. */
+  readonly isReadOnlyStack = computed(() => this.widget().kind === 'FILTER_STACK');
+
+  /** Only general stack and manual stacks accept dropping cards from the canvas. */
+  readonly acceptsNoteDrop = computed(() => {
+    const k = this.widget().kind;
+    return k === 'ALL_NOTES_STACK' || k === 'MANUAL_STACK';
+  });
+
+  readonly filterExpressionText = computed(() => formatStackFilterExpression(this.widget().criteria));
+
   readonly stackNotes = computed(() => {
     const w = this.widget();
     const base = this.notes().filter((n) => !n.hiddenAt);
     const ordered = [...base].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     if (w.kind === 'ALL_NOTES_STACK') {
+      if (w.hideStacked) {
+        const stacked = new Set(this.manualStackedNoteIds());
+        if (stacked.size > 0) {
+          return ordered.filter((n) => !stacked.has(n.id));
+        }
+      }
       return ordered;
+    }
+    if (w.kind === 'MANUAL_STACK') {
+      const ids = w.noteIds ?? [];
+      if (!ids.length) return [];
+      const byId = new Map(base.map((n) => [n.id, n]));
+      return ids.map((id) => byId.get(id)).filter((n): n is BoardNoteView => Boolean(n));
     }
     if (w.kind === 'TOP_LIKED_STACK') {
       let liked = base.filter((n) => n.likesCount > 0);
@@ -134,16 +232,14 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
       );
     }
     if (w.kind === 'FILTER_STACK') {
-      const preset = this.activePreset();
-      const criteria = preset?.criteria ?? w.criteria;
+      const criteria = this.activeFilterCriteria();
       return criteria ? filterNotesByCriteria(ordered, criteria) : ordered;
     }
     return ordered;
   });
 
   readonly freshCount = computed(() => {
-    const w = this.widget();
-    if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'FILTER_STACK' && w.kind !== 'TOP_LIKED_STACK') return 0;
+    if (!this.isStackKind()) return 0;
     const newIds = this.liveNewNoteIds();
     if (!newIds.length) return 0;
     const set = new Set(newIds);
@@ -258,14 +354,63 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   }
 
   onTagFilterInput(event: Event): void {
-    const raw = (event.target as HTMLInputElement).value.trim().replace(/^#+/, '');
+    const raw = (event.target as HTMLInputElement).value.trim();
+    const { tags, excludeTags } = parseStackFilterExpression(raw);
     this.activeIndex.set(0);
+    const hasCriteria = tags.length > 0 || excludeTags.length > 0;
+    const nextTitle = tags.length
+      ? tags.map((t) => `#${t}`).join(' ')
+      : excludeTags.length
+        ? `Без ${excludeTags.map((t) => `#${t}`).join(' ')}`
+        : 'Стек по фильтру';
     this.updateWidget.emit({
       id: this.widget().id,
       presetId: null,
-      criteria: raw ? { tag: raw } : null,
-      title: raw ? `#${raw}` : 'Стек по фильтру',
+      criteria: hasCriteria
+        ? {
+            tag: tags[0] ?? null,
+            tags,
+            excludeTags,
+          }
+        : null,
+      title: nextTitle,
     });
+  }
+
+  emitCreateNoteInStack(): void {
+    const w = this.widget();
+    const c = this.activeFilterCriteria();
+    const tags = c
+      ? Array.from(new Set([...(c.tags ?? []), ...(c.tag ? [c.tag] : [])]))
+      : [];
+    this.createNoteInStack.emit({
+      widgetId: w.id,
+      widgetKind: w.kind,
+      widgetTitle: w.title,
+      tags,
+      style: c?.style ?? null,
+      actorId: c?.actorId ?? null,
+    });
+  }
+
+  toggleHideStacked(): void {
+    const w = this.widget();
+    this.activeIndex.set(0);
+    this.updateWidget.emit({ id: w.id, hideStacked: !w.hideStacked });
+  }
+
+  startRenameTitle(): void {
+    if (!this.canManage()) return;
+    this.draftTitle.set(this.widget().title);
+    this.editingTitle.set(true);
+  }
+
+  commitRenameTitle(): void {
+    const clean = this.draftTitle().trim().slice(0, 64);
+    this.editingTitle.set(false);
+    if (clean && clean !== this.widget().title) {
+      this.updateWidget.emit({ id: this.widget().id, title: clean });
+    }
   }
 
   onResizePointerDown(event: PointerEvent): void {
@@ -340,7 +485,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   }
 
   onStackCardPointerDown(event: PointerEvent, note: BoardNoteView): void {
-    if (event.button !== 0 || !this.canManage()) return;
+    if (event.button !== 0 || !this.canManage() || this.isReadOnlyStack()) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest(NO_STACK_DRAG_SELECTOR)) return;
 

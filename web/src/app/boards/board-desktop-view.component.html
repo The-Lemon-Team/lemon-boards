@@ -34,12 +34,15 @@
     >
       <div
         #desktopSurface
-        class="board-surface board-surface--full"
+        class="board-surface board-surface--full board-surface--miro board-surface--pattern-{{ pattern() }}"
         [style.width.px]="boardWidth()"
         [style.height.px]="boardHeight()"
         [style]="styleVars()"
         [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'"
       >
+        <div class="board-surface__world-badge" aria-hidden="true">
+          🖥️ Рабочий стол · {{ boardWidth() }} × {{ boardHeight() }}
+        </div>
         @for (widget of widgets(); track widget.id; let idx = $index) {
           <div
             class="note-anchor desktop-widget-anchor"
@@ -56,11 +59,12 @@
           >
             <app-board-desktop-widget
               [widget]="widget"
-              [notes]="widget.kind === 'ALL_NOTES_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
+              [notes]="widget.kind === 'ALL_NOTES_STACK' || widget.kind === 'MANUAL_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
               [boardAttachments]="board().attachments"
               [busy]="busy()"
               [presets]="filterPresets()"
               [pinnedNoteIds]="config().pinnedNoteIds"
+              [manualStackedNoteIds]="manualStackedNoteIds()"
               [simpleBoards]="simpleBoards()"
               [liveNewNoteIds]="liveNewNoteIds()"
               [hideNotes]="hideNotes()"
@@ -77,6 +81,7 @@
               (toggleNoteOnDesktop)="toggleNoteOnDesktop($event, widget)"
               (placeNoteAtClientPoint)="placeNoteFromStack($event)"
               (openFolderModal)="openFolderModal.emit($event)"
+              (createNoteInStack)="onWidgetCreateNote($event)"
               (acknowledgeNotes)="acknowledgeNotes.emit($event)"
               (openModal)="openModal.emit($event)"
               (edit)="noteEdit.emit($event)"
@@ -144,6 +149,102 @@
     </div>
   </div>
 
+  <aside class="miro-tool-dock" aria-label="Инструменты рабочего стола" data-no-drag>
+    <button
+      type="button"
+      class="miro-tool-btn"
+      [class.is-active]="toolMode() === 'select'"
+      (click)="setToolMode('select')"
+      title="Курсор / Выделение (V)"
+      aria-label="Курсор"
+    >
+      ↖
+    </button>
+    <button
+      type="button"
+      class="miro-tool-btn"
+      [class.is-active]="toolMode() === 'hand'"
+      (click)="setToolMode('hand')"
+      title="Рука / Перемещение холста (H или удерживайте Пробел)"
+      aria-label="Рука"
+    >
+      ✋
+    </button>
+    <span class="miro-tool-sep" aria-hidden="true"></span>
+    @if (canPost()) {
+      <button
+        type="button"
+        class="miro-tool-btn miro-tool-btn--primary"
+        (click)="addNoteAtCenter.emit()"
+        title="Создать сообщение (N)"
+        aria-label="Создать сообщение"
+      >
+        ＋
+      </button>
+    }
+    @if (canManage()) {
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasAllNotesStack()"
+        (click)="addWidget('ALL_NOTES_STACK')"
+        title="Общая стопка (Все сообщения доски)"
+        aria-label="Общая стопка"
+      >
+        📚
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        (click)="addWidget('FILTER_STACK')"
+        title="Добавить стопку-фильтр (живой поток по хештегам)"
+        aria-label="Стопка-фильтр"
+      >
+        🗂️
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        (click)="addWidget('MANUAL_STACK')"
+        title="Создать простую стопку (ручное складирование сообщений)"
+        aria-label="Простая стопка"
+      >
+        📦
+      </button>
+      <span class="miro-tool-sep" aria-hidden="true"></span>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasMediaGallery()"
+        (click)="addWidget('MEDIA_GALLERY')"
+        title="Галерея медиа"
+        aria-label="Галерея медиа"
+      >
+        🖼️
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasFilesWidget()"
+        (click)="addWidget('FILES_BOARD')"
+        title="Файлы доски"
+        aria-label="Файлы доски"
+      >
+        📎
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
+        [class.is-active]="hasTrashWidget()"
+        (click)="addWidget('TRASH')"
+        title="Корзина"
+        aria-label="Корзина"
+      >
+        🗑️
+      </button>
+    }
+  </aside>
+
   <div class="board-canvas-controls board-canvas-controls--capsule" data-no-drag>
     @if (canManage()) {
       @if (visibleDesktopNotes().length > 0) {
@@ -194,7 +295,7 @@
               (click)="addWidget('ALL_NOTES_STACK'); widgetsMenuOpen.set(false)"
             >
               <span>📚</span>
-              <span class="flex-1">Все Notes</span>
+              <span class="flex-1">Общая стопка (Все)</span>
               @if (hasAllNotesStack()) { <span class="text-[10px] opacity-65">✓</span> }
             </button>
             <button
@@ -203,7 +304,15 @@
               (click)="addWidget('FILTER_STACK'); widgetsMenuOpen.set(false)"
             >
               <span>🗂️</span>
-              <span class="flex-1">Стек по фильтру</span>
+              <span class="flex-1">Стопка с фильтром</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('MANUAL_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>📦</span>
+              <span class="flex-1">Простая стопка</span>
             </button>
             <button
               type="button"
@@ -241,6 +350,33 @@
               <span class="flex-1">Корзина</span>
               @if (hasTrashWidget()) { <span class="text-[10px] opacity-65">✓</span> }
             </button>
+          </div>
+        }
+      </div>
+
+      <div class="relative">
+        <button
+          type="button"
+          class="board-canvas-ctrl"
+          [class.is-active]="sizeMenuOpen()"
+          (click)="toggleSizeMenu($event)"
+          title="Изменить размер холста"
+        >
+          ⤢ {{ boardWidth() }}×{{ boardHeight() }}
+        </button>
+        @if (sizeMenuOpen()) {
+          <div class="board-widgets-menu" role="menu" (click)="$event.stopPropagation()">
+            @for (preset of canvasSizePresets; track preset.id) {
+              <button
+                type="button"
+                class="note-sb-menu__item"
+                [class.is-checked]="boardWidth() === preset.width && boardHeight() === preset.height"
+                (click)="pickBoardSize(preset.width, preset.height)"
+              >
+                <span class="flex-1">{{ preset.label }}</span>
+                <span class="font-mono text-[10px] opacity-70">{{ preset.width }}×{{ preset.height }}</span>
+              </button>
+            }
           </div>
         }
       </div>

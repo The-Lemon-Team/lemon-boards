@@ -23,6 +23,9 @@ export class StackFolderModalComponent {
   readonly pinnedIds = input<string[]>([]);
   readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly surfaceActive = input(true);
+  readonly readOnlyStack = input(false);
+  readonly canRemoveFromStack = input(false);
+  readonly canCreateInStack = input(false);
   readonly placeLabel = input('📤 На стол');
   readonly removeLabel = input('📥 В папку');
   readonly canManage = input(false);
@@ -32,6 +35,8 @@ export class StackFolderModalComponent {
   readonly canDelete = input(true);
 
   readonly togglePlace = output<BoardNoteView>();
+  readonly createInStack = output<void>();
+  readonly removeFromStack = output<BoardNoteView>();
   readonly inspectNote = output<BoardNoteView>();
   readonly edit = output<BoardNoteView>();
   readonly remove = output<BoardNoteView>();
