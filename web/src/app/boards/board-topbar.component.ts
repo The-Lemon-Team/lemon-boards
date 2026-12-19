@@ -56,8 +56,13 @@ export class BoardTopbarComponent {
   readonly members = computed(() => this.board().members.slice(0, 5));
   readonly extraMembers = computed(() => Math.max(0, this.board().members.length - 5));
   readonly seasonsOnline = computed(() => this.seasons()?.connected === true);
+  readonly showSeasonsStatus = computed(
+    () => this.board().seasonsEnabled && !this.seasons()?.disabled && this.seasons() !== null,
+  );
   readonly seasonsLabel = computed(() => {
-    if (this.seasons() === null) return 'Seasons…';
+    const s = this.seasons();
+    if (!this.board().seasonsEnabled || s?.disabled) return 'автономно';
+    if (s === null) return 'автономно';
     return this.seasonsOnline() ? 'Seasons online' : 'Seasons offline';
   });
   readonly compactTitle = computed(

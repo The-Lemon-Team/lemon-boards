@@ -24,7 +24,7 @@
           </button>
         </div>
         <p class="board-topbar__compact-meta truncate">
-          {{ notesCountLabel() }} · ⭐ {{ board().favoriteCount }} · {{ seasonsLabel() }}
+          {{ notesCountLabel() }} · ⭐ {{ board().favoriteCount }}@if (showSeasonsStatus()) { · {{ seasonsLabel() }}}
         </p>
       </div>
     </div>
@@ -309,11 +309,11 @@
           [class.board-topbar__chip--active]="activePanel() === 'resources'"
           [attr.aria-expanded]="activePanel() === 'resources'"
           [attr.aria-controls]="activePanel() === 'resources' ? 'board-resources-popup' : null"
-          [title]="'Ресурсы и интеграции · ' + seasonsLabel()"
+          [title]="showSeasonsStatus() ? 'Ресурсы и интеграции · ' + seasonsLabel() : 'Ресурсы доски'"
           (click)="panelToggle.emit('resources')"
         >
           🧩 Ресурсы
-          @if (board().seasonsEnabled) {
+          @if (showSeasonsStatus()) {
             <span
               class="h-1.5 w-1.5 rounded-full"
               [class.bg-emerald-500]="seasonsOnline()"

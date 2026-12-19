@@ -68,7 +68,7 @@ export class BoardChatDockComponent {
             : active === 'desktop' || (!active && board.boardMode === 'DESKTOP')
               ? 'Рабочий стол'
               : 'Простая';
-    return board.seasonsEnabled ? `${spaceMode} · Seasons` : spaceMode;
+    return spaceMode;
   });
 
   onHeadClick(): void {

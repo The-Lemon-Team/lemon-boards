@@ -4,12 +4,15 @@ import { firstValueFrom } from 'rxjs';
 import {
   BoardActor,
   BoardAttachmentItem,
+  BoardCommentReactionsSummaryView,
   BoardCrossRefView,
   BoardFolderView,
   BoardLikesAnalyticsView,
   BoardListFilters,
   BoardMemberInput,
   BoardMemberView,
+  BoardNoteCommentsResponse,
+  BoardNoteCommentView,
   BoardNoteFilters,
   BoardNoteLikeEventView,
   BoardNoteLikesSummaryView,
@@ -21,6 +24,7 @@ import {
   CreateBoardFolderInput,
   CreateBoardFromTimelinesInput,
   CreateBoardInput,
+  CreateNoteCommentInput,
   CreateNoteInput,
   CreateNoteLikeInput,
   GlobalTopLikedNoteView,
@@ -28,11 +32,13 @@ import {
   NoteLikeCadence,
   SeasonsSyncResult,
   TimelinesSyncReport,
+  ToggleCommentReactionInput,
   TransferNoteInput,
   TransferNoteResult,
   UpdateBoardAttachmentInput,
   UpdateBoardFolderInput,
   UpdateBoardInput,
+  UpdateNoteCommentInput,
   UpdateNoteInput,
 } from '@lemon/boards-sdk';
 
@@ -49,6 +55,8 @@ export interface BoardNotePage {
 export interface BoardSeasonsStatus {
   connected: boolean;
   enabled?: boolean;
+  disabled?: boolean;
+  deprecated?: boolean;
   baseUrl: string;
   webUrl?: string;
   streamSlug: string;
@@ -356,6 +364,81 @@ export class BoardsApiService {
 
   deleteCrossLink(id: string): Promise<{ deleted: boolean }> {
     return this.request<{ deleted: boolean }>('DELETE', `/boards/cross-links/${encodeURIComponent(id)}`);
+  }
+
+  listNoteComments(noteId: string): Promise<BoardNoteCommentsResponse> {
+    return this.request<BoardNoteCommentsResponse>('GET', `/notes/${encodeURIComponent(noteId)}/comments`);
+  }
+
+  addNoteComment(
+    noteId: string,
+    input: CreateNoteCommentInput,
+  ): Promise<{ comment: BoardNoteCommentView; note: BoardNoteView; emotionsSummary: Array<{ emoji: string; count: number }> }> {
+    return this.request('POST', `/notes/${encodeURIComponent(noteId)}/comments`, input);
+  }
+
+  updateNoteComment(
+    noteId: string,
+    commentId: string,
+    input: UpdateNoteCommentInput,
+  ): Promise<{ comment: BoardNoteCommentView; note: BoardNoteView; emotionsSummary: Array<{ emoji: string; count: number }> }> {
+    return this.request(
+      'PATCH',
+      `/notes/${encodeURIComponent(noteId)}/comments/${encodeURIComponent(commentId)}`,
+      input,
+    );
+  }
+
+  deleteNoteComment(
+    noteId: string,
+    commentId: string,
+  ): Promise<{ deleted: boolean; commentId: string; note: BoardNoteView; emotionsSummary: Array<{ emoji: string; count: number }> }> {
+    return this.request(
+      'DELETE',
+      `/notes/${encodeURIComponent(noteId)}/comments/${encodeURIComponent(commentId)}`,
+    );
+  }
+
+  toggleCommentReaction(
+    noteId: string,
+    commentId: string,
+    input: ToggleCommentReactionInput,
+  ): Promise<{
+    reacted: boolean;
+    reactionId: string | null;
+    summary: BoardCommentReactionsSummaryView;
+    comment: BoardNoteCommentView;
+    note: BoardNoteView;
+  }> {
+    return this.request(
+      'POST',
+      `/notes/${encodeURIComponent(noteId)}/comments/${encodeURIComponent(commentId)}/reactions`,
+      input,
+    );
+  }
+
+  listCommentReactions(noteId: string, commentId: string): Promise<BoardCommentReactionsSummaryView> {
+    return this.request(
+      'GET',
+      `/notes/${encodeURIComponent(noteId)}/comments/${encodeURIComponent(commentId)}/reactions`,
+    );
+  }
+
+  removeCommentReaction(
+    noteId: string,
+    commentId: string,
+    reactionId: string,
+  ): Promise<{
+    deleted: boolean;
+    reactionId: string;
+    summary: BoardCommentReactionsSummaryView;
+    comment: BoardNoteCommentView;
+    note: BoardNoteView;
+  }> {
+    return this.request(
+      'DELETE',
+      `/notes/${encodeURIComponent(noteId)}/comments/${encodeURIComponent(commentId)}/reactions/${encodeURIComponent(reactionId)}`,
+    );
   }
 
   toggleTodo(noteId: string, todoId: string, completed?: boolean): Promise<BoardNoteView> {

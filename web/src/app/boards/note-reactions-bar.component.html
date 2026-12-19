@@ -109,5 +109,24 @@
       <span>{{ note().likesCount > 0 ? '🕒' : '🤍' }}</span>
       <span class="tabular-nums">{{ note().likesCount }}</span>
     </button>
+
+    @if (hasCommentsUi) {
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 rounded-full border border-black/10 bg-black/[0.03] font-mono font-semibold text-neutral-700 transition hover:border-violet-400 hover:bg-violet-500/10 hover:text-violet-700"
+        [class.h-5]="compact()"
+        [class.px-1.5]="compact()"
+        [class.text-[10px]]="compact()"
+        [class.h-6]="!compact()"
+        [class.px-2]="!compact()"
+        [class.text-[11px]]="!compact()"
+        [title]="'Комментарии и эмоции (' + (note().commentsCount || 0) + ')'"
+        aria-label="Комментарии"
+        (click)="onCommentsClick($event)"
+      >
+        <span>💬</span>
+        <span class="tabular-nums">{{ note().commentsCount || 0 }}</span>
+      </button>
+    }
   </div>
 }

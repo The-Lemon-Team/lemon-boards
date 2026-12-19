@@ -36,7 +36,11 @@ export class BoardResourcesPanelComponent {
     const board = this.board();
     const integrations = this.integrations();
 
-    const seasonsEnabled = board.seasonsEnabled;
+    const seasonsDisabled = Boolean(integrations?.seasons.disabled);
+    const seasonsEnabled = board.seasonsEnabled && !seasonsDisabled;
+    if (seasonsDisabled && !seasonsEnabled) {
+      return [];
+    }
     const seasonsUrl = seasonsEnabled
       ? buildSeasonsFeedUrl(integrations?.seasons.webUrl ?? integrations?.seasons.baseUrl ?? '', board.seasonsFeedSlug)
       : null;
@@ -55,5 +59,7 @@ export class BoardResourcesPanelComponent {
   });
 
   readonly activeCount = computed(() => this.links().filter((link) => link.enabled).length);
-  readonly modeLabel = computed(() => (this.board().seasonsEnabled ? 'Seasons' : 'автономно'));
+  readonly modeLabel = computed(() =>
+    this.board().seasonsEnabled && !this.integrations()?.seasons.disabled ? 'Seasons' : 'автономно',
+  );
 }

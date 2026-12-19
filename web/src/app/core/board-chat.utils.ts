@@ -42,7 +42,7 @@ export function boardNoteToChatMessage(note: BoardNoteView): ChatMessage {
     attachments,
     pinned: note.isPinned,
     meta: note.workstationUser || note.actorTitle,
-    badge: note.timelinesNoteId ? 'TimeLines' : note.seasonsNoteId ? 'Seasons' : null,
+    badge: note.timelinesNoteId ? 'TimeLines' : null,
   };
 }
 
