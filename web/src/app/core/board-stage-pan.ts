@@ -195,6 +195,20 @@ export class BoardStagePanController {
     return this.zoom;
   }
 
+  getViewportState(): CanvasViewportState {
+    const { width: boardWidth, height: boardHeight } = this.callbacks.getBoardSize();
+    return {
+      panX: this.panX,
+      panY: this.panY,
+      zoom: this.zoom,
+      viewportWidth: this.viewportWidth || (this.stageEl?.clientWidth ?? 1200),
+      viewportHeight: this.viewportHeight || (this.stageEl?.clientHeight ?? 800),
+      boardWidth,
+      boardHeight,
+      isPanning: this.isPanningActive,
+    };
+  }
+
   getToolMode(): CanvasToolMode {
     return this.toolMode;
   }

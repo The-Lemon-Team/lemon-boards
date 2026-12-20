@@ -47,6 +47,7 @@ export interface StackCreateNoteRequest {
   tags: string[];
   style?: NoteStyle | null;
   actorId?: string | null;
+  collectionId?: string | null;
   source?: 'desktop' | 'simple-board';
   simpleBoardId?: string;
 }
@@ -119,6 +120,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly undoDelete = output<void>();
   readonly updateWidget = output<Partial<BoardDesktopWidget> & { id: string }>();
   readonly toggleNoteOnDesktop = output<BoardNoteView>();
+  readonly unfoldAllNotes = output<BoardNoteView[]>();
   readonly placeNoteAtClientPoint = output<StackNoteDropOutEvent>();
   readonly openFolderModal = output<StackFolderOpenRequest>();
   readonly createNoteInStack = output<StackCreateNoteRequest>();
@@ -156,7 +158,21 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
 
   readonly isStackKind = computed(() => {
     const k = this.widget().kind;
-    return k === 'ALL_NOTES_STACK' || k === 'FILTER_STACK' || k === 'MANUAL_STACK' || k === 'TOP_LIKED_STACK';
+    return (
+      k === 'ALL_NOTES_STACK' ||
+      k === 'COLLECTION_STACK' ||
+      k === 'FILTER_STACK' ||
+      k === 'MANUAL_STACK' ||
+      k === 'TOP_LIKED_STACK'
+    );
+  });
+
+  readonly collectionTab = computed<SimpleBoardTab | null>(() => {
+    const w = this.widget();
+    if (w.kind !== 'COLLECTION_STACK') return null;
+    const tabs = this.simpleBoards();
+    if (!tabs.length) return null;
+    return (w.collectionId ? tabs.find((t) => t.id === w.collectionId) : null) ?? tabs[0] ?? null;
   });
 
   readonly activeFilterCriteria = computed<BoardFilterPresetCriteria | null>(() => {
@@ -183,10 +199,10 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   /** Active filter stacks are read-only live feeds: cards cannot be dragged out onto the canvas. */
   readonly isReadOnlyStack = computed(() => this.widget().kind === 'FILTER_STACK');
 
-  /** Only general stack and manual stacks accept dropping cards from the canvas. */
+  /** General, manual, and collection stacks accept dropping cards from the canvas. */
   readonly acceptsNoteDrop = computed(() => {
     const k = this.widget().kind;
-    return k === 'ALL_NOTES_STACK' || k === 'MANUAL_STACK';
+    return k === 'ALL_NOTES_STACK' || k === 'MANUAL_STACK' || k === 'COLLECTION_STACK';
   });
 
   /** True when cards are pulled one-by-one from this stack onto the desk/canvas. */
@@ -211,6 +227,13 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
         }
       }
       return ordered;
+    }
+    if (w.kind === 'COLLECTION_STACK') {
+      const tab = this.collectionTab();
+      const ids = tab?.pinnedNoteIds ?? [];
+      if (!ids.length) return [];
+      const byId = new Map(base.map((n) => [n.id, n]));
+      return ids.map((id) => byId.get(id)).filter((n): n is BoardNoteView => Boolean(n));
     }
     if (w.kind === 'MANUAL_STACK') {
       const ids = w.noteIds ?? [];
@@ -381,6 +404,17 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     });
   }
 
+  onCollectionSelect(event: Event): void {
+    const collectionId = (event.target as HTMLSelectElement).value || null;
+    const tab = this.simpleBoards().find((t) => t.id === collectionId) ?? null;
+    this.activeIndex.set(0);
+    this.updateWidget.emit({
+      id: this.widget().id,
+      collectionId,
+      title: tab ? `${tab.icon} ${tab.title}` : 'Стопка коллекции',
+    });
+  }
+
   onTagFilterInput(event: Event): void {
     const raw = (event.target as HTMLInputElement).value.trim();
     const { tags, excludeTags } = parseStackFilterExpression(raw);
@@ -418,6 +452,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
       tags,
       style: c?.style ?? null,
       actorId: c?.actorId ?? null,
+      collectionId: w.kind === 'COLLECTION_STACK' ? (this.collectionTab()?.id ?? w.collectionId ?? null) : null,
     });
   }
 

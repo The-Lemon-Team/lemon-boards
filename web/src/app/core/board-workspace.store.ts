@@ -168,6 +168,12 @@ export class BoardWorkspaceStore implements OnDestroy {
     return this.actors().find((actor) => actor.id === id) ?? null;
   });
 
+  readonly isOwnBoard = computed(() => {
+    const board = this.board();
+    if (!board) return true;
+    return !board.ownerProfileId || board.ownerProfileId === this.identity.identity().profileId;
+  });
+
   readonly canManage = computed(() => {
     const board = this.board();
     if (!board) return false;
@@ -804,6 +810,83 @@ export class BoardWorkspaceStore implements OnDestroy {
     const nextTabs = this.simpleBoards().map((tab) =>
       tab.id === simpleBoardId ? { ...tab, widgets } : tab,
     );
+    return this.saveSimpleBoards(nextTabs, { silent: true });
+  }
+
+  /**
+   * Adds a live reference (noteId) to a target collection without duplicating the parent note,
+   * optionally removing it from a source collection in one atomic save.
+   */
+  async linkNoteToCollection(
+    note: BoardNoteView,
+    collectionId: string,
+    opts?: { pos?: { x: number; y: number }; removeFromCollectionId?: string | null; silent?: boolean },
+  ): Promise<'added' | 'moved' | 'exists' | 'error'> {
+    const board = this.board();
+    if (!board) return 'error';
+    const tabs = this.simpleBoards();
+    const target = tabs.find((t) => t.id === collectionId);
+    if (!target) return 'error';
+
+    const alreadyInTarget = target.pinnedNoteIds.includes(note.id);
+    const removeId = opts?.removeFromCollectionId && opts.removeFromCollectionId !== collectionId
+      ? opts.removeFromCollectionId
+      : null;
+
+    if (alreadyInTarget && !removeId && !opts?.pos) {
+      return 'exists';
+    }
+
+    const pos = opts?.pos
+      ? clampNotePosition({
+          x: opts.pos.x,
+          y: opts.pos.y,
+          boardWidth: board.width,
+          boardHeight: board.height,
+          noteWidth: note.width,
+        })
+      : target.placements[note.id] ?? { x: note.x, y: note.y };
+
+    const nextTabs = tabs.map((tab) => {
+      if (tab.id === collectionId) {
+        const pinnedNoteIds = alreadyInTarget ? tab.pinnedNoteIds : [...tab.pinnedNoteIds, note.id];
+        return {
+          ...tab,
+          pinnedNoteIds,
+          placements: { ...tab.placements, [note.id]: { x: pos.x, y: pos.y } },
+        };
+      }
+      if (removeId && tab.id === removeId) {
+        const nextPlacements = { ...tab.placements };
+        delete nextPlacements[note.id];
+        return {
+          ...tab,
+          pinnedNoteIds: tab.pinnedNoteIds.filter((id) => id !== note.id),
+          placements: nextPlacements,
+        };
+      }
+      return tab;
+    });
+
+    const ok = await this.saveSimpleBoards(nextTabs, { silent: opts?.silent ?? true });
+    if (!ok) return 'error';
+    return removeId ? 'moved' : alreadyInTarget ? 'exists' : 'added';
+  }
+
+  async unlinkNoteFromCollection(noteId: string, collectionId: string): Promise<boolean> {
+    const tabs = this.simpleBoards();
+    const target = tabs.find((t) => t.id === collectionId);
+    if (!target || !target.pinnedNoteIds.includes(noteId)) return false;
+    const nextTabs = tabs.map((tab) => {
+      if (tab.id !== collectionId) return tab;
+      const nextPlacements = { ...tab.placements };
+      delete nextPlacements[noteId];
+      return {
+        ...tab,
+        pinnedNoteIds: tab.pinnedNoteIds.filter((id) => id !== noteId),
+        placements: nextPlacements,
+      };
+    });
     return this.saveSimpleBoards(nextTabs, { silent: true });
   }
 

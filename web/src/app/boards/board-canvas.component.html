@@ -62,7 +62,7 @@
           >
             <app-board-desktop-widget
               [widget]="widget"
-              [notes]="widget.kind === 'ALL_NOTES_STACK' || widget.kind === 'MANUAL_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
+              [notes]="widget.kind === 'ALL_NOTES_STACK' || widget.kind === 'MANUAL_STACK' || widget.kind === 'COLLECTION_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
               [boardAttachments]="board().attachments"
               [busy]="busy()"
               [presets]="filterPresets()"
@@ -80,6 +80,7 @@
               (undoDelete)="undoDelete.emit()"
               (updateWidget)="updateWidget($event)"
               (toggleNoteOnDesktop)="toggleNoteFromWidget($event, widget)"
+              (unfoldAllNotes)="unfoldNotesFromStack($event, widget)"
               (placeNoteAtClientPoint)="placeNoteFromStack($event)"
               (openFolderModal)="openStackFolder($event)"
               (createNoteInStack)="onWidgetCreateNote($event)"
@@ -203,6 +204,15 @@
       <button
         type="button"
         class="miro-tool-btn"
+        (click)="addWidget('COLLECTION_STACK')"
+        title="Стопка коллекции (ссылки на сообщения выбранной коллекции)"
+        aria-label="Стопка коллекции"
+      >
+        📌
+      </button>
+      <button
+        type="button"
+        class="miro-tool-btn"
         (click)="addWidget('FILTER_STACK')"
         title="Добавить стопку-фильтр (живой поток по хештегам)"
         aria-label="Стопка-фильтр"
@@ -285,6 +295,14 @@
               <span>📚</span>
               <span class="flex-1">Общая стопка (Все)</span>
               @if (hasAllNotesStack()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('COLLECTION_STACK'); widgetsMenuOpen.set(false)"
+            >
+              <span>📌</span>
+              <span class="flex-1">Стопка коллекции</span>
             </button>
             <button
               type="button"

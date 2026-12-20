@@ -11,7 +11,9 @@
 >
   @if (dropHighlight()) {
     <div class="dwidget__drop-hint" aria-hidden="true">
-      @if (widget().kind === 'MANUAL_STACK') {
+      @if (widget().kind === 'COLLECTION_STACK') {
+        🔗 Отпустите, чтобы добавить ссылку в «{{ collectionTab()?.title || widget().title }}»
+      } @else if (widget().kind === 'MANUAL_STACK') {
         📦 Отпустите, чтобы сложить в «{{ widget().title }}»
       } @else {
         📥 Отпустите, чтобы убрать в общую стопку
@@ -30,6 +32,7 @@
     <span class="dwidget__icon" aria-hidden="true">
       @switch (widget().kind) {
         @case ('ALL_NOTES_STACK') { 📚 }
+        @case ('COLLECTION_STACK') { {{ collectionTab()?.icon || '📌' }} }
         @case ('FILTER_STACK') { 🗂️ }
         @case ('MANUAL_STACK') { 📦 }
         @case ('TOP_LIKED_STACK') { 🏆 }
@@ -76,6 +79,8 @@
           }
           @if (isReadOnlyStack()) {
             <span class="dwidget__ro-badge" title="Живая стопка по фильтру — только чтение, на стол не выносится">📡 чтение</span>
+          } @else if (widget().kind === 'COLLECTION_STACK') {
+            <span class="dwidget__ro-badge" title="Стопка коллекции хранит живые ссылки на родительские сообщения">🔗 ссылки</span>
           } @else if (widget().kind === 'MANUAL_STACK') {
             <span class="dwidget__ro-badge">ручная</span>
           }
@@ -119,7 +124,20 @@
 
   @if (isStackKind()) {
     <div class="dwidget__body board-scroll--compact">
-      @if (widget().kind === 'FILTER_STACK') {
+      @if (widget().kind === 'COLLECTION_STACK' && simpleBoards().length) {
+        <div class="mb-2 flex items-center gap-1.5" data-no-drag>
+          <select
+            class="dwidget__select flex-1"
+            [value]="collectionTab()?.id || ''"
+            (change)="onCollectionSelect($event)"
+            aria-label="Выбрать коллекцию для стопки"
+          >
+            @for (col of simpleBoards(); track col.id) {
+              <option [value]="col.id">{{ col.icon }} {{ col.title }} ({{ col.pinnedNoteIds.length }})</option>
+            }
+          </select>
+        </div>
+      } @else if (widget().kind === 'FILTER_STACK') {
         <div class="mb-2 flex flex-col gap-1" data-no-drag>
           <div class="flex items-center gap-1.5">
             @if (presets().length) {
@@ -215,12 +233,12 @@
           >
             📁 Папка
           </button>
-          @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK')) {
+          @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'COLLECTION_STACK')) {
             <button
               type="button"
               class="dwidget__btn dwidget__btn--create"
               (click)="emitCreateNoteInStack()"
-              [title]="widget().kind === 'FILTER_STACK' ? 'Создать сообщение с хештегами этой стопки' : 'Создать сообщение прямо в эту стопку'"
+              [title]="widget().kind === 'FILTER_STACK' ? 'Создать сообщение с хештегами этой стопки' : widget().kind === 'COLLECTION_STACK' ? 'Создать сообщение и добавить ссылку в эту коллекцию' : 'Создать сообщение прямо в эту стопку'"
             >
               ＋ Создать
             </button>
@@ -235,6 +253,16 @@
             >
               {{ pinnedSet().has(note.id) ? '📥 В стопку' : '📤 На стол' }}
             </button>
+            @if (widget().kind === 'COLLECTION_STACK' && stackNotes().length > 1) {
+              <button
+                type="button"
+                class="dwidget__btn"
+                (click)="unfoldAllNotes.emit(stackNotes())"
+                title="Разложить все оставшиеся карточки этой коллекции на стол"
+              >
+                ✨ Все ({{ stackNotes().length }})
+              </button>
+            }
           }
         </footer>
       } @else {
@@ -242,6 +270,8 @@
           <p>
             @if (isPullOutDeck() && onDeskCount() > 0) {
               Все карточки ({{ onDeskCount() }}) вынесены на стол
+            } @else if (widget().kind === 'COLLECTION_STACK') {
+              В коллекции «{{ collectionTab()?.title || widget().title }}» пока нет ссылок — перетащите сюда карточку
             } @else if (widget().kind === 'MANUAL_STACK') {
               Перетащите сюда карточку или создайте сообщение
             } @else if (widget().kind === 'FILTER_STACK') {
@@ -261,7 +291,7 @@
                 📁 Папка ({{ allStackNotes().length }})
               </button>
             }
-            @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK')) {
+            @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK' || widget().kind === 'COLLECTION_STACK')) {
               <button
                 type="button"
                 class="dwidget__btn dwidget__btn--create"

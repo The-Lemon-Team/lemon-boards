@@ -23,18 +23,20 @@ import {
   BoardStyleConfig,
   BoardView,
   CelestialOrbState,
+  SimpleBoardPlacement,
   SimpleBoardTab,
   UpdateBoardAttachmentInput,
   clampNotePosition,
   normalizeDesktopConfig,
 } from '@lemon/boards-sdk';
 import { BoardDragDirective, SmartSnapResolver } from '../core/board-drag.directive';
-import { findStackDropIdAtPoint, resolveSlotNearWidget } from '../core/board-columns.utils';
+import { findDropStackWidgetAt, findStackDropIdAtPoint, resolveSlotNearWidget } from '../core/board-columns.utils';
 import {
   CanvasViewportState,
   SmartGuideItem,
   SmartGuideLine,
   computeSmartGuides,
+  resolveWidgetSlotInViewport,
 } from '../core/board-guides.utils';
 import { BoardStagePanController, CanvasToolMode } from '../core/board-stage-pan';
 import { boardStyleVars } from '../core/board-style.utils';
@@ -55,6 +57,7 @@ import { BoardGuidesMenuComponent } from './board-guides-menu.component';
 import { BoardGuidesOverlayComponent } from './board-guides-overlay.component';
 import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
+import { CollectionPullPromptRequest } from './collection-pull-prompt-modal.component';
 
 const DESKTOP_CLEARANCE_X = 270;
 const DESKTOP_CLEARANCE_Y = 190;
@@ -98,6 +101,8 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly notes = input.required<BoardNoteView[]>();
   readonly allNotes = input<BoardNoteView[]>([]);
   readonly simpleBoards = input<SimpleBoardTab[]>([]);
+  readonly activeCollectionFilterId = input<string | null>(null);
+  readonly isOwnBoard = input(true);
   readonly liveNewNoteIds = input<string[]>([]);
   readonly livePollingEnabled = input(true);
   readonly focusedNoteId = input<string | null>(null);
@@ -125,6 +130,19 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly noteDelete = output<BoardNoteView>();
   readonly notePin = output<BoardNoteView>();
   readonly toggleSimpleBoardPin = output<{ note: BoardNoteView; simpleBoardId: string }>();
+  readonly simpleBoardPinAtPoint = output<{ simpleBoardId: string; note: BoardNoteView; x: number; y: number }>();
+  readonly simpleBoardNotesReset = output<{
+    simpleBoardId: string;
+    pinnedNoteIds: string[];
+    placements?: Record<string, SimpleBoardPlacement>;
+  }>();
+  readonly linkNoteToCollection = output<{
+    note: BoardNoteView;
+    collectionId: string;
+    removeFromCollectionId?: string | null;
+    pos?: { x: number; y: number };
+  }>();
+  readonly requestCollectionPullPrompt = output<CollectionPullPromptRequest>();
   readonly noteFavorite = output<BoardNoteView>();
   readonly crossRefClick = output<BoardCrossRefView>();
   readonly tagClick = output<string>();
@@ -184,8 +202,19 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     return Array.from(out);
   });
 
+  readonly activeCollection = computed<SimpleBoardTab | null>(() => {
+    const id = this.activeCollectionFilterId();
+    if (!id) return null;
+    return this.simpleBoards().find((tab) => tab.id === id) ?? null;
+  });
+
+  readonly effectivePinnedNoteIds = computed(() =>
+    this.activeCollection()?.pinnedNoteIds ?? this.config().pinnedNoteIds,
+  );
+
   readonly visibleDesktopNotes = computed(() => {
     const visible = this.notes();
+    if (this.activeCollection()) return visible;
     if (!this.hideNotes()) return visible;
     const pinnedSet = new Set(this.config().pinnedNoteIds);
     return visible.filter((note) => pinnedSet.has(note.id));
@@ -330,6 +359,16 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   }
 
   stashAllNotesToStack(): void {
+    const activeCol = this.activeCollection();
+    if (activeCol) {
+      this.simpleBoardNotesReset.emit({
+        simpleBoardId: activeCol.id,
+        pinnedNoteIds: [],
+        placements: {},
+      });
+      this.toast.success(`Карточки коллекции «${activeCol.title}» убраны в стопку`);
+      return;
+    }
     const existing = this.widgets();
     const hasStack = existing.some((w) => w.kind === 'ALL_NOTES_STACK');
     if (!hasStack) {
@@ -364,7 +403,12 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
 
   addWidget(kind: BoardDesktopWidgetKind): void {
     const existing = this.widgets();
-    if (kind !== 'FILTER_STACK' && kind !== 'MANUAL_STACK' && existing.some((w) => w.kind === kind)) {
+    if (
+      kind !== 'FILTER_STACK' &&
+      kind !== 'MANUAL_STACK' &&
+      kind !== 'COLLECTION_STACK' &&
+      existing.some((w) => w.kind === kind)
+    ) {
       const current = existing.find((w) => w.kind === kind);
       if (current) this.activeWidgetId.set(current.id);
       this.toast.success('Этот виджет уже открыт на рабочем столе');
@@ -380,35 +424,24 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     existing: readonly BoardDesktopWidget[],
   ): BoardDesktopWidget {
     const width = kind === 'TRASH' ? 260 : kind === 'WEATHER_SATELLITE' ? 280 : kind === 'FILES_BOARD' ? 350 : 320;
-    const midX = Math.round(this.boardWidth() / 2);
-    const halfView = typeof window !== 'undefined' ? Math.max(260, Math.floor(window.innerWidth / 2) - 24) : 460;
-    const minVisX = midX - halfView + Math.round(width / 2) + 8;
-    const maxVisX = midX + halfView - Math.round(width / 2) - 8;
-    const clampVisX = (x: number): number =>
-      minVisX <= maxVisX ? Math.max(minVisX, Math.min(maxVisX, x)) : midX;
-    const colXs = [clampVisX(midX - 310), midX, clampVisX(midX + 310)];
-    const rowYs = kind === 'FILES_BOARD' ? [600, 820, 980] : [540, 760, 960];
-    let candidateX = colXs[existing.length % colXs.length];
-    let candidateY = rowYs[Math.min(rowYs.length - 1, Math.floor(existing.length / colXs.length))];
-    outer: for (const ry of rowYs) {
-      for (const cx of colXs) {
-        const occupied = existing.some((w) => Math.abs(w.x - cx) < 220 && Math.abs(w.y - ry) < 210);
-        if (!occupied) {
-          candidateX = cx;
-          candidateY = ry;
-          break outer;
-        }
-      }
-    }
-    const pos = clampNotePosition({
-      x: clampVisX(candidateX),
-      y: candidateY,
-      boardWidth: this.boardWidth(),
-      boardHeight: this.boardHeight(),
-      noteWidth: width,
+    const estHeight = kind === 'TRASH' ? 210 : kind === 'WEATHER_SATELLITE' ? 220 : kind === 'FILES_BOARD' ? 340 : 320;
+    const pos = resolveWidgetSlotInViewport({
+      viewport: this.pan.getViewportState(),
+      existing,
+      widgetWidth: width,
+      widgetHeight: estHeight,
     });
+    const usedColIds = new Set(
+      existing.filter((w) => w.kind === 'COLLECTION_STACK' && w.collectionId).map((w) => w.collectionId!),
+    );
+    const defaultCol =
+      this.activeCollection() ??
+      this.simpleBoards().find((c) => !usedColIds.has(c.id)) ??
+      this.simpleBoards()[0] ??
+      null;
     const widgetTitles: Record<BoardDesktopWidgetKind, string> = {
       ALL_NOTES_STACK: 'Общая стопка',
+      COLLECTION_STACK: defaultCol ? `${defaultCol.icon} ${defaultCol.title}` : 'Стопка коллекции',
       FILTER_STACK: 'Стек по фильтру',
       MANUAL_STACK: `Простая стопка ${existing.filter((w) => w.kind === 'MANUAL_STACK').length + 1}`,
       TOP_LIKED_STACK: 'Топ по лайкам',
@@ -427,6 +460,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       width,
       height: null,
       presetId: kind === 'FILTER_STACK' ? this.filterPresets()[0]?.id ?? null : null,
+      collectionId: kind === 'COLLECTION_STACK' ? (defaultCol?.id ?? null) : null,
       criteria: null,
       ...(kind === 'MANUAL_STACK' ? { noteIds: [] } : {}),
       location: this.weatherLocation(),
@@ -451,28 +485,76 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   }
 
   toggleNoteOnDesktop(note: BoardNoteView, sourceWidget?: BoardDesktopWidget): void {
-    const current = this.config().pinnedNoteIds;
+    const activeCol = this.activeCollection();
+    const current = this.effectivePinnedNoteIds();
     const exists = current.includes(note.id);
+    const slot = !exists
+      ? resolveSlotNearWidget({
+          widget: sourceWidget ?? this.widgets().find((w) => w.kind === 'ALL_NOTES_STACK') ?? null,
+          occupied: this.visibleDesktopNotes().filter((n) => n.id !== note.id),
+          widgets: this.widgets(),
+          boardWidth: this.boardWidth(),
+          boardHeight: this.boardHeight(),
+          noteWidth: note.width || 248,
+        })
+      : null;
+
+    if (!exists && this.maybePromptCollectionPull(note, sourceWidget ?? null, slot)) {
+      return;
+    }
+
+    if (activeCol) {
+      if (exists) {
+        this.toggleSimpleBoardPin.emit({ note, simpleBoardId: activeCol.id });
+        return;
+      }
+      if (slot) {
+        this.noteMoved.emit({ note, x: slot.x, y: slot.y });
+        this.simpleBoardPinAtPoint.emit({ simpleBoardId: activeCol.id, note, x: slot.x, y: slot.y });
+      }
+      return;
+    }
+
     const next = exists ? current.filter((id) => id !== note.id) : [...current, note.id];
-    if (!exists) {
-      const others = this.visibleDesktopNotes().filter((n) => n.id !== note.id);
-      const slot = resolveSlotNearWidget({
-        widget: sourceWidget ?? this.widgets().find((w) => w.kind === 'ALL_NOTES_STACK') ?? null,
-        occupied: others,
-        widgets: this.widgets(),
-        boardWidth: this.boardWidth(),
-        boardHeight: this.boardHeight(),
-        noteWidth: note.width || 248,
-      });
+    if (!exists && slot) {
       this.noteMoved.emit({ note, x: slot.x, y: slot.y });
     }
     this.desktopConfigChange.emit({ pinnedNoteIds: next });
   }
 
+  unfoldNotesFromStack(notes: BoardNoteView[], sourceWidget: BoardDesktopWidget): void {
+    if (!notes.length) return;
+    const occupied = this.visibleDesktopNotes().map((n) => ({ x: n.x, y: n.y }));
+    const activeCol = this.activeCollection();
+    const nextPinned = [...this.effectivePinnedNoteIds()];
+    for (const note of notes) {
+      const slot = resolveSlotNearWidget({
+        widget: sourceWidget,
+        occupied,
+        widgets: this.widgets(),
+        boardWidth: this.boardWidth(),
+        boardHeight: this.boardHeight(),
+        noteWidth: note.width || 248,
+      });
+      occupied.push(slot);
+      this.noteMoved.emit({ note, x: slot.x, y: slot.y });
+      if (activeCol) {
+        this.simpleBoardPinAtPoint.emit({ simpleBoardId: activeCol.id, note, x: slot.x, y: slot.y });
+      } else if (!nextPinned.includes(note.id)) {
+        nextPinned.push(note.id);
+      }
+    }
+    if (!activeCol) {
+      this.desktopConfigChange.emit({ pinnedNoteIds: nextPinned });
+    }
+    this.toast.success(`Выложено на стол: ${notes.length}`);
+  }
+
   placeNoteFromStack(event: StackNoteDropOutEvent): void {
     const surface = this.surfaceRef()?.nativeElement;
+    const sourceWidget = this.widgets().find((w) => w.id === event.widgetId) ?? null;
     if (!surface) {
-      this.toggleNoteOnDesktop(event.note);
+      this.toggleNoteOnDesktop(event.note, sourceWidget ?? undefined);
       return;
     }
     const rect = surface.getBoundingClientRect();
@@ -486,10 +568,45 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       boardHeight: this.boardHeight(),
       noteWidth: event.note.width || 248,
     });
-    const dropStackId = findStackDropIdAtPoint(event.clientX, event.clientY);
+    const dropStackId =
+      findStackDropIdAtPoint(event.clientX, event.clientY) ?? findDropStackWidgetAt(this.widgets(), rawX, rawY);
     if (dropStackId === event.widgetId) {
       return;
     }
+    if (dropStackId) {
+      const targetWidget = this.widgets().find((w) => w.id === dropStackId);
+      if (targetWidget?.kind === 'COLLECTION_STACK') {
+        const col = this.resolveWidgetCollection(targetWidget);
+        if (col) {
+          this.linkNoteToCollection.emit({ note: event.note, collectionId: col.id, pos });
+          return;
+        }
+      }
+      if (targetWidget?.kind === 'MANUAL_STACK') {
+        const ids = targetWidget.noteIds ?? [];
+        if (!ids.includes(event.note.id)) {
+          this.desktopConfigChange.emit({
+            widgets: this.widgets().map((w) =>
+              w.id === targetWidget.id ? { ...w, noteIds: [event.note.id, ...ids] } : w,
+            ),
+          });
+        }
+        this.toast.success(`Сложено в стопку «${targetWidget.title}»`);
+        return;
+      }
+    }
+
+    if (this.maybePromptCollectionPull(event.note, sourceWidget, pos)) {
+      return;
+    }
+
+    const activeCol = this.activeCollection();
+    if (activeCol) {
+      this.noteMoved.emit({ note: event.note, x: pos.x, y: pos.y });
+      this.simpleBoardPinAtPoint.emit({ simpleBoardId: activeCol.id, note: event.note, x: pos.x, y: pos.y });
+      return;
+    }
+
     this.noteMoved.emit({ note: event.note, x: pos.x, y: pos.y });
     if (this.hideNotes() && !this.config().pinnedNoteIds.includes(event.note.id)) {
       this.desktopConfigChange.emit({
@@ -499,6 +616,11 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   }
 
   stashNoteToStack(note: BoardNoteView): void {
+    const activeCol = this.activeCollection();
+    if (activeCol) {
+      this.toggleSimpleBoardPin.emit({ note, simpleBoardId: activeCol.id });
+      return;
+    }
     if (this.hideNotes()) {
       const next = this.config().pinnedNoteIds.filter((id) => id !== note.id);
       this.desktopConfigChange.emit({ pinnedNoteIds: next });
@@ -508,6 +630,36 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
         .map((item) => item.id);
       this.desktopConfigChange.emit({ hideNotes: true, pinnedNoteIds: remainingIds });
     }
+  }
+
+  private resolveWidgetCollection(widget: BoardDesktopWidget | null): SimpleBoardTab | null {
+    if (!widget || widget.kind !== 'COLLECTION_STACK') return null;
+    const tabs = this.simpleBoards();
+    return (widget.collectionId ? tabs.find((t) => t.id === widget.collectionId) : null) ?? tabs[0] ?? null;
+  }
+
+  private maybePromptCollectionPull(
+    note: BoardNoteView,
+    sourceWidget: BoardDesktopWidget | null,
+    slot: { x: number; y: number } | null,
+  ): boolean {
+    const tabs = this.simpleBoards();
+    if (!tabs.length) return false;
+    const activeCol = this.activeCollection();
+    const sourceCol = this.resolveWidgetCollection(sourceWidget);
+    const isCrossCollection = Boolean(activeCol && sourceCol && sourceCol.id !== activeCol.id);
+    const isForeignDesk = !this.isOwnBoard();
+    if (!isCrossCollection && !isForeignDesk) return false;
+    this.requestCollectionPullPrompt.emit({
+      note,
+      sourceCollectionId: sourceCol?.id ?? null,
+      sourceCollectionTitle: sourceCol?.title ?? null,
+      defaultTargetCollectionId: activeCol?.id ?? tabs[0]?.id ?? null,
+      isForeignDesk,
+      allowDeskOnly: !activeCol,
+      slot,
+    });
+    return true;
   }
 
   onNoteDragHover(pos: { x: number; y: number; clientX?: number; clientY?: number } | null): void {
@@ -533,6 +685,17 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
           : this.findDropStackWidget(pos.x, pos.y)?.id ?? null;
       if (targetId) {
         const targetWidget = this.widgets().find((w) => w.id === targetId);
+        if (targetWidget?.kind === 'COLLECTION_STACK') {
+          const col = this.resolveWidgetCollection(targetWidget);
+          if (col) {
+            this.linkNoteToCollection.emit({
+              note,
+              collectionId: col.id,
+              pos: { x: note.x, y: note.y },
+            });
+            return;
+          }
+        }
         if (targetWidget?.kind === 'MANUAL_STACK') {
           const ids = targetWidget.noteIds ?? [];
           const nextWidgets = ids.includes(note.id)
@@ -560,7 +723,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
 
   private findDropStackWidget(x: number, y: number): BoardDesktopWidget | null {
     for (const w of this.widgets()) {
-      if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'MANUAL_STACK') continue;
+      if (w.kind !== 'ALL_NOTES_STACK' && w.kind !== 'MANUAL_STACK' && w.kind !== 'COLLECTION_STACK') continue;
       const half = w.width / 2;
       const height = w.height ?? 360;
       if (x >= w.x - half && x <= w.x + half && y >= w.y - height && y <= w.y + 24) {

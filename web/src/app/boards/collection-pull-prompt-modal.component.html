@@ -1,0 +1,100 @@
+<div class="modal-backdrop" appModalOverlay (closed)="close()">
+  <div
+    class="modal-panel max-w-md p-5"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="collection-pull-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="flex items-start justify-between gap-3">
+      <div>
+        <h2 id="collection-pull-title" class="font-display text-[16px] font-extrabold">
+          🔗 Добавить в коллекцию?
+        </h2>
+        <p class="mt-1 text-[12px] opacity-75">
+          @if (request().isForeignDesk) {
+            Вы выносите «{{ noteLabel() }}» на чужой рабочий стол. Хотите сразу привязать ссылку в коллекцию?
+          } @else {
+            Карточка «{{ noteLabel() }}» из коллекции «{{ request().sourceCollectionTitle || 'коллекция' }}».
+            Как разместить её на текущем столе?
+          }
+        </p>
+      </div>
+      <button
+        type="button"
+        class="dwidget__close"
+        (click)="close()"
+        [disabled]="busy()"
+        aria-label="Закрыть"
+      >
+        ✕
+      </button>
+    </header>
+
+    @if (collections().length) {
+      <div class="mt-4">
+        <label for="collection-pull-select" class="mb-1 block text-[11px] font-bold opacity-75">
+          Целевая коллекция
+        </label>
+        <select
+          id="collection-pull-select"
+          class="dwidget__select w-full py-1.5 text-[12px]"
+          [value]="selectedCollectionId()"
+          (change)="onSelectCollection($event)"
+        >
+          @for (col of collections(); track col.id) {
+            <option [value]="col.id">
+              {{ col.icon }} {{ col.title }} ({{ col.pinnedNoteIds.length }})
+            </option>
+          }
+        </select>
+      </div>
+    }
+
+    <div class="mt-4 flex flex-col gap-2">
+      @if (selectedCollection(); as target) {
+        <button
+          type="button"
+          class="dwidget__btn dwidget__btn--accent w-full justify-center py-2 text-[12px]"
+          [disabled]="busy()"
+          (click)="confirm('link')"
+        >
+          🔗 Добавить ссылку в «{{ target.icon }} {{ target.title }}» и на стол
+        </button>
+
+        @if (canMoveFromSource()) {
+          <button
+            type="button"
+            class="dwidget__btn w-full justify-center py-2 text-[12px]"
+            [disabled]="busy()"
+            (click)="confirm('move')"
+          >
+            ↗️ Перенести из «{{ request().sourceCollectionTitle }}» в «{{ target.title }}»
+          </button>
+        }
+      }
+
+      @if (request().allowDeskOnly) {
+        <button
+          type="button"
+          class="dwidget__btn w-full justify-center py-2 text-[12px]"
+          [disabled]="busy()"
+          (click)="confirm('desk-only')"
+        >
+          📤 Только вынести на стол (без коллекции)
+        </button>
+      }
+    </div>
+
+    <footer class="mt-4 flex justify-end">
+      <button
+        type="button"
+        class="rounded-full px-3.5 py-1.5 text-[12px] font-semibold opacity-75 hover:opacity-100"
+        [disabled]="busy()"
+        (click)="close()"
+      >
+        Отмена
+      </button>
+    </footer>
+  </div>
+</div>

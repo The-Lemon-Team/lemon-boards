@@ -1,3 +1,5 @@
+import { clampNotePosition } from '@lemon/boards-sdk';
+
 export type CanvasGuidePreset = 'center' | 'frame' | 'sectors' | 'off';
 
 export interface CanvasGuidesSettings {
@@ -340,6 +342,94 @@ export function computeSectorDividers(boardWidth: number, boardHeight: number): 
     ys.push(Math.round((boardHeight * j) / rows));
   }
   return { xs, ys };
+}
+
+/**
+ * Picks a visible, collision-free anchor position for a newly created widget
+ * inside the user's current panned & zoomed viewport (in canonical board units).
+ */
+export function resolveWidgetSlotInViewport(input: {
+  viewport: CanvasViewportState;
+  existing: ReadonlyArray<{ x: number; y: number; width: number; height?: number | null }>;
+  widgetWidth: number;
+  widgetHeight?: number;
+}): { x: number; y: number } {
+  const { viewport, existing, widgetWidth } = input;
+  const estHeight = input.widgetHeight ?? 300;
+  const bw = Math.max(720, viewport.boardWidth);
+  const bh = Math.max(480, viewport.boardHeight);
+  const zoom = Math.max(0.2, viewport.zoom);
+  const rect = computeViewportBoardRect(viewport);
+
+  // Convert floating chrome clearances from screen px into canonical board units.
+  const padLeft = Math.max(36, 92 / zoom);
+  const padRight = Math.max(36, 56 / zoom);
+  const padTop = Math.max(48, 165 / zoom);
+  const padBottom = Math.max(48, 138 / zoom);
+
+  const halfW = widgetWidth / 2;
+  const rawMinX = Math.max(halfW + 24, rect.left + padLeft + halfW);
+  const rawMaxX = Math.min(bw - halfW - 24, rect.left + rect.width - padRight - halfW);
+  const rawMinY = Math.max(estHeight + 36, rect.top + padTop + estHeight);
+  const rawMaxY = Math.min(bh - 50, rect.top + rect.height - padBottom);
+
+  const visCenterX = rawMinX <= rawMaxX
+    ? Math.round((rawMinX + rawMaxX) / 2)
+    : Math.round(Math.max(halfW + 24, Math.min(bw - halfW - 24, rect.centerX)));
+  const visCenterY = rawMinY <= rawMaxY
+    ? Math.round((rawMinY + rawMaxY) / 2)
+    : Math.round(Math.max(estHeight * 0.6 + 80, Math.min(bh - 50, rect.centerY + estHeight * 0.42)));
+
+  const clampVis = (x: number, y: number): { x: number; y: number } => {
+    const cx = rawMinX <= rawMaxX ? Math.max(rawMinX, Math.min(rawMaxX, x)) : visCenterX;
+    const cy = rawMinY <= rawMaxY ? Math.max(rawMinY, Math.min(rawMaxY, y)) : visCenterY;
+    return clampNotePosition({ x: cx, y: cy, boardWidth: bw, boardHeight: bh, noteWidth: widgetWidth });
+  };
+
+  const fits = (cx: number, cy: number): boolean =>
+    !existing.some((w) => {
+      const clearX = (w.width + widgetWidth) / 2 + 16;
+      const clearY = Math.min(w.height ?? 300, estHeight) * 0.72;
+      return Math.abs(w.x - cx) < clearX && Math.abs(w.y - cy) < clearY;
+    });
+
+  const stepX = widgetWidth + 28;
+  const stepY = Math.min(estHeight + 28, Math.max(180, Math.round((rawMaxY - rawMinY) / 2)));
+
+  // Prefer visible positions spiraling outward from the current viewport center.
+  const candidates: Array<[number, number]> = [
+    [visCenterX, visCenterY],
+    [visCenterX + stepX, visCenterY],
+    [visCenterX - stepX, visCenterY],
+    [visCenterX, visCenterY + stepY],
+    [visCenterX, visCenterY - stepY],
+    [visCenterX + stepX, visCenterY + stepY],
+    [visCenterX - stepX, visCenterY + stepY],
+    [visCenterX + stepX, visCenterY - stepY],
+    [visCenterX - stepX, visCenterY - stepY],
+    [visCenterX + stepX * 2, visCenterY],
+    [visCenterX - stepX * 2, visCenterY],
+  ];
+
+  for (const [cx, cy] of candidates) {
+    // Skip candidates that would clip outside the visible horizontal/vertical band if there is room.
+    if (rawMinX <= rawMaxX && (cx < rawMinX - 8 || cx > rawMaxX + 8)) continue;
+    if (rawMinY <= rawMaxY && (cy < rawMinY - 8 || cy > rawMaxY + 8)) continue;
+    const cand = clampVis(cx, cy);
+    if (fits(cand.x, cand.y)) return cand;
+  }
+
+  // Fallback when zoomed in tightly and visible area is full: cascade gently near viewport center.
+  const cascadeStep = Math.max(24, Math.round(34 / zoom));
+  const idx = existing.length % 5;
+  const offset = (idx - 2) * cascadeStep;
+  return clampNotePosition({
+    x: visCenterX + offset,
+    y: visCenterY + Math.round(offset * 0.7),
+    boardWidth: bw,
+    boardHeight: bh,
+    noteWidth: widgetWidth,
+  });
 }
 
 export function normalizeGuideSettings(raw: unknown): CanvasGuidesSettings {

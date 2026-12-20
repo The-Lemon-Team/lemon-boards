@@ -23,11 +23,8 @@ import { BoardDesktopViewComponent } from './board-desktop-view.component';
 import { StackCreateNoteRequest, StackFolderOpenRequest } from './board-desktop-widget.component';
 import { BoardAttachmentUploadEvent } from './board-files-widget.component';
 import { BoardFeedViewComponent } from './board-feed-view.component';
-import {
-  BoardHorizontalTimelineComponent,
-  HorizontalAddRequest,
-  TimelineInspectRequest,
-} from './board-horizontal-timeline.component';
+import { BoardHorizontalTimelineComponent, HorizontalAddRequest, TimelineInspectRequest } from './board-horizontal-timeline.component';
+import { CollectionPullPromptRequest } from './collection-pull-prompt-modal.component';
 import { ComposerPoint } from './quick-note-composer.component';
 import { TimelineBoardViewComponent } from './timeline-board-view.component';
 
@@ -62,6 +59,8 @@ export class BoardWorkspaceStageComponent {
   readonly allNotes = input.required<BoardNoteView[]>();
   readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly activeSimpleBoardId = input<string>('main');
+  readonly activeCollectionFilterId = input<string | null>(null);
+  readonly isOwnBoard = input(true);
   readonly actors = input<BoardActor[]>([]);
   readonly selectedActorId = input<string | null>(null);
   readonly replyingNote = input<BoardNoteView | null>(null);
@@ -116,6 +115,13 @@ export class BoardWorkspaceStageComponent {
   readonly undoDelete = output<void>();
   readonly simpleBoardNoteMoved = output<{ simpleBoardId: string; note: BoardNoteView; x: number; y: number }>();
   readonly simpleBoardPinAtPoint = output<{ simpleBoardId: string; note: BoardNoteView; x: number; y: number }>();
+  readonly linkNoteToCollection = output<{
+    note: BoardNoteView;
+    collectionId: string;
+    removeFromCollectionId?: string | null;
+    pos?: { x: number; y: number };
+  }>();
+  readonly requestCollectionPullPrompt = output<CollectionPullPromptRequest>();
   readonly simpleBoardWidgetsChange = output<{ simpleBoardId: string; widgets: BoardDesktopWidget[] }>();
   readonly simpleBoardNotesReset = output<{
     simpleBoardId: string;

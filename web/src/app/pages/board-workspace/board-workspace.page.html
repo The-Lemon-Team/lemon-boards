@@ -48,6 +48,8 @@
         [allNotes]="store.notes()"
         [simpleBoards]="store.simpleBoards()"
         [activeSimpleBoardId]="store.activeSimpleBoardId()"
+        [activeCollectionFilterId]="store.activeCollectionFilterId()"
+        [isOwnBoard]="store.isOwnBoard()"
         [actors]="store.actors()"
         [selectedActorId]="store.selectedActorId()"
         [replyingNote]="replyingNote()"
@@ -101,6 +103,8 @@
         (canvasClick)="onCanvasClick($event)"
         (simpleBoardNoteMoved)="store.moveNoteOnSimpleBoard($event.simpleBoardId, $event.note, $event.x, $event.y)"
         (simpleBoardPinAtPoint)="store.toggleNoteOnSimpleBoard($event.note, $event.simpleBoardId, { x: $event.x, y: $event.y })"
+        (linkNoteToCollection)="onLinkNoteToCollection($event)"
+        (requestCollectionPullPrompt)="collectionPullPrompt.set($event)"
         (simpleBoardWidgetsChange)="store.saveSimpleBoardWidgets($event.simpleBoardId, $event.widgets)"
         (simpleBoardNotesReset)="store.setSimpleBoardNotes($event.simpleBoardId, $event.pinnedNoteIds, $event.placements)"
         (notesArranged)="store.arrangeNotes($event)"
@@ -247,6 +251,16 @@
         (focusNote)="focusNote($event)"
         (confirmTransfer)="onConfirmNoteTransfer($event)"
       />
+
+      @if (collectionPullPrompt(); as pullReq) {
+        <app-collection-pull-prompt-modal
+          [request]="pullReq"
+          [collections]="store.simpleBoards()"
+          [busy]="store.busy()"
+          (confirmed)="onConfirmCollectionPullPrompt($event)"
+          (closed)="collectionPullPrompt.set(null)"
+        />
+      }
     </div>
   } @else {
     <div class="mx-auto max-w-xl px-4 py-12">
