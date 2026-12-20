@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BOARD_LIMITS,
+  BOARD_STYLE_DARK_VARIANTS,
+  BOARD_STYLE_LIGHT_VARIANTS,
   BOARD_STYLE_PRESETS,
+  resolveThemeVariant,
   clampBoardSize,
   clampNotePosition,
   computeTodoProgress,
@@ -96,16 +99,27 @@ test('manual stack widgets and multi-tag/exclude filter criteria are normalized'
           width: 320,
           criteria: { tags: ['#news', 'ui'], excludeTags: ['#done', 'archive'] },
         },
+        {
+          id: 'w-collection',
+          kind: 'COLLECTION_STACK',
+          title: '📌 Основная',
+          x: 1400,
+          y: 500,
+          width: 320,
+          collectionId: 'simple-main',
+        },
       ],
     },
     3200,
     2000,
   );
-  assert.equal(cfg.widgets.length, 2);
+  assert.equal(cfg.widgets.length, 3);
   assert.equal(cfg.widgets[0].kind, 'MANUAL_STACK');
   assert.deepEqual(cfg.widgets[0].noteIds, ['n1', 'n2']);
   assert.deepEqual(cfg.widgets[1].criteria?.tags, ['news', 'ui']);
   assert.deepEqual(cfg.widgets[1].criteria?.excludeTags, ['done', 'archive']);
+  assert.equal(cfg.widgets[2].kind, 'COLLECTION_STACK');
+  assert.equal(cfg.widgets[2].collectionId, 'simple-main');
 });
 
 test('board slug transliterates Russian titles and stays unique-friendly', () => {
@@ -471,4 +485,26 @@ test('comments & emotions helpers normalize emojis and build compact snippets', 
   assert.equal(normalizeEmotionEmoji('💡✨'), '💡✨');
   assert.equal(buildCommentSnippet('  Привет,\n   мир!  '), 'Привет, мир!');
   assert.equal(buildCommentSnippet('a'.repeat(150), 20), `${'a'.repeat(19)}…`);
+});
+
+test('resolveThemeVariant keeps preset and scenery across light/dark modes for all 7 themes', () => {
+  assert.ok(BOARD_THEME_PRESETS.includes('cyberpunk-neon'));
+  assert.ok(BOARD_THEME_PRESETS.includes('deep-cosmos'));
+
+  for (const preset of BOARD_THEME_PRESETS) {
+    assert.ok(BOARD_STYLE_LIGHT_VARIANTS[preset], `light variant missing for ${preset}`);
+    assert.ok(BOARD_STYLE_DARK_VARIANTS[preset], `dark variant missing for ${preset}`);
+
+    const base = { ...BOARD_STYLE_PRESETS[preset], posterUrl: '/posters/custom.svg' };
+    const dark = resolveThemeVariant(base, true);
+    const light = resolveThemeVariant(base, false);
+
+    assert.equal(dark.preset, preset);
+    assert.equal(dark.isDark, true);
+    assert.equal(dark.posterUrl, '/posters/custom.svg');
+
+    assert.equal(light.preset, preset);
+    assert.equal(light.isDark, false);
+    assert.equal(light.posterUrl, '/posters/custom.svg');
+  }
 });

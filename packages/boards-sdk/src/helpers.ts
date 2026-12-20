@@ -303,11 +303,171 @@ export const BOARD_STYLE_PRESETS: Record<BoardThemePreset, BoardStyleConfig> = {
     pattern: 'stars',
     accent: '#A78BFA',
     cardTint: '#1E293B',
-    cardOpacity: 0.74,
+    cardOpacity: 0.76,
+    isDark: true,
+    decorations: ['stars'],
+  },
+  'cyberpunk-neon': {
+    preset: 'cyberpunk-neon',
+    gradient: ['#070414', '#160A30', '#240E4A'],
+    pattern: 'grid',
+    accent: '#22D3EE',
+    cardTint: '#141029',
+    cardOpacity: 0.8,
+    isDark: true,
+    decorations: ['city'],
+  },
+  'deep-cosmos': {
+    preset: 'deep-cosmos',
+    gradient: ['#040714', '#0B1433', '#1B1145'],
+    pattern: 'stars',
+    accent: '#38BDF8',
+    cardTint: '#0E172E',
+    cardOpacity: 0.78,
     isDark: true,
     decorations: ['stars'],
   },
 };
+
+export interface BoardStylePaletteVariant {
+  gradient: [string, string, string];
+  accent: string;
+  cardTint: string;
+  cardOpacity: number;
+  isDark: boolean;
+}
+
+export const BOARD_STYLE_LIGHT_VARIANTS: Record<BoardThemePreset, BoardStylePaletteVariant> = {
+  'pastel-day': {
+    gradient: ['#FEFCE8', '#F0F9FF', '#EDE9FE'],
+    accent: '#630ED4',
+    cardTint: '#FFFFFF',
+    cardOpacity: 0.88,
+    isDark: false,
+  },
+  'mint-garden': {
+    gradient: ['#F0FDF4', '#ECFEFF', '#DCFCE7'],
+    accent: '#047857',
+    cardTint: '#FFFFFF',
+    cardOpacity: 0.9,
+    isDark: false,
+  },
+  'lavender-dusk': {
+    gradient: ['#EDE9FE', '#E0E7FF', '#FCE7F3'],
+    accent: '#6D28D9',
+    cardTint: '#FFFFFF',
+    cardOpacity: 0.9,
+    isDark: false,
+  },
+  'sunset-peach': {
+    gradient: ['#FFF7ED', '#FFEDD5', '#FECDD3'],
+    accent: '#C2410C',
+    cardTint: '#FFFBF5',
+    cardOpacity: 0.92,
+    isDark: false,
+  },
+  'midnight-ink': {
+    gradient: ['#E0E7FF', '#DBEAFE', '#EDE9FE'],
+    accent: '#4338CA',
+    cardTint: '#F8FAFF',
+    cardOpacity: 0.9,
+    isDark: false,
+  },
+  'cyberpunk-neon': {
+    gradient: ['#FDF2F8', '#E0F2FE', '#EDE9FE'],
+    accent: '#0284C7',
+    cardTint: '#FFFFFF',
+    cardOpacity: 0.88,
+    isDark: false,
+  },
+  'deep-cosmos': {
+    gradient: ['#E0F2FE', '#E0E7FF', '#F3E8FF'],
+    accent: '#0369A1',
+    cardTint: '#F8FAFC',
+    cardOpacity: 0.88,
+    isDark: false,
+  },
+};
+
+export const BOARD_STYLE_DARK_VARIANTS: Record<BoardThemePreset, BoardStylePaletteVariant> = {
+  'pastel-day': {
+    gradient: ['#0B1120', '#1E1B4B', '#2E1065'],
+    accent: '#A78BFA',
+    cardTint: '#1E293B',
+    cardOpacity: 0.8,
+    isDark: true,
+  },
+  'mint-garden': {
+    gradient: ['#041B15', '#06332A', '#0F2942'],
+    accent: '#34D399',
+    cardTint: '#0F2924',
+    cardOpacity: 0.8,
+    isDark: true,
+  },
+  'lavender-dusk': {
+    gradient: ['#0D0B1F', '#1E1642', '#2E1065'],
+    accent: '#C084FC',
+    cardTint: '#1B1633',
+    cardOpacity: 0.8,
+    isDark: true,
+  },
+  'sunset-peach': {
+    gradient: ['#181026', '#2B1836', '#3A1C33'],
+    accent: '#FB923C',
+    cardTint: '#21182C',
+    cardOpacity: 0.8,
+    isDark: true,
+  },
+  'midnight-ink': {
+    gradient: ['#0B1120', '#1E1B4B', '#312E81'],
+    accent: '#A78BFA',
+    cardTint: '#1E293B',
+    cardOpacity: 0.76,
+    isDark: true,
+  },
+  'cyberpunk-neon': {
+    gradient: ['#070414', '#160A30', '#240E4A'],
+    accent: '#22D3EE',
+    cardTint: '#141029',
+    cardOpacity: 0.8,
+    isDark: true,
+  },
+  'deep-cosmos': {
+    gradient: ['#040714', '#0B1433', '#1B1145'],
+    accent: '#38BDF8',
+    cardTint: '#0E172E',
+    cardOpacity: 0.78,
+    isDark: true,
+  },
+};
+
+/**
+ * Resolves a board style for the requested Light or Dark mode while preserving
+ * the board's selected theme preset, scenery, pattern, poster, and icon.
+ */
+export function resolveThemeVariant(
+  style: BoardStyleConfig | null | undefined,
+  isDark: boolean,
+): BoardStyleConfig {
+  const base = style ?? DEFAULT_BOARD_STYLE;
+  if (base.isDark === isDark) {
+    return {
+      ...base,
+      gradient: [...base.gradient] as [string, string, string],
+    };
+  }
+  const palette = isDark
+    ? BOARD_STYLE_DARK_VARIANTS[base.preset] ?? BOARD_STYLE_DARK_VARIANTS['pastel-day']
+    : BOARD_STYLE_LIGHT_VARIANTS[base.preset] ?? BOARD_STYLE_LIGHT_VARIANTS['pastel-day'];
+  return {
+    ...base,
+    gradient: [...palette.gradient] as [string, string, string],
+    accent: palette.accent,
+    cardTint: palette.cardTint,
+    cardOpacity: palette.cardOpacity,
+    isDark: palette.isDark,
+  };
+}
 
 export const BOARD_THEME_PRESETS: readonly BoardThemePreset[] = Object.keys(
   BOARD_STYLE_PRESETS,
@@ -617,6 +777,7 @@ export function normalizeTimelineAppearance(raw: unknown): TimelineAppearanceCon
 
 const VALID_WIDGET_KINDS = new Set<BoardDesktopWidgetKind>([
   'ALL_NOTES_STACK',
+  'COLLECTION_STACK',
   'FILTER_STACK',
   'MANUAL_STACK',
   'MEDIA_GALLERY',
@@ -826,19 +987,21 @@ function normalizeWidgetsList(
     const defaultTitle =
       kind === 'ALL_NOTES_STACK'
         ? 'Общая стопка'
-        : kind === 'FILTER_STACK'
-          ? 'Стек по фильтру'
-          : kind === 'MANUAL_STACK'
-            ? 'Простая стопка'
-            : kind === 'TOP_LIKED_STACK'
-              ? 'Топ по лайкам'
-              : kind === 'MEDIA_GALLERY'
-                ? 'Галерея медиа'
-                : kind === 'TRASH'
-                  ? 'Корзина'
-                  : kind === 'FILES_BOARD'
-                    ? 'Файлы доски'
-                    : 'Спутник погоды';
+        : kind === 'COLLECTION_STACK'
+          ? 'Стопка коллекции'
+          : kind === 'FILTER_STACK'
+            ? 'Стек по фильтру'
+            : kind === 'MANUAL_STACK'
+              ? 'Простая стопка'
+              : kind === 'TOP_LIKED_STACK'
+                ? 'Топ по лайкам'
+                : kind === 'MEDIA_GALLERY'
+                  ? 'Галерея медиа'
+                  : kind === 'TRASH'
+                    ? 'Корзина'
+                    : kind === 'FILES_BOARD'
+                      ? 'Файлы доски'
+                      : 'Спутник погоды';
     const noteIds = Array.isArray(w.noteIds)
       ? Array.from(
           new Set(
@@ -857,6 +1020,8 @@ function normalizeWidgetsList(
       width: widgetWidth,
       height: widgetHeight,
       presetId: typeof w.presetId === 'string' && w.presetId.trim() ? w.presetId.trim().slice(0, 64) : null,
+      collectionId:
+        typeof w.collectionId === 'string' && w.collectionId.trim() ? w.collectionId.trim().slice(0, 64) : null,
       criteria: w.criteria ? normalizeFilterCriteria(w.criteria) : null,
       ...(noteIds !== undefined ? { noteIds } : {}),
       ...(w.hideStacked ? { hideStacked: true } : {}),

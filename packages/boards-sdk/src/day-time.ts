@@ -134,6 +134,30 @@ const PRESET_DAY_KEYFRAMES: Record<BoardThemePreset, readonly ThemeKeyframe[]> =
     { minute: 1380, gradient: ['#0B1120', '#1E1B4B', '#312E81'], accent: '#A78BFA', cardTint: '#1E293B', cardOpacity: 0.74, nightFactor: 0.98 },
     { minute: 1440, gradient: ['#0B1120', '#1E1B4B', '#312E81'], accent: '#A78BFA', cardTint: '#1E293B', cardOpacity: 0.74, nightFactor: 1 },
   ],
+  'cyberpunk-neon': [
+    { minute: 0, gradient: ['#070414', '#160A30', '#240E4A'], accent: '#22D3EE', cardTint: '#141029', cardOpacity: 0.8, nightFactor: 1 },
+    { minute: 270, gradient: ['#0C0720', '#1E0E3D', '#321459'], accent: '#22D3EE', cardTint: '#181230', cardOpacity: 0.82, nightFactor: 0.86 },
+    { minute: 375, gradient: ['#FCE7F3', '#E0F2FE', '#EDE9FE'], accent: '#0284C7', cardTint: '#FFFFFF', cardOpacity: 0.9, nightFactor: 0.22 },
+    { minute: 510, gradient: ['#FDF2F8', '#E0F2FE', '#EDE9FE'], accent: '#0284C7', cardTint: '#FFFFFF', cardOpacity: 0.88, nightFactor: 0.06 },
+    { minute: 780, gradient: ['#F0F9FF', '#E0E7FF', '#FCE7F3'], accent: '#0369A1', cardTint: '#FFFFFF', cardOpacity: 0.88, nightFactor: 0 },
+    { minute: 1050, gradient: ['#FAE8FF', '#E0F2FE', '#DDD6FE'], accent: '#7C3AED', cardTint: '#FDFBFF', cardOpacity: 0.88, nightFactor: 0.14 },
+    { minute: 1170, gradient: ['#2E1065', '#4C1D95', '#831843'], accent: '#F472B6', cardTint: '#211338', cardOpacity: 0.82, nightFactor: 0.58 },
+    { minute: 1275, gradient: ['#12082B', '#240E4A', '#3B0F5C'], accent: '#22D3EE', cardTint: '#16102E', cardOpacity: 0.8, nightFactor: 0.88 },
+    { minute: 1380, gradient: ['#070414', '#160A30', '#240E4A'], accent: '#22D3EE', cardTint: '#141029', cardOpacity: 0.8, nightFactor: 0.98 },
+    { minute: 1440, gradient: ['#070414', '#160A30', '#240E4A'], accent: '#22D3EE', cardTint: '#141029', cardOpacity: 0.8, nightFactor: 1 },
+  ],
+  'deep-cosmos': [
+    { minute: 0, gradient: ['#040714', '#0B1433', '#1B1145'], accent: '#38BDF8', cardTint: '#0E172E', cardOpacity: 0.78, nightFactor: 1 },
+    { minute: 270, gradient: ['#080E24', '#121E48', '#261759'], accent: '#38BDF8', cardTint: '#121C38', cardOpacity: 0.8, nightFactor: 0.88 },
+    { minute: 375, gradient: ['#E0F2FE', '#E0E7FF', '#F3E8FF'], accent: '#0369A1', cardTint: '#F8FAFC', cardOpacity: 0.9, nightFactor: 0.22 },
+    { minute: 510, gradient: ['#E0F2FE', '#DBEAFE', '#EDE9FE'], accent: '#0369A1', cardTint: '#F8FAFC', cardOpacity: 0.88, nightFactor: 0.06 },
+    { minute: 780, gradient: ['#F0F9FF', '#E0E7FF', '#F3E8FF'], accent: '#0284C7', cardTint: '#FFFFFF', cardOpacity: 0.88, nightFactor: 0 },
+    { minute: 1050, gradient: ['#DBEAFE', '#E0E7FF', '#F5D0FE'], accent: '#4F46E5', cardTint: '#F8FAFC', cardOpacity: 0.88, nightFactor: 0.14 },
+    { minute: 1170, gradient: ['#172554', '#312E81', '#4C1D95'], accent: '#7DD3FC', cardTint: '#162040', cardOpacity: 0.82, nightFactor: 0.56 },
+    { minute: 1275, gradient: ['#0A102B', '#151E4A', '#29175E'], accent: '#38BDF8', cardTint: '#111A36', cardOpacity: 0.8, nightFactor: 0.86 },
+    { minute: 1380, gradient: ['#040714', '#0B1433', '#1B1145'], accent: '#38BDF8', cardTint: '#0E172E', cardOpacity: 0.78, nightFactor: 0.98 },
+    { minute: 1440, gradient: ['#040714', '#0B1433', '#1B1145'], accent: '#38BDF8', cardTint: '#0E172E', cardOpacity: 0.78, nightFactor: 1 },
+  ],
 };
 
 const ORB_COLOR_KEYFRAMES: readonly OrbColorKeyframe[] = [

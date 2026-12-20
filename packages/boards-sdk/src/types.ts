@@ -17,6 +17,7 @@ export type BoardMode = 'SIMPLE' | 'VERTICAL_TIMELINE' | 'HORIZONTAL_TIMELINE' |
 
 export type BoardDesktopWidgetKind =
   | 'ALL_NOTES_STACK'
+  | 'COLLECTION_STACK'
   | 'FILTER_STACK'
   | 'MANUAL_STACK'
   | 'MEDIA_GALLERY'
@@ -107,6 +108,7 @@ export interface BoardDesktopWidget {
   width: number;
   height?: number | null;
   presetId?: string | null;
+  collectionId?: string | null;
   criteria?: BoardFilterPresetCriteria | null;
   noteIds?: string[] | null;
   hideStacked?: boolean;
@@ -168,7 +170,9 @@ export type BoardThemePreset =
   | 'mint-garden'
   | 'lavender-dusk'
   | 'sunset-peach'
-  | 'midnight-ink';
+  | 'midnight-ink'
+  | 'cyberpunk-neon'
+  | 'deep-cosmos';
 export type BoardPattern = 'grid' | 'dots' | 'waves' | 'stars' | 'none';
 export type BoardDecoration = 'city' | 'clouds' | 'leaves' | 'sun' | 'stars' | 'none';
 
