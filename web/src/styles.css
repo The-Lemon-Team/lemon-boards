@@ -194,6 +194,12 @@
     user-select: none;
   }
 
+  .board-scenery--full {
+    top: 0;
+    height: 100%;
+    opacity: 0.96;
+  }
+
   .board-scenery-wrap--tinted .board-scenery {
     filter: brightness(calc(1 - var(--board-scenery-night, 0) * 0.42))
       saturate(calc(1 - var(--board-scenery-night, 0) * 0.16));
@@ -2971,6 +2977,11 @@
     z-index: 1;
     display: block;
     height: min(62vh, 560px);
+  }
+
+  .board-backdrop app-board-scenery.board-scenery-host--full {
+    top: 0;
+    height: 100%;
   }
 
   .board-backdrop .board-scenery {
@@ -6786,6 +6797,11 @@ app-board-feed-view {
   z-index: 1;
   display: block;
   height: min(62vh, 560px);
+}
+
+.board-dir-backdrop app-board-scenery.board-scenery-host--full {
+  top: 0;
+  height: 100%;
 }
 
 .board-dir-backdrop .board-scenery {

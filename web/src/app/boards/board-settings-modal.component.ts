@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import {
   BoardFolderView,
   BoardMemberInput,
@@ -8,6 +8,7 @@ import {
   BoardView,
   UpdateBoardInput,
 } from '@lemon/boards-sdk';
+import { AppThemeService } from '../core/app-theme.service';
 import { BoardIntegrations, BoardSeasonsStatus, BoardsApiService } from '../core/boards-api.service';
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { PRESET_META, presetPeek } from '../core/board-style.utils';
@@ -22,6 +23,7 @@ import { BoardPosterPickerComponent } from './board-poster-picker.component';
 })
 export class BoardSettingsModalComponent implements OnInit {
   private readonly api = inject(BoardsApiService);
+  private readonly appTheme = inject(AppThemeService);
 
   readonly board = input.required<BoardView>();
   readonly seasons = input<BoardSeasonsStatus | null>(null);
@@ -34,7 +36,13 @@ export class BoardSettingsModalComponent implements OnInit {
   readonly syncSeasons = output<void>();
   readonly closed = output<void>();
 
-  readonly presets = PRESET_META.map((item) => ({ ...item, peek: presetPeek(item.id) }));
+  readonly presets = computed(() => {
+    const isDark = this.appTheme.isDark();
+    return PRESET_META.map((item) => ({
+      ...item,
+      peek: presetPeek(item.id, isDark),
+    }));
+  });
   readonly roles: BoardMemberRole[] = ['MEMBER', 'EDITOR', 'VIEWER', 'AGENT'];
 
   readonly title = signal('');

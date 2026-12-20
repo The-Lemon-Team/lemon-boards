@@ -7,9 +7,9 @@ export function boardModeBadge(board: BoardView): { icon: string; label: string 
   if (board.boardKind === 'TIMELINE') return { icon: '🕘', label: 'Mirror' };
   switch (board.boardMode) {
     case 'VERTICAL_TIMELINE':
-      return { icon: '🌬️', label: 'Воздух' };
+      return { icon: '🧵', label: 'Вертикальный' };
     case 'HORIZONTAL_TIMELINE':
-      return { icon: '🌍', label: 'Земля' };
+      return { icon: '🛤️', label: 'Горизонтальный' };
     case 'DIARY':
       return { icon: '📓', label: 'Дневник' };
     case 'DESKTOP':

@@ -8,6 +8,7 @@ import {
   NoteStyle,
   NOTE_ACCENT_TOKENS,
   NOTE_STYLES,
+  resolveThemeVariant,
 } from '@lemon/boards-sdk';
 import type { CloudSelectOption } from '@lemon/universe-ui';
 
@@ -17,11 +18,13 @@ export const PRESET_META: Array<{
   hint: string;
   dark: boolean;
 }> = [
-  { id: 'pastel-day', label: 'Pastel Day', hint: 'Крем · небо · лаванда', dark: false },
-  { id: 'mint-garden', label: 'Mint Garden', hint: 'Свежая мята и точка', dark: false },
-  { id: 'lavender-dusk', label: 'Lavender Dusk', hint: 'Сумерки и волны', dark: false },
-  { id: 'sunset-peach', label: 'Sunset Peach', hint: 'Тёплый персик', dark: false },
-  { id: 'midnight-ink', label: 'Midnight Ink', hint: 'Тёмная ночь и звёзды', dark: true },
+  { id: 'pastel-day', label: 'Pastel Day', hint: 'Крем · небо · город', dark: false },
+  { id: 'mint-garden', label: 'Mint Garden', hint: 'Свежая мята и сад', dark: false },
+  { id: 'lavender-dusk', label: 'Lavender Dusk', hint: 'Сумерки и облака', dark: false },
+  { id: 'sunset-peach', label: 'Sunset Peach', hint: 'Тёплый закат у моря', dark: false },
+  { id: 'midnight-ink', label: 'Midnight Ink', hint: 'Полночь и орбита', dark: true },
+  { id: 'cyberpunk-neon', label: 'Cyberpunk 2088', hint: 'Неоновый мегаполис', dark: true },
+  { id: 'deep-cosmos', label: 'Живой космос', hint: 'Туманность, планеты и НЛО', dark: true },
 ];
 
 export const NOTE_STYLE_META: Record<NoteStyle, { label: string; icon: string; hint: string }> = {
@@ -52,6 +55,8 @@ export const DEFAULT_BOARD_POSTERS: readonly BoardPosterOption[] = [
   { id: 'lavender-dreams', label: 'Сумерки', url: '/posters/lavender-dreams.svg', preset: 'lavender-dusk' },
   { id: 'peach-sunset', label: 'Закат', url: '/posters/peach-sunset.svg', preset: 'sunset-peach' },
   { id: 'midnight-cosmos', label: 'Космос', url: '/posters/midnight-cosmos.svg', preset: 'midnight-ink' },
+  { id: 'cyberpunk-neon', label: 'Киберпанк', url: '/posters/cyberpunk-neon.svg', preset: 'cyberpunk-neon' },
+  { id: 'deep-cosmos', label: 'Живой космос · НЛО', url: '/posters/deep-cosmos.svg', preset: 'deep-cosmos' },
   { id: 'lemon-studio', label: 'Студия', url: '/posters/lemon-studio.svg' },
 ];
 
@@ -61,6 +66,8 @@ const POSTER_BY_PRESET: Record<BoardThemePreset, string> = {
   'lavender-dusk': '/posters/lavender-dreams.svg',
   'sunset-peach': '/posters/peach-sunset.svg',
   'midnight-ink': '/posters/midnight-cosmos.svg',
+  'cyberpunk-neon': '/posters/cyberpunk-neon.svg',
+  'deep-cosmos': '/posters/deep-cosmos.svg',
 };
 
 export function defaultPosterForPreset(preset: BoardThemePreset): string {
@@ -126,8 +133,9 @@ export function boardPreviewGradient(style: BoardStyleConfig): string {
   return `linear-gradient(105deg, ${style.gradient[0]}, ${style.gradient[1]} 52%, ${style.gradient[2]})`;
 }
 
-export function presetPeek(preset: BoardThemePreset): string {
-  const style = BOARD_STYLE_PRESETS[preset];
+export function presetPeek(preset: BoardThemePreset, isDark?: boolean): string {
+  const base = BOARD_STYLE_PRESETS[preset];
+  const style = typeof isDark === 'boolean' ? resolveThemeVariant(base, isDark) : base;
   return boardPreviewGradient(style);
 }
 

@@ -1,5 +1,10 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { BOARD_STYLE_PRESETS, BoardStyleConfig, DEFAULT_BOARD_STYLE } from '@lemon/boards-sdk';
+import {
+  BOARD_STYLE_PRESETS,
+  BoardStyleConfig,
+  DEFAULT_BOARD_STYLE,
+  resolveThemeVariant,
+} from '@lemon/boards-sdk';
 
 export type ManualThemeMode = 'light' | 'dark';
 
@@ -49,19 +54,6 @@ export class AppThemeService {
   }
 
   resolveBoardStyle(baseStyle: BoardStyleConfig | null | undefined): BoardStyleConfig {
-    const base = baseStyle ?? DEFAULT_BOARD_STYLE;
-    if (this.isDark()) {
-      if (base.isDark) return base;
-      const dark = BOARD_STYLE_PRESETS['midnight-ink'];
-      return {
-        ...dark,
-        posterUrl: base.posterUrl ?? null,
-      };
-    }
-    if (!base.isDark) return base;
-    return {
-      ...DEFAULT_BOARD_STYLE,
-      posterUrl: base.posterUrl ?? null,
-    };
+    return resolveThemeVariant(baseStyle ?? DEFAULT_BOARD_STYLE, this.isDark());
   }
 }

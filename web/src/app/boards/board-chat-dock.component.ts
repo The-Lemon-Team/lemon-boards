@@ -60,9 +60,9 @@ export class BoardChatDockComponent {
     const active = this.viewMode();
     const spaceMode =
       active === 'feed' || (!active && board.boardMode === 'VERTICAL_TIMELINE')
-        ? 'Воздух'
+        ? 'Вертикальный'
         : active === 'horizontal' || (!active && board.boardMode === 'HORIZONTAL_TIMELINE')
-          ? 'Земля'
+          ? 'Горизонтальный'
           : active === 'diary' || (!active && board.boardMode === 'DIARY')
             ? 'Дневник'
             : active === 'desktop' || (!active && board.boardMode === 'DESKTOP')

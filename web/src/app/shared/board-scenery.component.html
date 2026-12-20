@@ -1,7 +1,7 @@
 <div
   class="board-scenery-wrap"
   [class.board-scenery--hide-celestial]="hideCelestial()"
-  [class.board-scenery-wrap--tinted]="nightFactor() > 0.02"
+  [class.board-scenery-wrap--tinted]="applyNightTint()"
   [style.--board-scenery-night]="nightFactor()"
 >
   @switch (preset()) {
@@ -19,6 +19,12 @@
     }
     @case ('midnight-ink') {
       <app-midnight-space-scenery />
+    }
+    @case ('cyberpunk-neon') {
+      <app-cyberpunk-neon-scenery [nightFactor]="nightFactor()" />
+    }
+    @case ('deep-cosmos') {
+      <app-deep-cosmos-scenery [nightFactor]="nightFactor()" />
     }
   }
 </div>

@@ -1,0 +1,170 @@
+<svg
+  class="board-scenery board-scenery--full"
+  viewBox="0 0 1920 1080"
+  preserveAspectRatio="xMidYMax slice"
+  aria-hidden="true"
+>
+  <defs>
+    <radialGradient id="dc-nebula-a" cx="28%" cy="32%" r="46%">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#38BDF8' : '#7DD3FC'" [attr.stop-opacity]="isDark() ? '0.28' : '0.26'" />
+      <stop offset="48%" [attr.stop-color]="isDark() ? '#6366F1' : '#A5B4FC'" [attr.stop-opacity]="isDark() ? '0.2' : '0.16'" />
+      <stop offset="100%" stop-color="#040714" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="dc-nebula-b" cx="76%" cy="28%" r="44%">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#C084FC' : '#E879F9'" [attr.stop-opacity]="isDark() ? '0.28' : '0.2'" />
+      <stop offset="52%" [attr.stop-color]="isDark() ? '#4F46E5' : '#818CF8'" [attr.stop-opacity]="isDark() ? '0.18' : '0.12'" />
+      <stop offset="100%" stop-color="#040714" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="dc-nebula-c" cx="52%" cy="68%" r="40%">
+      <stop offset="0%" stop-color="#2DD4BF" [attr.stop-opacity]="isDark() ? '0.2' : '0.15'" />
+      <stop offset="100%" stop-color="#040714" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="dc-planet-body" cx="34%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="28%" stop-color="#FB923C" />
+      <stop offset="62%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#1E1B4B" />
+    </radialGradient>
+    <radialGradient id="dc-moon-body" cx="32%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#E0F2FE" />
+      <stop offset="52%" stop-color="#94A3B8" />
+      <stop offset="100%" stop-color="#1E293B" />
+    </radialGradient>
+    <linearGradient id="dc-ufo-hull" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="46%" stop-color="#94A3B8" />
+      <stop offset="100%" stop-color="#334155" />
+    </linearGradient>
+    <radialGradient id="dc-ufo-dome" cx="38%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ECFEFF" stop-opacity="0.96" />
+      <stop offset="45%" stop-color="#38BDF8" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#0C4A6E" stop-opacity="0.92" />
+    </radialGradient>
+    <linearGradient id="dc-tractor-beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#67E8F9" [attr.stop-opacity]="isDark() ? '0.46' : '0.32'" />
+      <stop offset="62%" stop-color="#22D3EE" [attr.stop-opacity]="isDark() ? '0.16' : '0.1'" />
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="dc-comet-tail" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.95" />
+      <stop offset="45%" stop-color="#38BDF8" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="dc-ridge-far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#1E1B4B' : '#A5B4FC'" />
+      <stop offset="100%" [attr.stop-color]="isDark() ? '#0B1026' : '#818CF8'" />
+    </linearGradient>
+    <linearGradient id="dc-ridge-near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#131636' : '#6366F1'" />
+      <stop offset="100%" [attr.stop-color]="isDark() ? '#050816' : '#4338CA'" />
+    </linearGradient>
+  </defs>
+
+  <!-- Deep space nebula clouds -->
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#dc-nebula-a)" />
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#dc-nebula-b)" />
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#dc-nebula-c)" />
+
+  <!-- Crisp multi-depth starfield & bright stars -->
+  <g [attr.fill]="isDark() ? '#F8FAFC' : '#312E81'" [attr.opacity]="isDark() ? '0.86' : '0.32'">
+    <circle cx="96" cy="112" r="2" /><circle cx="188" cy="240" r="1.5" /><circle cx="264" cy="84" r="2.6" />
+    <circle cx="348" cy="186" r="1.6" /><circle cx="468" cy="94" r="2.2" /><circle cx="584" cy="212" r="1.8" />
+    <circle cx="672" cy="128" r="2.5" /><circle cx="754" cy="264" r="1.4" /><circle cx="842" cy="76" r="2" />
+    <circle cx="956" cy="154" r="1.6" /><circle cx="1064" cy="96" r="2.4" /><circle cx="1168" cy="224" r="1.5" />
+    <circle cx="1248" cy="118" r="2.2" /><circle cx="1360" cy="88" r="1.8" /><circle cx="1492" cy="136" r="2" />
+    <circle cx="1634" cy="94" r="2.6" /><circle cx="1776" cy="168" r="2" /><circle cx="1848" cy="296" r="1.6" />
+    <circle cx="132" cy="468" r="1.8" /><circle cx="624" cy="410" r="1.8" /><circle cx="1084" cy="396" r="2" />
+    <circle cx="1768" cy="524" r="1.8" /><circle cx="892" cy="542" r="1.5" /><circle cx="1286" cy="572" r="2" />
+  </g>
+  <g fill="#E0F2FE" [attr.opacity]="isDark() ? '0.92' : '0.55'">
+    <path d="M264 68l3 13 13 3-13 3-3 13-3-13-13-3 13-3Z" />
+    <path d="M1064 82l2.5 11 11 2.5-11 2.5-2.5 11-2.5-11-11-2.5 11-2.5Z" />
+    <path d="M1634 80l3 12 12 3-12 3-3 12-3-12-12-3 12-3Z" />
+  </g>
+
+  <!-- Diagonal comet with glowing tail -->
+  <g>
+    <polygon points="736,162 924,256 916,272 732,172" fill="url(#dc-comet-tail)" />
+    <circle cx="734" cy="167" r="6.5" fill="#F0F9FF" />
+    <circle cx="734" cy="167" r="14" fill="#38BDF8" opacity="0.28" />
+  </g>
+
+  <!-- Distant cratered moon (top-left) -->
+  <g opacity="0.92">
+    <circle cx="212" cy="248" r="56" fill="url(#dc-moon-body)" />
+    <circle cx="192" cy="232" r="11" fill="#475569" opacity="0.45" />
+    <circle cx="230" cy="256" r="15" fill="#334155" opacity="0.38" />
+    <circle cx="204" cy="274" r="7" fill="#475569" opacity="0.4" />
+  </g>
+
+  <!-- Hero ringed gas-giant planet (upper-right) -->
+  <g transform="translate(1520 318)">
+    <!-- Back half of planetary rings -->
+    <ellipse cx="0" cy="0" rx="284" ry="62" fill="none" stroke="#C4B5FD" stroke-width="18" opacity="0.34" transform="rotate(-18)" />
+    <ellipse cx="0" cy="0" rx="242" ry="50" fill="none" stroke="#38BDF8" stroke-width="10" opacity="0.42" transform="rotate(-18)" />
+    <!-- Planet sphere & atmospheric bands -->
+    <circle cx="0" cy="0" r="148" fill="url(#dc-planet-body)" />
+    <path d="M-142 -26 Q0 -52 142 -16" fill="none" stroke="#FEF3C7" stroke-width="10" opacity="0.24" />
+    <path d="M-146 18 Q0 -6 146 28" fill="none" stroke="#DDD6FE" stroke-width="14" opacity="0.2" />
+    <path d="M-126 66 Q0 46 126 74" fill="none" stroke="#38BDF8" stroke-width="8" opacity="0.22" />
+    <!-- Front arc of rings overlapping planet -->
+    <path d="M-274 88 A284 62 -18 0 0 274 -88" fill="none" stroke="#E9D5FF" stroke-width="15" opacity="0.62" />
+    <path d="M-234 74 A242 50 -18 0 0 234 -74" fill="none" stroke="#7DD3FC" stroke-width="7" opacity="0.72" />
+  </g>
+
+  <!-- Distant scout UFO (upper-center) -->
+  <g transform="translate(918 228) rotate(-4) scale(0.55)">
+    <ellipse cx="0" cy="14" rx="84" ry="20" fill="url(#dc-ufo-hull)" />
+    <path d="M-38 8 C-34 -24 34 -24 38 8 Z" fill="url(#dc-ufo-dome)" />
+    <ellipse cx="0" cy="16" rx="68" ry="8" fill="#0F172A" opacity="0.42" />
+    <circle cx="-48" cy="16" r="4.5" fill="#22D3EE" />
+    <circle cx="-18" cy="22" r="4.5" fill="#FDE047" />
+    <circle cx="18" cy="22" r="4.5" fill="#F472B6" />
+    <circle cx="48" cy="16" r="4.5" fill="#22D3EE" />
+  </g>
+
+  <!-- Hero Flying Saucer #1 (left-midground) with translucent tractor beam -->
+  <g transform="translate(430 436) rotate(-7)">
+    <polygon points="-44,30 44,30 132,390 -132,390" fill="url(#dc-tractor-beam)" />
+    <ellipse cx="0" cy="32" rx="54" ry="12" fill="#22D3EE" opacity="0.6" />
+    <ellipse cx="0" cy="16" rx="126" ry="30" fill="#1E293B" />
+    <ellipse cx="0" cy="10" rx="134" ry="28" fill="url(#dc-ufo-hull)" />
+    <ellipse cx="0" cy="4" rx="92" ry="15" fill="#CBD5E1" opacity="0.55" />
+    <!-- Glass cockpit dome -->
+    <path d="M-58 4 C-52 -46 52 -46 58 4 Z" fill="url(#dc-ufo-dome)" />
+    <path d="M-38 -14 C-26 -30 -4 -32 14 -24" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.72" />
+    <!-- Glowing saucer rim lights -->
+    <circle cx="-96" cy="12" r="6" fill="#22D3EE" />
+    <circle cx="-54" cy="22" r="6.5" fill="#FDE047" />
+    <circle cx="0" cy="26" r="7" fill="#38BDF8" />
+    <circle cx="54" cy="22" r="6.5" fill="#F472B6" />
+    <circle cx="96" cy="12" r="6" fill="#22D3EE" />
+  </g>
+
+  <!-- Flying Saucer #2 (right-midground cruising near planet) -->
+  <g transform="translate(1312 522) rotate(8) scale(0.78)">
+    <polygon points="-28,24 28,24 72,220 -72,220" fill="url(#dc-tractor-beam)" opacity="0.58" />
+    <ellipse cx="0" cy="24" rx="44" ry="10" fill="#C084FC" opacity="0.64" />
+    <ellipse cx="0" cy="12" rx="112" ry="25" fill="url(#dc-ufo-hull)" />
+    <path d="M-46 4 C-42 -36 42 -36 46 4 Z" fill="url(#dc-ufo-dome)" />
+    <path d="M-28 -10 C-18 -24 2 -25 14 -18" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.7" />
+    <circle cx="-78" cy="12" r="5.5" fill="#38BDF8" />
+    <circle cx="-38" cy="20" r="6" fill="#C084FC" />
+    <circle cx="0" cy="23" r="6" fill="#67E8F9" />
+    <circle cx="38" cy="20" r="6" fill="#FDE047" />
+    <circle cx="78" cy="12" r="5.5" fill="#38BDF8" />
+  </g>
+
+  <!-- Alien planet horizon ridges & glowing crystal formations -->
+  <path d="M0 848 Q260 764 560 828 T1180 818 T1920 792 L1920 1080 L0 1080 Z" fill="url(#dc-ridge-far)" />
+  <path d="M0 912 Q340 848 720 906 T1460 894 T1920 878 L1920 1080 L0 1080 Z" fill="url(#dc-ridge-near)" />
+
+  <!-- Glowing cosmic horizon rim & crystal spires -->
+  <path d="M0 912 Q340 848 720 906 T1460 894 T1920 878" fill="none" stroke="#38BDF8" stroke-width="2.5" opacity="0.45" />
+  <g [attr.opacity]="isDark() ? '0.88' : '0.72'">
+    <polygon points="154,934 170,868 188,934" fill="#22D3EE" />
+    <polygon points="184,942 196,894 210,942" fill="#818CF8" />
+    <polygon points="1680,914 1698,844 1718,914" fill="#C084FC" />
+    <polygon points="1714,922 1728,874 1742,922" fill="#38BDF8" />
+  </g>
+</svg>

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040714"/>
+      <stop offset="52%" stop-color="#0B1433"/>
+      <stop offset="100%" stop-color="#1B1145"/>
+    </linearGradient>
+    <radialGradient id="neb-a" cx="28%" cy="34%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#6366F1" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#040714" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="neb-b" cx="78%" cy="28%" r="46%">
+      <stop offset="0%" stop-color="#C084FC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#040714" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="planet" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="32%" stop-color="#FB923C"/>
+      <stop offset="68%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </radialGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="50%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <radialGradient id="dome" cx="38%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ECFEFF"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0C4A6E"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="320" fill="url(#bg)"/>
+  <rect width="640" height="320" fill="url(#neb-a)"/>
+  <rect width="640" height="320" fill="url(#neb-b)"/>
+  <g fill="#F8FAFC" opacity="0.88">
+    <circle cx="48" cy="44" r="1.6"/><circle cx="112" cy="76" r="1.2"/><circle cx="182" cy="36" r="2"/>
+    <circle cx="276" cy="54" r="1.4"/><circle cx="344" cy="40" r="1.8"/><circle cx="412" cy="66" r="1.3"/>
+    <circle cx="566" cy="46" r="2"/><circle cx="604" cy="112" r="1.4"/><circle cx="72" cy="156" r="1.5"/>
+  </g>
+  <polygon points="248,54 320,88 316,95 246,59" fill="#7DD3FC" opacity="0.5"/>
+  <circle cx="247" cy="57" r="3.5" fill="#F0F9FF"/>
+  <g transform="translate(502 108)">
+    <ellipse cx="0" cy="0" rx="108" ry="24" fill="none" stroke="#C4B5FD" stroke-width="8" opacity="0.38" transform="rotate(-18)"/>
+    <circle cx="0" cy="0" r="56" fill="url(#planet)"/>
+    <path d="M-104 34 A108 24 -18 0 0 104 -34" fill="none" stroke="#E9D5FF" stroke-width="6" opacity="0.72"/>
+  </g>
+  <g transform="translate(178 134) rotate(-7)">
+    <polygon points="-20,14 20,14 58,156 -58,156" fill="url(#beam)"/>
+    <ellipse cx="0" cy="14" rx="26" ry="6" fill="#22D3EE" opacity="0.65"/>
+    <ellipse cx="0" cy="5" rx="64" ry="14" fill="url(#hull)"/>
+    <path d="M-28 2 C-24 -22 24 -22 28 2 Z" fill="url(#dome)"/>
+    <circle cx="-46" cy="6" r="3" fill="#22D3EE"/>
+    <circle cx="-22" cy="11" r="3.2" fill="#FDE047"/>
+    <circle cx="0" cy="13" r="3.5" fill="#38BDF8"/>
+    <circle cx="22" cy="11" r="3.2" fill="#F472B6"/>
+    <circle cx="46" cy="6" r="3" fill="#22D3EE"/>
+  </g>
+  <g transform="translate(414 188) rotate(8) scale(0.62)">
+    <ellipse cx="0" cy="6" rx="58" ry="13" fill="url(#hull)"/>
+    <path d="M-24 2 C-22 -18 22 -18 24 2 Z" fill="url(#dome)"/>
+    <circle cx="-38" cy="7" r="3" fill="#38BDF8"/>
+    <circle cx="0" cy="12" r="3.5" fill="#C084FC"/>
+    <circle cx="38" cy="7" r="3" fill="#38BDF8"/>
+  </g>
+  <path d="M0 264 Q140 236 290 258 T640 246 L640 320 L0 320 Z" fill="#17163B"/>
+  <path d="M0 282 Q180 262 360 284 T640 274 L640 320 L0 320 Z" fill="#0B1028"/>
+  <path d="M0 282 Q180 262 360 284 T640 274" fill="none" stroke="#38BDF8" stroke-width="1.5" opacity="0.5"/>
+</svg>

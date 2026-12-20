@@ -46,26 +46,9 @@
           maxlength="600"
         ></textarea>
 
-        <p class="mt-4 text-[11px] font-semibold uppercase tracking-wide text-text-dim">Режим пространства</p>
-        <div class="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-          @for (item of modes; track item.id) {
-            <button
-              type="button"
-              class="min-w-0 overflow-hidden rounded-xl border p-2 text-left transition"
-              [class.border-violet-400]="boardMode() === item.id"
-              [class.bg-violet-50]="boardMode() === item.id"
-              [class.border-slate-200]="boardMode() !== item.id"
-              (click)="boardMode.set(item.id)"
-            >
-              <span class="block truncate text-[11px] font-bold text-text-main">{{ item.icon }} {{ item.label }}</span>
-              <span class="mt-0.5 block break-words text-[9px] leading-tight text-text-muted">{{ item.hint }}</span>
-            </button>
-          }
-        </div>
-
         <p class="mt-4 text-[11px] font-semibold uppercase tracking-wide text-text-dim">Стиль доски</p>
         <div class="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          @for (item of presets; track item.id) {
+          @for (item of presets(); track item.id) {
             <button
               type="button"
               class="overflow-hidden rounded-xl border p-1 text-left transition"
@@ -75,7 +58,7 @@
               [class.border-slate-200]="preset() !== item.id"
               (click)="preset.set(item.id)"
             >
-              <span class="block h-9 w-full rounded-lg" [style.background]="presetPeek(item.id)"></span>
+              <span class="block h-9 w-full rounded-lg" [style.background]="item.peek"></span>
               <span class="mt-1 block truncate px-0.5 text-[10px] font-bold text-text-main">{{ item.label }}</span>
               <span class="block truncate px-0.5 text-[9px] text-text-muted">{{ item.hint }}</span>
             </button>
@@ -120,12 +103,12 @@
             </div>
           </div>
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Размер</p>
-            <div class="mt-1 flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-text-dim">Стартовый размер холста</p>
+            <div class="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
               @for (item of sizes; track item.id) {
                 <button
                   type="button"
-                  class="flex-1 rounded-lg px-1 py-1.5 text-[10px] font-semibold transition"
+                  class="rounded-lg px-2 py-1 text-left transition"
                   [class.bg-white]="size() === item.id"
                   [class.shadow-sm]="size() === item.id"
                   [class.text-text-main]="size() === item.id"
@@ -133,7 +116,8 @@
                   [title]="item.hint"
                   (click)="size.set(item.id)"
                 >
-                  {{ item.label }}
+                  <span class="block truncate text-[10px] font-semibold">{{ item.label }}</span>
+                  <span class="block truncate text-[9px] opacity-75">{{ item.hint }}</span>
                 </button>
               }
             </div>

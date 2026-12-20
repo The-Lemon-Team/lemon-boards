@@ -24,14 +24,14 @@ export const BOARD_VIEW_MODES: readonly BoardViewModeMeta[] = [
     boardMode: 'VERTICAL_TIMELINE',
     label: 'Вертикальный',
     icon: '🧵',
-    hint: 'Путь Воздуха: пунктирная ось по центру дня + сообщения и чат',
+    hint: 'Вертикальная ось по центру дня + сообщения и чат',
   },
   {
     id: 'horizontal',
     boardMode: 'HORIZONTAL_TIMELINE',
     label: 'Горизонтальный',
     icon: '🛤️',
-    hint: 'Путь Земли: дорога времени внизу дня + стопки карточек-облаков',
+    hint: 'Горизонтальная дорога времени внизу дня + стопки карточек-облаков',
   },
   {
     id: 'diary',

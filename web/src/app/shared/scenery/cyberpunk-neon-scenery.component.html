@@ -1,0 +1,188 @@
+<svg
+  class="board-scenery board-scenery--full"
+  viewBox="0 0 1920 1080"
+  preserveAspectRatio="xMidYMax slice"
+  aria-hidden="true"
+>
+  <defs>
+    <radialGradient id="cp-horizon-glow" cx="50%" cy="76%" r="58%">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#EC4899' : '#38BDF8'" [attr.stop-opacity]="isDark() ? '0.36' : '0.24'" />
+      <stop offset="42%" [attr.stop-color]="isDark() ? '#7C3AED' : '#A78BFA'" [attr.stop-opacity]="isDark() ? '0.24' : '0.16'" />
+      <stop offset="100%" stop-color="#070414" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="cp-cyan-glow" cx="22%" cy="68%" r="34%">
+      <stop offset="0%" stop-color="#22D3EE" [attr.stop-opacity]="isDark() ? '0.28' : '0.18'" />
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="cp-far-tower" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#231347' : '#C4B5FD'" />
+      <stop offset="100%" [attr.stop-color]="isDark() ? '#0F0824' : '#93C5FD'" />
+    </linearGradient>
+    <linearGradient id="cp-mid-tower" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#1B113B' : '#94A3B8'" />
+      <stop offset="100%" [attr.stop-color]="isDark() ? '#09061A' : '#64748B'" />
+    </linearGradient>
+    <linearGradient id="cp-near-tower" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#130D2E' : '#475569'" />
+      <stop offset="100%" [attr.stop-color]="isDark() ? '#060312' : '#334155'" />
+    </linearGradient>
+    <linearGradient id="cp-beam-cyan" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#22D3EE" [attr.stop-opacity]="isDark() ? '0.32' : '0.18'" />
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="cp-beam-pink" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#F43F5E" [attr.stop-opacity]="isDark() ? '0.28' : '0.16'" />
+      <stop offset="100%" stop-color="#F43F5E" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="cp-trail-cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0" />
+      <stop offset="72%" stop-color="#22D3EE" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#ECFEFF" stop-opacity="0.96" />
+    </linearGradient>
+    <linearGradient id="cp-trail-pink" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0%" stop-color="#F43F5E" stop-opacity="0" />
+      <stop offset="72%" stop-color="#F43F5E" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#FFE4E6" stop-opacity="0.96" />
+    </linearGradient>
+    <linearGradient id="cp-deck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" [attr.stop-color]="isDark() ? '#1E1145' : '#CBD5E1'" />
+      <stop offset="100%" [attr.stop-color]="isDark() ? '#070312' : '#94A3B8'" />
+    </linearGradient>
+  </defs>
+
+  <!-- Atmospheric glows & sky searchlights -->
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#cp-horizon-glow)" />
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#cp-cyan-glow)" />
+  <polygon points="310,740 440,120 520,120 385,740" fill="url(#cp-beam-cyan)" />
+  <polygon points="1470,760 1290,90 1370,90 1560,760" fill="url(#cp-beam-pink)" />
+  <polygon points="960,780 915,150 975,150 1015,780" fill="url(#cp-beam-cyan)" opacity="0.65" />
+
+  <!-- Distant megastructure skyline -->
+  <g fill="url(#cp-far-tower)" [attr.opacity]="isDark() ? '0.88' : '0.68'">
+    <path d="M-20 1080V630h95v-80h62v80h58V540h84v-95h16v95h45v110h74V510h118V410h24v100h60v130h72V470h96V360h12v110h42v-48h58v178h88V445h124V330h16v115h52v145h66V505h112v-70h18v70h48v115h78V540h102V450h22v90h56v120h88V585h118v495Z" />
+    <path d="M510 510l55-68 55 68Z" />
+    <path d="M1070 445l62-84 62 84Z" />
+    <path d="M1590 540l48-64 48 64Z" />
+  </g>
+
+  <!-- Midground detailed skyscrapers -->
+  <g fill="url(#cp-mid-tower)" [attr.opacity]="isDark() ? '0.96' : '0.82'">
+    <rect x="40" y="545" width="132" height="535" rx="3" />
+    <rect x="210" y="480" width="146" height="600" rx="3" />
+    <polygon points="245,480 283,424 321,480" />
+    <rect x="400" y="570" width="128" height="510" rx="3" />
+    <rect x="572" y="458" width="164" height="622" rx="4" />
+    <rect x="612" y="422" width="84" height="36" />
+    <rect x="650" y="346" width="6" height="76" />
+    <rect x="782" y="555" width="136" height="525" rx="3" />
+    <rect x="970" y="472" width="174" height="608" rx="4" />
+    <polygon points="1010,472 1057,406 1104,472" />
+    <rect x="1192" y="538" width="140" height="542" rx="3" />
+    <rect x="1386" y="446" width="172" height="634" rx="4" />
+    <rect x="1428" y="410" width="88" height="36" />
+    <rect x="1469" y="328" width="6" height="82" />
+    <rect x="1604" y="528" width="144" height="552" rx="3" />
+    <rect x="1782" y="492" width="146" height="588" rx="3" />
+  </g>
+
+  <!-- Neon rooftop trims & holographic billboards -->
+  <g stroke-linecap="round">
+    <line x1="210" y1="484" x2="356" y2="484" stroke="#22D3EE" stroke-width="3" />
+    <line x1="572" y1="462" x2="736" y2="462" stroke="#F472B6" stroke-width="3.5" />
+    <line x1="970" y1="476" x2="1144" y2="476" stroke="#38BDF8" stroke-width="3" />
+    <line x1="1386" y1="450" x2="1558" y2="450" stroke="#F43F5E" stroke-width="3.5" />
+    <line x1="1604" y1="532" x2="1748" y2="532" stroke="#A78BFA" stroke-width="3" />
+    <circle cx="653" cy="344" r="5" fill="#F43F5E" />
+    <circle cx="1472" cy="326" r="5" fill="#22D3EE" />
+  </g>
+
+  <!-- Holographic vertical & wide signs -->
+  <g [attr.opacity]="isDark() ? '0.92' : '0.84'">
+    <rect x="234" y="526" width="38" height="122" rx="6" fill="#082F49" stroke="#22D3EE" stroke-width="2.5" />
+    <line x1="245" y1="546" x2="261" y2="546" stroke="#67E8F9" stroke-width="3" />
+    <line x1="245" y1="564" x2="261" y2="564" stroke="#67E8F9" stroke-width="3" />
+    <line x1="245" y1="582" x2="257" y2="582" stroke="#22D3EE" stroke-width="3" />
+    <line x1="245" y1="600" x2="261" y2="600" stroke="#67E8F9" stroke-width="3" />
+    <line x1="245" y1="618" x2="255" y2="618" stroke="#22D3EE" stroke-width="3" />
+
+    <rect x="594" y="504" width="120" height="52" rx="8" fill="#3B0764" stroke="#F472B6" stroke-width="2.5" />
+    <rect x="610" y="518" width="54" height="8" rx="4" fill="#FBCFE8" />
+    <rect x="610" y="534" width="84" height="6" rx="3" fill="#22D3EE" />
+    <circle cx="692" cy="524" r="9" fill="#F43F5E" />
+
+    <rect x="1008" y="516" width="96" height="44" rx="7" fill="#0F172A" stroke="#38BDF8" stroke-width="2.5" />
+    <path d="M1024 544l14-16 14 10 18-18 16 12" fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+
+    <rect x="1418" y="492" width="44" height="136" rx="7" fill="#4C0519" stroke="#FB7185" stroke-width="2.5" />
+    <circle cx="1440" cy="520" r="10" fill="none" stroke="#FDA4AF" stroke-width="3" />
+    <line x1="1430" y1="548" x2="1450" y2="548" stroke="#FDE047" stroke-width="3" />
+    <line x1="1430" y1="568" x2="1450" y2="568" stroke="#FDA4AF" stroke-width="3" />
+    <line x1="1430" y1="588" x2="1450" y2="588" stroke="#22D3EE" stroke-width="3" />
+    <line x1="1430" y1="608" x2="1444" y2="608" stroke="#FDA4AF" stroke-width="3" />
+  </g>
+
+  <!-- Lit skyscraper window clusters -->
+  <g [attr.opacity]="isDark() ? '0.78' : '0.52'">
+    <g fill="#67E8F9">
+      <rect x="64" y="580" width="18" height="6" rx="1" /><rect x="94" y="580" width="32" height="6" rx="1" />
+      <rect x="64" y="602" width="42" height="6" rx="1" /><rect x="118" y="602" width="22" height="6" rx="1" />
+      <rect x="292" y="540" width="36" height="6" rx="1" /><rect x="292" y="562" width="24" height="6" rx="1" />
+      <rect x="292" y="584" width="40" height="6" rx="1" /><rect x="292" y="618" width="34" height="6" rx="1" />
+      <rect x="602" y="584" width="26" height="6" rx="1" /><rect x="644" y="584" width="42" height="6" rx="1" />
+      <rect x="602" y="608" width="52" height="6" rx="1" /><rect x="668" y="608" width="34" height="6" rx="1" />
+      <rect x="1002" y="584" width="34" height="6" rx="1" /><rect x="1050" y="584" width="52" height="6" rx="1" />
+      <rect x="1002" y="610" width="60" height="6" rx="1" /><rect x="1074" y="610" width="28" height="6" rx="1" />
+      <rect x="1484" y="514" width="44" height="6" rx="1" /><rect x="1484" y="538" width="32" height="6" rx="1" />
+      <rect x="1484" y="562" width="48" height="6" rx="1" /><rect x="1484" y="596" width="38" height="6" rx="1" />
+      <rect x="1632" y="568" width="32" height="6" rx="1" /><rect x="1676" y="568" width="40" height="6" rx="1" />
+    </g>
+    <g fill="#FDE047" opacity="0.85">
+      <rect x="424" y="608" width="22" height="6" rx="1" /><rect x="462" y="608" width="34" height="6" rx="1" />
+      <rect x="424" y="632" width="44" height="6" rx="1" /><rect x="808" y="596" width="30" height="6" rx="1" />
+      <rect x="850" y="596" width="38" height="6" rx="1" /><rect x="1220" y="576" width="34" height="6" rx="1" />
+      <rect x="1266" y="576" width="28" height="6" rx="1" /><rect x="1810" y="538" width="36" height="6" rx="1" />
+      <rect x="1858" y="538" width="42" height="6" rx="1" />
+    </g>
+  </g>
+
+  <!-- Elevated maglev highway & neon light rail -->
+  <path d="M0 788 Q960 728 1920 794 L1920 822 Q960 756 0 816 Z" fill="url(#cp-near-tower)" />
+  <path d="M0 792 Q960 732 1920 798" fill="none" stroke="#22D3EE" stroke-width="3" opacity="0.88" />
+  <path d="M0 806 Q960 746 1920 812" fill="none" stroke="#F472B6" stroke-width="2" opacity="0.72" />
+
+  <!-- Flying cyber-speeders with light trails -->
+  <g>
+    <rect x="160" y="372" width="210" height="4" rx="2" fill="url(#cp-trail-cyan)" />
+    <path d="M364 368h28l10 6-6 6h-32l-6-6Z" fill="#E0F2FE" />
+    <rect x="372" y="372" width="16" height="3" rx="1.5" fill="#22D3EE" />
+
+    <rect x="1090" y="318" width="260" height="3.5" rx="2" fill="url(#cp-trail-pink)" />
+    <path d="M1068 314h24l5 5-5 5h-24l-8-5Z" fill="#FFE4E6" />
+    <rect x="1072" y="317" width="14" height="2.5" rx="1" fill="#F43F5E" />
+
+    <rect x="740" y="424" width="170" height="3" rx="1.5" fill="url(#cp-trail-cyan)" opacity="0.82" />
+    <path d="M906 421h22l7 4-5 4h-24Z" fill="#CFFAFE" />
+
+    <rect x="1480" y="680" width="230" height="4" rx="2" fill="url(#cp-trail-pink)" opacity="0.9" />
+    <path d="M1456 676h26l6 6-6 6h-26l-9-6Z" fill="#FCE7F3" />
+  </g>
+
+  <!-- Foreground architectural silhouettes & wet reflective deck -->
+  <path d="M0 892h1920v188H0Z" fill="url(#cp-deck)" />
+  <g stroke-width="1.5" [attr.opacity]="isDark() ? '0.26' : '0.2'">
+    <line x1="0" y1="928" x2="1920" y2="928" stroke="#22D3EE" />
+    <line x1="0" y1="974" x2="1920" y2="974" stroke="#A78BFA" />
+    <line x1="0" y1="1028" x2="1920" y2="1028" stroke="#F472B6" />
+    <line x1="960" y1="892" x2="120" y2="1080" stroke="#38BDF8" />
+    <line x1="960" y1="892" x2="540" y2="1080" stroke="#38BDF8" />
+    <line x1="960" y1="892" x2="960" y2="1080" stroke="#A78BFA" />
+    <line x1="960" y1="892" x2="1380" y2="1080" stroke="#38BDF8" />
+    <line x1="960" y1="892" x2="1800" y2="1080" stroke="#38BDF8" />
+  </g>
+  <g fill="url(#cp-near-tower)">
+    <rect x="-12" y="704" width="128" height="376" rx="4" />
+    <rect x="1806" y="688" width="126" height="392" rx="4" />
+    <line x1="114" y1="704" x2="114" y2="1080" stroke="#22D3EE" stroke-width="3" opacity="0.8" />
+    <line x1="1808" y1="688" x2="1808" y2="1080" stroke="#F472B6" stroke-width="3" opacity="0.8" />
+  </g>
+</svg>
