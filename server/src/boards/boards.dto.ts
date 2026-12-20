@@ -20,6 +20,7 @@ import {
 } from 'class-validator';
 import {
   BOARD_LIMITS,
+  BOARD_THEME_PRESETS,
   BoardAttachmentItem,
   BoardDesktopConfig,
   BoardFilterPreset,
@@ -43,7 +44,7 @@ const PRIVACY_VALUES: BoardPrivacy[] = ['PUBLIC', 'PRIVATE'];
 const BOARD_MODE_VALUES: BoardMode[] = ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP'];
 const SEMANTIC_KIND_VALUES: BoardSemanticKind[] = ['BOARD', 'GLOBAL_DAY', 'AGENT_SUMMARY', 'DIARY', 'TOWER'];
 const SEMANTIC_TYPE_VALUES: NoteSemanticType[] = ['thought', 'proposal', 'action'];
-const PRESET_VALUES: BoardThemePreset[] = ['pastel-day', 'mint-garden', 'lavender-dusk', 'sunset-peach', 'midnight-ink'];
+const PRESET_VALUES: BoardThemePreset[] = [...BOARD_THEME_PRESETS];
 const PATTERN_VALUES = ['grid', 'dots', 'waves', 'stars', 'none'];
 const DECORATION_VALUES = ['city', 'clouds', 'leaves', 'sun', 'stars', 'none'];
 const NOTE_STYLE_VALUES: NoteStyle[] = ['MESSAGE', 'CLUSTER', 'STICKY', 'PHOTO', 'AUDIO', 'VIDEO', 'TODO', 'IDEA', 'CALENDAR'];
