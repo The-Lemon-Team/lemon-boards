@@ -12,8 +12,8 @@ COPY lemon-actions/packages/core-combinator-sdk/package.json ./lemon-actions/pac
 COPY lemon-actions/packages/core-combinator-sdk/dist ./lemon-actions/packages/core-combinator-sdk/dist
 COPY lemon-actions/packages/lemon-media-hub-neurons/package.json ./lemon-actions/packages/lemon-media-hub-neurons/
 COPY lemon-actions/packages/lemon-media-hub-neurons/dist ./lemon-actions/packages/lemon-media-hub-neurons/dist
-COPY lemon-actions/packages/lemon-seasons-neurons/package.json ./lemon-actions/packages/lemon-seasons-neurons/
-COPY lemon-actions/packages/lemon-seasons-neurons/dist ./lemon-actions/packages/lemon-seasons-neurons/dist
+COPY lemon-seasons/packages/seasons-sdk/package.json ./lemon-seasons/packages/seasons-sdk/
+COPY lemon-seasons/packages/seasons-sdk/dist ./lemon-seasons/packages/seasons-sdk/dist
 
 COPY lemon-boards/server/package.json lemon-boards/server/tsconfig.json lemon-boards/server/nest-cli.json ./lemon-boards/server/
 COPY lemon-boards/server/src ./lemon-boards/server/src

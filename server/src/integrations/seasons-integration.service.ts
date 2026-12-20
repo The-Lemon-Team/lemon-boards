@@ -2,10 +2,9 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   NoteMediaAttachmentInput,
   NoteTodoItem,
-  SeasonsApiClient,
-  SeasonsCombinatorBridge,
+  SeasonsSdk,
   computeTodoStats,
-} from '@lemon/seasons-neurons';
+} from '@lemon/seasons-sdk';
 import {
   BOARDS_SEASONS_STREAM_SLUG,
   BoardNoteView,
@@ -39,8 +38,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
   /** Browser URL of the feed-app (API and UI live on different ports). */
   public readonly webUrl: string;
   private readonly token: string;
-  private client: SeasonsApiClient | null = null;
-  private bridge: SeasonsCombinatorBridge | null = null;
+  private sdk: SeasonsSdk | null = null;
   private readonly ensuredFeeds = new Set<string>();
   private lastSyncedAt: string | null = null;
 
@@ -54,23 +52,20 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
       'lenta_adm_master_permanent_7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c';
   }
 
-  private ensureClient(): { client: SeasonsApiClient; bridge: SeasonsCombinatorBridge } {
-    if (!this.client) {
-      this.client = new SeasonsApiClient({ baseUrl: this.baseUrl, token: this.token });
-    }
-    if (!this.bridge) {
-      this.bridge = new SeasonsCombinatorBridge({
-        seasons: this.client,
+  private ensureSdk(): SeasonsSdk {
+    if (!this.sdk) {
+      this.sdk = new SeasonsSdk({
+        baseUrl: this.baseUrl,
+        token: this.token,
         defaultStreamSlug: BOARDS_SEASONS_STREAM_SLUG,
         defaultPrivacy: 'private',
-        bestEffortTelemetry: true,
       });
     }
-    return { client: this.client, bridge: this.bridge };
+    return this.sdk;
   }
 
   onModuleDestroy(): void {
-    this.bridge?.destroy();
+    this.sdk?.destroy();
   }
 
   async getStatus(feedSlug?: string): Promise<{
@@ -126,8 +121,8 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
   async ensureBoardFeed(board: BoardView): Promise<void> {
     if (!this.enabled) return;
     if (this.ensuredFeeds.has(board.seasonsFeedSlug)) return;
-    const { bridge } = this.ensureClient();
-    await bridge.ensureTopology({
+    const sdk = this.ensureSdk();
+    await sdk.ensureTopology({
       streamSlug: BOARDS_SEASONS_STREAM_SLUG,
       streamTitle: 'Lemon Boards',
       streamIcon: '📌',
@@ -155,7 +150,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     }
     try {
       await withTimeout(this.ensureBoardFeed(board), SYNC_TIMEOUT_MS);
-      const { bridge } = this.ensureClient();
+      const sdk = this.ensureSdk();
       const todoList: NoteTodoItem[] = note.todoItems.map((item) => ({
         id: item.id,
         title: item.title,
@@ -184,7 +179,7 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
         .filter((value): value is string => Boolean(value));
 
       const result = await withTimeout(
-        bridge.ingestNote({
+        sdk.ingestNote({
           externalId: buildNoteExternalId(board.id, note.id),
           title: noteTitle(note),
           content: this.renderContent(board, note),
@@ -237,8 +232,8 @@ export class SeasonsIntegrationService implements OnModuleDestroy {
     if (!this.enabled) return { deleted: false, skipped: true, disabled: true };
     if (!note.seasonsNoteId) return { deleted: false };
     try {
-      const { client } = this.ensureClient();
-      await withTimeout(client.deleteNote(note.seasonsNoteId), SYNC_TIMEOUT_MS);
+      const sdk = this.ensureSdk();
+      await withTimeout(sdk.api.deleteNote(note.seasonsNoteId), SYNC_TIMEOUT_MS);
       return { deleted: true };
     } catch (err) {
       return { deleted: false, error: err instanceof Error ? err.message : String(err) };

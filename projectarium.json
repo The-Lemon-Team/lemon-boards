@@ -78,7 +78,7 @@
       "Tailwind CSS",
       "@lemon/themes",
       "@lemon/heroes-sdk",
-      "@lemon/seasons-neurons",
+      "@lemon/seasons-sdk",
       "Docker"
     ],
     "description": "Доска внутри ограниченного контейнера: заметки с персонажами, ПК-1/ПК-2/ПК-3, медиа-плеером, todo-прогрессом, приватностью и флагом запрета AI-агентам."
