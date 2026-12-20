@@ -19,6 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  BOARD_LIMITS,
   BoardAttachmentItem,
   BoardDesktopConfig,
   BoardFilterPreset,
@@ -190,14 +191,14 @@ export class CreateBoardDto {
 
   @IsOptional()
   @IsInt()
-  @Min(720)
-  @Max(4096)
+  @Min(BOARD_LIMITS.minWidth)
+  @Max(BOARD_LIMITS.maxWidth)
   width?: number;
 
   @IsOptional()
   @IsInt()
-  @Min(480)
-  @Max(2400)
+  @Min(BOARD_LIMITS.minHeight)
+  @Max(BOARD_LIMITS.maxHeight)
   height?: number;
 
   @IsOptional()
@@ -336,14 +337,14 @@ export class UpdateBoardDto {
 
   @IsOptional()
   @IsInt()
-  @Min(720)
-  @Max(4096)
+  @Min(BOARD_LIMITS.minWidth)
+  @Max(BOARD_LIMITS.maxWidth)
   width?: number;
 
   @IsOptional()
   @IsInt()
-  @Min(480)
-  @Max(2400)
+  @Min(BOARD_LIMITS.minHeight)
+  @Max(BOARD_LIMITS.maxHeight)
   height?: number;
 
   @IsOptional()
