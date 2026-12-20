@@ -247,7 +247,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       this.boardWidth();
       this.boardHeight();
-      this.pan.clampAndApply();
+      queueMicrotask(() => this.pan.clampAndApply());
     });
   }
 

@@ -3,10 +3,12 @@ import { clampNotePosition } from '@lemon/boards-sdk';
 import { CanvasViewportState } from './board-guides.utils';
 
 const PAN_THRESHOLD_PX = 4;
-const PAN_MARGIN_PX = 140;
-const SCROLL_IDLE_MS = 120;
-const VIEWPORT_SYNC_MS = 45;
-const ZOOM_NOTIFY_MS = 55;
+const PAN_MARGIN_X = 80;
+const PAN_MARGIN_Y = 120;
+const SCROLL_IDLE_MS = 140;
+const VIEWPORT_SYNC_MS = 60;
+const ZOOM_NOTIFY_MS = 90;
+const ZOOM_LERP_RATE = 22;
 const WHEEL_LINE_PX = 32;
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.0;
@@ -51,9 +53,16 @@ export class BoardStagePanController {
   private observer?: ResizeObserver;
   private viewportWidth = 0;
   private viewportHeight = 0;
+  private stageCenterX = 0;
+  private stageCenterY = 0;
   private panX = 0;
   private panY = 0;
   private zoom = 1;
+  private targetPanX = 0;
+  private targetPanY = 0;
+  private targetZoom = 1;
+  private zoomAnimRafId = 0;
+  private zoomAnimLastTs = 0;
   private toolMode: CanvasToolMode = 'select';
   private spacePressed = false;
   private rafId = 0;
@@ -62,6 +71,7 @@ export class BoardStagePanController {
   private lastViewportNotifyTs = 0;
   private viewportTrailingTimer?: ReturnType<typeof setTimeout>;
   private lastZoomNotifyTs = 0;
+  private lastNotifiedZoomPct = 100;
   private zoomTrailingTimer?: ReturnType<typeof setTimeout>;
   private scrollIdleTimer?: ReturnType<typeof setTimeout>;
   private suppressNextClick = false;
@@ -98,12 +108,13 @@ export class BoardStagePanController {
       if (typeof ResizeObserver !== 'undefined') {
         this.observer = new ResizeObserver((entries) => {
           const rect = entries[0]?.contentRect;
-          if (!rect) return;
+          if (!rect || rect.width <= 0 || rect.height <= 0) return;
           this.viewportWidth = rect.width;
           this.viewportHeight = rect.height;
+          this.refreshStageCenter();
           this.clampAndApply();
         });
-        this.observer.observe(hostEl);
+        this.observer.observe(stageEl);
       }
 
       const onPointerDown = (event: PointerEvent) => this.onPointerDown(event, stageEl);
@@ -151,7 +162,9 @@ export class BoardStagePanController {
     this.syncStageToolClass();
     this.viewportWidth = stageEl.clientWidth || this.viewportWidth;
     this.viewportHeight = stageEl.clientHeight || this.viewportHeight;
-    this.applyTransform();
+    this.refreshStageCenter();
+    this.syncTargetsToCurrent();
+    this.applyTransform(true);
   }
 
   detach(): void {
@@ -163,6 +176,7 @@ export class BoardStagePanController {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
+    this.stopZoomAnimation();
     if (this.scrollIdleTimer) {
       clearTimeout(this.scrollIdleTimer);
       this.scrollIdleTimer = undefined;
@@ -242,8 +256,7 @@ export class BoardStagePanController {
   }
 
   resetView(): void {
-    this.setZoom(1);
-    this.setPan(0, 0, true);
+    this.animateToCamera(1, 0, 0);
   }
 
   fitToViewport(): void {
@@ -255,90 +268,179 @@ export class BoardStagePanController {
       MIN_ZOOM,
       1,
     );
-    this.zoom = nextZoom;
-    this.panX = 0;
-    this.panY = 0;
-    this.applyTransform(true);
-    this.notifyZoom(true);
+    this.animateToCamera(nextZoom, 0, 0);
   }
 
   stepZoom(delta: number): void {
-    this.setZoom(this.zoom + delta, undefined, true);
+    const nextZoom = clampValue(Math.round((this.targetZoom + delta) * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+    this.animateToCamera(nextZoom, this.targetPanX, this.targetPanY);
   }
 
   setZoom(nextZoom: number, anchorClient?: { x: number; y: number }, immediateNotify = false): void {
-    const clamped = clampValue(Math.round(nextZoom * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+    const clamped = clampValue(nextZoom, MIN_ZOOM, MAX_ZOOM);
     const prevZoom = this.zoom;
-    if (Math.abs(clamped - prevZoom) < 0.001) return;
+    if (Math.abs(clamped - prevZoom) < 0.0002) return;
 
     let nextPanX = this.panX;
     let nextPanY = this.panY;
     if (anchorClient && this.stageEl) {
-      const rect = this.stageEl.getBoundingClientRect();
-      const vx = anchorClient.x - (rect.left + rect.width / 2);
-      const vy = anchorClient.y - (rect.top + rect.height / 2);
+      const { vx, vy } = this.clientToStageOffset(anchorClient.x, anchorClient.y);
       const bx = (vx - this.panX) / prevZoom;
       const by = (vy - this.panY) / prevZoom;
       nextPanX = vx - bx * clamped;
       nextPanY = vy - by * clamped;
     }
 
+    this.stopZoomAnimation();
     this.zoom = clamped;
+    this.targetZoom = clamped;
     this.setPan(nextPanX, nextPanY, true, immediateNotify);
+    this.targetPanX = this.panX;
+    this.targetPanY = this.panY;
     this.notifyZoom(immediateNotify);
   }
 
   centerOnPoint(x: number, y: number): void {
     const { width, height } = this.callbacks.getBoardSize();
-    this.setPan((width / 2 - x) * this.zoom, (height / 2 - y + 80) * this.zoom, true, true);
+    this.animateToCamera(this.targetZoom, (width / 2 - x) * this.targetZoom, (height / 2 - y + 80) * this.targetZoom);
   }
 
   panToBoardPoint(x: number, y: number, immediate = true): void {
+    this.stopZoomAnimation();
     const { width, height } = this.callbacks.getBoardSize();
     this.setPan((width / 2 - x) * this.zoom, (height / 2 - y) * this.zoom, immediate, true);
+    this.syncTargetsToCurrent();
   }
 
   centerCanvas(): void {
-    this.setPan(0, 0, true, true);
+    this.animateToCamera(this.targetZoom, 0, 0);
   }
 
   clampAndApply(): void {
-    const limits = this.panLimits();
+    this.stopZoomAnimation();
+    const limits = this.panLimits(this.zoom);
     this.panX = clampValue(this.panX, -limits.x, limits.x);
     this.panY = clampValue(this.panY, -limits.y, limits.y);
+    this.syncTargetsToCurrent();
     this.applyTransform(true);
   }
 
-  private panLimits(): { x: number; y: number } {
+  private panLimits(zoom = this.zoom): { x: number; y: number } {
     const { width: boardWidth, height: boardHeight } = this.callbacks.getBoardSize();
-    const scaledW = boardWidth * this.zoom;
-    const scaledH = boardHeight * this.zoom;
+    const vw = this.viewportWidth || (this.stageEl?.clientWidth ?? 0);
+    const vh = this.viewportHeight || (this.stageEl?.clientHeight ?? 0);
+    const scaledW = boardWidth * zoom;
+    const scaledH = boardHeight * zoom;
+    const extraX = scaledW > vw - 120 ? PAN_MARGIN_X : 0;
+    const extraY = scaledH > vh - 220 ? PAN_MARGIN_Y : 0;
     return {
-      x: Math.max(0, (scaledW - this.viewportWidth) / 2 + (scaledW > this.viewportWidth ? PAN_MARGIN_PX : 0)),
-      y: Math.max(0, (scaledH - this.viewportHeight) / 2 + (scaledH > this.viewportHeight ? PAN_MARGIN_PX : 0)),
+      x: Math.max(0, (scaledW - vw) / 2 + extraX),
+      y: Math.max(0, (scaledH - vh) / 2 + extraY),
     };
+  }
+
+  private refreshStageCenter(): void {
+    if (!this.stageEl) return;
+    const rect = this.stageEl.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      this.stageCenterX = rect.left + rect.width / 2;
+      this.stageCenterY = rect.top + rect.height / 2;
+    }
+  }
+
+  private clientToStageOffset(clientX: number, clientY: number): { vx: number; vy: number } {
+    if (!this.stageCenterX && !this.stageCenterY) {
+      this.refreshStageCenter();
+    }
+    return {
+      vx: clientX - this.stageCenterX,
+      vy: clientY - this.stageCenterY,
+    };
+  }
+
+  private syncTargetsToCurrent(): void {
+    this.targetZoom = this.zoom;
+    this.targetPanX = this.panX;
+    this.targetPanY = this.panY;
+  }
+
+  private stopZoomAnimation(): void {
+    if (this.zoomAnimRafId) {
+      cancelAnimationFrame(this.zoomAnimRafId);
+      this.zoomAnimRafId = 0;
+    }
+    this.zoomAnimLastTs = 0;
+  }
+
+  private animateToCamera(nextZoom: number, nextPanX: number, nextPanY: number): void {
+    const clampedZoom = clampValue(nextZoom, MIN_ZOOM, MAX_ZOOM);
+    const limits = this.panLimits(clampedZoom);
+    this.targetZoom = clampedZoom;
+    this.targetPanX = clampValue(nextPanX, -limits.x, limits.x);
+    this.targetPanY = clampValue(nextPanY, -limits.y, limits.y);
+    if (this.stageEl) this.markScrolling(this.stageEl);
+    this.startZoomAnimation();
+  }
+
+  private startZoomAnimation(): void {
+    if (this.zoomAnimRafId) return;
+    this.zoomAnimLastTs = performance.now();
+    const step = (now: number) => {
+      this.zoomAnimRafId = 0;
+      const dt = Math.min(0.05, Math.max(0.004, (now - this.zoomAnimLastTs) / 1000));
+      this.zoomAnimLastTs = now;
+      const alpha = 1 - Math.exp(-dt * ZOOM_LERP_RATE);
+
+      const dz = this.targetZoom - this.zoom;
+      const dx = this.targetPanX - this.panX;
+      const dy = this.targetPanY - this.panY;
+
+      const settled = Math.abs(dz) < 0.0008 && Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4;
+      if (settled) {
+        this.zoom = this.targetZoom;
+        this.panX = this.targetPanX;
+        this.panY = this.targetPanY;
+        this.applyTransform(true);
+        this.notifyZoom(true);
+        return;
+      }
+
+      this.zoom += dz * alpha;
+      const limits = this.panLimits(this.zoom);
+      this.panX = clampValue(this.panX + dx * alpha, -limits.x, limits.x);
+      this.panY = clampValue(this.panY + dy * alpha, -limits.y, limits.y);
+      this.applyTransform(false);
+      this.notifyZoom(false);
+      if (this.stageEl) this.markScrolling(this.stageEl);
+      this.zoomAnimRafId = requestAnimationFrame(step);
+    };
+    this.zoomAnimRafId = requestAnimationFrame(step);
   }
 
   private notifyZoom(immediate = false): void {
     if (!this.callbacks.onZoomChange) return;
     const emit = () => {
       this.lastZoomNotifyTs = performance.now();
-      const value = this.zoom;
-      this.ngZone.run(() => this.callbacks.onZoomChange?.(value));
+      const rounded = Math.round(this.zoom * 100) / 100;
+      const pct = Math.round(rounded * 100);
+      if (!immediate && pct === this.lastNotifiedZoomPct) return;
+      this.lastNotifiedZoomPct = pct;
+      this.ngZone.run(() => this.callbacks.onZoomChange?.(rounded));
     };
     if (this.zoomTrailingTimer) {
       clearTimeout(this.zoomTrailingTimer);
       this.zoomTrailingTimer = undefined;
     }
-    const elapsed = performance.now() - this.lastZoomNotifyTs;
-    if (immediate || elapsed >= ZOOM_NOTIFY_MS) {
+    if (immediate) {
       emit();
-    } else {
-      this.zoomTrailingTimer = setTimeout(() => {
-        this.zoomTrailingTimer = undefined;
-        emit();
-      }, ZOOM_NOTIFY_MS - elapsed);
+      return;
     }
+    const elapsed = performance.now() - this.lastZoomNotifyTs;
+    const delay = elapsed >= ZOOM_NOTIFY_MS ? 16 : ZOOM_NOTIFY_MS - elapsed;
+    this.zoomTrailingTimer = setTimeout(() => {
+      this.zoomTrailingTimer = undefined;
+      emit();
+    }, delay);
   }
 
   private setPan(x: number, y: number, immediate = false, immediateNotify = false): void {
@@ -432,6 +534,8 @@ export class BoardStagePanController {
       if (target?.closest(STAGE_NO_PAN_SELECTOR)) return;
     }
 
+    this.stopZoomAnimation();
+    this.syncTargetsToCurrent();
     this.panGesture = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -462,6 +566,8 @@ export class BoardStagePanController {
       }
     }
     this.setPan(gesture.baseX + dx, gesture.baseY + dy);
+    this.targetPanX = this.panX;
+    this.targetPanY = this.panY;
   }
 
   private onPointerUp(event: PointerEvent, stage: HTMLElement): void {
@@ -488,7 +594,7 @@ export class BoardStagePanController {
   }
 
   private onWheel(event: WheelEvent, stage: HTMLElement): void {
-    if (Math.abs(event.deltaX) < 0.5 && Math.abs(event.deltaY) < 0.5) return;
+    if (Math.abs(event.deltaX) < 0.1 && Math.abs(event.deltaY) < 0.1) return;
     const target = event.target as HTMLElement | null;
     if (!event.ctrlKey && hasScrollableAncestor(target, stage)) return;
 
@@ -498,16 +604,59 @@ export class BoardStagePanController {
     const rawY = event.deltaY * deltaScale;
 
     if (event.shiftKey || (Math.abs(rawX) > Math.abs(rawY) && !event.ctrlKey)) {
+      this.stopZoomAnimation();
       const dx = event.shiftKey && Math.abs(rawX) < 0.5 ? rawY : rawX;
       const dy = event.shiftKey && Math.abs(rawX) < 0.5 ? 0 : rawY;
       this.markScrolling(stage);
       this.setPan(this.panX - dx, this.panY - dy);
+      this.syncTargetsToCurrent();
       return;
     }
 
+    if (!this.scrollIdleTimer) this.refreshStageCenter();
     this.markScrolling(stage);
-    const factor = Math.exp(-rawY * (event.ctrlKey ? 0.004 : 0.0014));
-    this.setZoom(this.zoom * factor, { x: event.clientX, y: event.clientY });
+    const isTrackpadPinch = event.ctrlKey && event.deltaMode === 0 && Math.abs(rawY) < 48;
+
+    if (isTrackpadPinch) {
+      // Trackpad pinch gestures already emit continuous high-rate deltas: track 1:1 on next rAF.
+      const factor = Math.exp(-clampValue(rawY, -60, 60) * 0.0085);
+      const nextZoom = clampValue(this.targetZoom * factor, MIN_ZOOM, MAX_ZOOM);
+      const { vx, vy } = this.clientToStageOffset(event.clientX, event.clientY);
+      const bx = (vx - this.targetPanX) / this.targetZoom;
+      const by = (vy - this.targetPanY) / this.targetZoom;
+      const limits = this.panLimits(nextZoom);
+      this.stopZoomAnimation();
+      this.zoom = nextZoom;
+      this.targetZoom = nextZoom;
+      this.panX = clampValue(vx - bx * nextZoom, -limits.x, limits.x);
+      this.panY = clampValue(vy - by * nextZoom, -limits.y, limits.y);
+      this.targetPanX = this.panX;
+      this.targetPanY = this.panY;
+      if (!this.rafId) {
+        this.rafId = requestAnimationFrame(() => {
+          this.rafId = 0;
+          this.applyTransform(false);
+          this.notifyZoom(false);
+        });
+      }
+      return;
+    }
+
+    // Mouse wheel (Ctrl+scroll or plain scroll): moderate per-notch step + smooth rAF glide.
+    const clampedY = clampValue(rawY, -160, 160);
+    const coeff = event.ctrlKey ? 0.0018 : 0.0014;
+    const factor = Math.exp(-clampedY * coeff);
+    const nextTargetZoom = clampValue(this.targetZoom * factor, MIN_ZOOM, MAX_ZOOM);
+    if (Math.abs(nextTargetZoom - this.targetZoom) < 0.0002) return;
+
+    const { vx, vy } = this.clientToStageOffset(event.clientX, event.clientY);
+    const bx = (vx - this.targetPanX) / this.targetZoom;
+    const by = (vy - this.targetPanY) / this.targetZoom;
+    const limits = this.panLimits(nextTargetZoom);
+    this.targetZoom = nextTargetZoom;
+    this.targetPanX = clampValue(vx - bx * nextTargetZoom, -limits.x, limits.x);
+    this.targetPanY = clampValue(vy - by * nextTargetZoom, -limits.y, limits.y);
+    this.startZoomAnimation();
   }
 
   private onClick(event: MouseEvent): void {

@@ -78,7 +78,8 @@
     display: block;
   }
 
-  app-board-canvas {
+  app-board-canvas,
+  app-board-desktop-view {
     position: absolute;
     inset: 0;
     display: block;
@@ -8451,7 +8452,8 @@ app-board-feed-view {
 /* ───────── Module 4: Desktop Resizing, Drag-Out Ghost, Fresh Badge & Folder Modal ───────── */
 
 .board-stage__center {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
 }
 
@@ -9217,16 +9219,17 @@ app-board-feed-view {
 /* ───────── Canvas Orientation Guides, Smart Snap, Compass & Minimap ───────── */
 
 .board-guides-overlay {
-  --guide-ink: color-mix(in srgb, var(--board-ink, #1d1a24) 24%, transparent);
-  --guide-ink-soft: color-mix(in srgb, var(--board-ink, #1d1a24) 13%, transparent);
-  --guide-ink-strong: color-mix(in srgb, var(--board-ink, #1d1a24) 36%, transparent);
   --guide-accent: var(--board-accent, #6d28d9);
+  --guide-base: color-mix(in srgb, var(--board-ink, #1d1a24) 70%, var(--guide-accent) 30%);
+  --guide-ink: color-mix(in srgb, var(--guide-base) 44%, transparent);
+  --guide-ink-soft: color-mix(in srgb, var(--guide-base) 28%, transparent);
+  --guide-ink-strong: color-mix(in srgb, var(--guide-base) 64%, transparent);
   position: absolute;
   inset: 0;
   pointer-events: none;
   contain: layout style;
   z-index: 1;
-  opacity: 0.72;
+  opacity: 0.86;
   transition: opacity 180ms ease;
 }
 
@@ -9236,9 +9239,9 @@ app-board-feed-view {
 
 [data-board-dark='true'] .board-guides-overlay,
 .board-fullscreen--dark .board-guides-overlay {
-  --guide-ink: rgba(255, 255, 255, 0.24);
-  --guide-ink-soft: rgba(255, 255, 255, 0.12);
-  --guide-ink-strong: rgba(255, 255, 255, 0.42);
+  --guide-ink: rgba(255, 255, 255, 0.42);
+  --guide-ink-soft: rgba(255, 255, 255, 0.25);
+  --guide-ink-strong: rgba(255, 255, 255, 0.68);
 }
 
 .board-guides__center-cross {
@@ -9254,31 +9257,31 @@ app-board-feed-view {
 }
 
 .board-guides__arm-h {
-  left: -260px;
-  top: -0.5px;
-  width: 520px;
-  height: 1px;
+  left: -320px;
+  top: -0.75px;
+  width: 640px;
+  height: 1.5px;
   background-image: repeating-linear-gradient(
     to right,
-    var(--guide-ink-strong) 0 6px,
-    transparent 6px 12px
+    var(--guide-ink-strong) 0 8px,
+    transparent 8px 15px
   );
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 22%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 18%, #000 82%, transparent 100%);
 }
 
 .board-guides__arm-v {
-  top: -190px;
-  left: -0.5px;
-  width: 1px;
-  height: 380px;
+  top: -220px;
+  left: -0.75px;
+  width: 1.5px;
+  height: 440px;
   background-image: repeating-linear-gradient(
     to bottom,
-    var(--guide-ink-strong) 0 6px,
-    transparent 6px 12px
+    var(--guide-ink-strong) 0 8px,
+    transparent 8px 15px
   );
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
 }
 
 .board-guides__origin {
@@ -9289,35 +9292,35 @@ app-board-feed-view {
 
 .board-guides__origin-ring {
   position: absolute;
-  left: -9px;
-  top: -9px;
-  width: 18px;
-  height: 18px;
+  left: -10px;
+  top: -10px;
+  width: 20px;
+  height: 20px;
   border-radius: 9999px;
-  border: 1px dashed var(--guide-ink-strong);
-  background: color-mix(in srgb, var(--board-card, #ffffff) 26%, transparent);
+  border: 1.5px dashed var(--guide-ink-strong);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 36%, transparent);
 }
 
 .board-guides__origin-dot {
   position: absolute;
-  left: -2.5px;
-  top: -2.5px;
-  width: 5px;
-  height: 5px;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--guide-accent) 62%, var(--guide-ink-strong));
+  background: color-mix(in srgb, var(--guide-accent) 78%, var(--guide-ink-strong));
 }
 
 .board-guides__axis-v--full {
   position: absolute;
   top: 24px;
   bottom: 24px;
-  width: 1px;
-  transform: translateX(-0.5px);
+  width: 1.5px;
+  transform: translateX(-0.75px);
   background-image: repeating-linear-gradient(
     to bottom,
-    var(--guide-ink) 0 7px,
-    transparent 7px 14px
+    var(--guide-ink) 0 9px,
+    transparent 9px 17px
   );
 }
 
@@ -9325,12 +9328,12 @@ app-board-feed-view {
   position: absolute;
   left: 24px;
   right: 24px;
-  height: 1px;
-  transform: translateY(-0.5px);
+  height: 1.5px;
+  transform: translateY(-0.75px);
   background-image: repeating-linear-gradient(
     to right,
-    var(--guide-ink) 0 7px,
-    transparent 7px 14px
+    var(--guide-ink) 0 9px,
+    transparent 9px 17px
   );
 }
 
@@ -9338,12 +9341,12 @@ app-board-feed-view {
   position: absolute;
   top: 24px;
   bottom: 24px;
-  width: 1px;
-  transform: translateX(-0.5px);
+  width: 1.5px;
+  transform: translateX(-0.75px);
   background-image: repeating-linear-gradient(
     to bottom,
-    var(--guide-ink-soft) 0 4px,
-    transparent 4px 12px
+    var(--guide-ink-soft) 0 6px,
+    transparent 6px 15px
   );
 }
 
@@ -9351,12 +9354,12 @@ app-board-feed-view {
   position: absolute;
   left: 24px;
   right: 24px;
-  height: 1px;
-  transform: translateY(-0.5px);
+  height: 1.5px;
+  transform: translateY(-0.75px);
   background-image: repeating-linear-gradient(
     to right,
-    var(--guide-ink-soft) 0 4px,
-    transparent 4px 12px
+    var(--guide-ink-soft) 0 6px,
+    transparent 6px 15px
   );
 }
 
@@ -9365,50 +9368,50 @@ app-board-feed-view {
   inset: 0;
   background-position: center center;
   background-size: 256px 256px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'%3E%3Cpath d='M123 128h10M128 123v10' stroke='%231d1a24' stroke-opacity='0.24' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'%3E%3Cpath d='M122 128h12M128 122v12' stroke='%231d1a24' stroke-opacity='0.42' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 [data-board-dark='true'] .board-guides__major-crosses,
 .board-fullscreen--dark .board-guides__major-crosses {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'%3E%3Cpath d='M123 128h10M128 123v10' stroke='%23ffffff' stroke-opacity='0.24' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'%3E%3Cpath d='M122 128h12M128 122v12' stroke='%23ffffff' stroke-opacity='0.42' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 .board-guides__corner {
   position: absolute;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   border-color: var(--guide-ink-strong);
   border-style: solid;
   border-width: 0;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 .board-guides__corner--tl {
   left: 10px;
   top: 10px;
-  border-left-width: 1.5px;
-  border-top-width: 1.5px;
+  border-left-width: 2px;
+  border-top-width: 2px;
 }
 
 .board-guides__corner--tr {
   right: 10px;
   top: 10px;
-  border-right-width: 1.5px;
-  border-top-width: 1.5px;
+  border-right-width: 2px;
+  border-top-width: 2px;
 }
 
 .board-guides__corner--bl {
   left: 10px;
   bottom: 10px;
-  border-left-width: 1.5px;
-  border-bottom-width: 1.5px;
+  border-left-width: 2px;
+  border-bottom-width: 2px;
 }
 
 .board-guides__corner--br {
   right: 10px;
   bottom: 10px;
-  border-right-width: 1.5px;
-  border-bottom-width: 1.5px;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
 }
 
 .board-guides__edge-tick {
@@ -9419,29 +9422,29 @@ app-board-feed-view {
 
 .board-guides__edge-tick--top {
   top: 10px;
-  width: 18px;
-  height: 1.5px;
+  width: 24px;
+  height: 2px;
   transform: translateX(-50%);
 }
 
 .board-guides__edge-tick--bottom {
   bottom: 10px;
-  width: 18px;
-  height: 1.5px;
+  width: 24px;
+  height: 2px;
   transform: translateX(-50%);
 }
 
 .board-guides__edge-tick--left {
   left: 10px;
-  width: 1.5px;
-  height: 18px;
+  width: 2px;
+  height: 24px;
   transform: translateY(-50%);
 }
 
 .board-guides__edge-tick--right {
   right: 10px;
-  width: 1.5px;
-  height: 18px;
+  width: 2px;
+  height: 24px;
   transform: translateY(-50%);
 }
 

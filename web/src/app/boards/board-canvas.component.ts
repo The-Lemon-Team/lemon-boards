@@ -269,7 +269,7 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       this.boardWidth();
       this.boardHeight();
-      this.panController.clampAndApply();
+      queueMicrotask(() => this.panController.clampAndApply());
     });
 
     effect(() => {
