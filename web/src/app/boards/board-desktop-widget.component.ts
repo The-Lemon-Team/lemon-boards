@@ -189,9 +189,17 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     return k === 'ALL_NOTES_STACK' || k === 'MANUAL_STACK';
   });
 
+  /** True when cards are pulled one-by-one from this stack onto the desk/canvas. */
+  readonly isPullOutDeck = computed(() => this.isStackKind() && this.hideNotes() && !this.isReadOnlyStack());
+
+  readonly canPullOut = computed(() => (this.canManage() || this.canPin()) && !this.isReadOnlyStack());
+
+  readonly pinnedSet = computed(() => new Set(this.pinnedNoteIds()));
+
   readonly filterExpressionText = computed(() => formatStackFilterExpression(this.widget().criteria));
 
-  readonly stackNotes = computed(() => {
+  /** Full list of notes belonging to this widget (including cards currently placed on the canvas). */
+  readonly allStackNotes = computed(() => {
     const w = this.widget();
     const base = this.notes().filter((n) => !n.hiddenAt);
     const ordered = [...base].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -238,12 +246,32 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
     return ordered;
   });
 
+  /** Cards currently remaining in the physical deck (cards already placed on the desk are excluded). */
+  readonly stackNotes = computed(() => {
+    const all = this.allStackNotes();
+    if (!this.isPullOutDeck()) return all;
+    const pinned = this.pinnedSet();
+    if (!pinned.size) return all;
+    return all.filter((n) => !pinned.has(n.id));
+  });
+
+  readonly onDeskCount = computed(() => {
+    if (!this.isPullOutDeck()) return 0;
+    const pinned = this.pinnedSet();
+    if (!pinned.size) return 0;
+    let count = 0;
+    for (const n of this.allStackNotes()) {
+      if (pinned.has(n.id)) count += 1;
+    }
+    return count;
+  });
+
   readonly freshCount = computed(() => {
     if (!this.isStackKind()) return 0;
     const newIds = this.liveNewNoteIds();
     if (!newIds.length) return 0;
     const set = new Set(newIds);
-    return this.stackNotes().filter((n) => set.has(n.id)).length;
+    return this.allStackNotes().filter((n) => set.has(n.id)).length;
   });
 
   readonly clampedIndex = computed(() => {
@@ -259,7 +287,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
 
   readonly galleryEntries = computed<GalleryMediaEntry[]>(() => {
     const out: GalleryMediaEntry[] = [];
-    for (const note of this.stackNotes()) {
+    for (const note of this.allStackNotes()) {
       for (const media of note.media) {
         out.push({ media, note });
       }
@@ -278,7 +306,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly dayTimeSnapshot = computed(() => this.dayTime() ?? createDefaultDayTimeSnapshot());
 
   readonly latestAtmosphere = computed(() => {
-    for (const note of this.stackNotes()) {
+    for (const note of this.allStackNotes()) {
       if (note.weather || note.worldMoment) {
         return {
           weather: note.weather ?? null,
@@ -485,7 +513,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   }
 
   onStackCardPointerDown(event: PointerEvent, note: BoardNoteView): void {
-    if (event.button !== 0 || !this.canManage() || this.isReadOnlyStack()) return;
+    if (event.button !== 0 || !this.canPullOut()) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest(NO_STACK_DRAG_SELECTOR)) return;
 

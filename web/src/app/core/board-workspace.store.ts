@@ -160,6 +160,8 @@ export class BoardWorkspaceStore implements OnDestroy {
   private undoStack: DeletedNoteUndoEntry[] = [];
   private readonly restoringIds = new Set<string>();
   private togglingBoardFavorite = false;
+  private boardSaveSeq = 0;
+  private boardSaveChain: Promise<void> = Promise.resolve();
 
   readonly selectedActor = computed(() => {
     const id = this.selectedActorId();
@@ -1307,22 +1309,35 @@ export class BoardWorkspaceStore implements OnDestroy {
   }
 
   async saveBoard(patch: UpdateBoardInput, opts?: { silent?: boolean }): Promise<boolean> {
-    if (!opts?.silent) this.busy.set(true);
-    try {
-      const board = await this.api.updateBoard(this.slug(), patch);
-      this.board.set(board);
-      this.refreshCounters();
-      if (!opts?.silent) {
-        void this.loadIntegrations();
-        this.toast.success('Доска обновлена');
+    const slug = this.slug();
+    if (!slug) return false;
+    const seq = ++this.boardSaveSeq;
+    const run = async (): Promise<boolean> => {
+      if (!opts?.silent) this.busy.set(true);
+      try {
+        const board = await this.api.updateBoard(slug, patch);
+        if (seq === this.boardSaveSeq && this.slug() === slug) {
+          this.board.set(board);
+          this.refreshCounters();
+        }
+        if (!opts?.silent) {
+          void this.loadIntegrations();
+          this.toast.success('Доска обновлена');
+        }
+        return true;
+      } catch (err) {
+        this.toast.error(toErrorMessage(err));
+        return false;
+      } finally {
+        if (!opts?.silent) this.busy.set(false);
       }
-      return true;
-    } catch (err) {
-      this.toast.error(toErrorMessage(err));
-      return false;
-    } finally {
-      if (!opts?.silent) this.busy.set(false);
-    }
+    };
+    const next = this.boardSaveChain.then(run, run);
+    this.boardSaveChain = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   async addMember(member: BoardMemberInput): Promise<boolean> {

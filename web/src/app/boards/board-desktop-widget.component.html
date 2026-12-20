@@ -69,7 +69,11 @@
       </div>
       @if (isStackKind()) {
         <p class="flex items-center gap-1.5 text-[10px] opacity-70">
-          <span>{{ stackNotes().length }} сообщений</span>
+          @if (isPullOutDeck() && onDeskCount() > 0) {
+            <span>{{ stackNotes().length }} в стопке · {{ onDeskCount() }} на столе</span>
+          } @else {
+            <span>{{ stackNotes().length }} сообщений</span>
+          }
           @if (isReadOnlyStack()) {
             <span class="dwidget__ro-badge" title="Живая стопка по фильтру — только чтение, на стол не выносится">📡 чтение</span>
           } @else if (widget().kind === 'MANUAL_STACK') {
@@ -166,9 +170,9 @@
           }
           <div
             class="dwidget__stack-front"
-            [class.cursor-grab]="canManage() && !isReadOnlyStack()"
+            [class.cursor-grab]="canPullOut()"
             (pointerdown)="onStackCardPointerDown($event, note)"
-            [title]="isReadOnlyStack() ? 'Живой стек по фильтру (только чтение)' : (canManage() ? 'Потяните карточку, чтобы вынести на рабочий стол' : '')"
+            [title]="isReadOnlyStack() ? 'Живой стек по фильтру (только чтение)' : (canPullOut() ? 'Потяните карточку, чтобы вынести на рабочий стол' : '')"
           >
             <app-board-note-card
               [note]="note"
@@ -221,22 +225,24 @@
               ＋ Создать
             </button>
           }
-          @if (hideNotes() && !isReadOnlyStack()) {
+          @if (hideNotes() && !isReadOnlyStack() && canPullOut()) {
             <button
               type="button"
               class="dwidget__btn dwidget__btn--accent"
-              [class.is-active]="pinnedNoteIds().includes(note.id)"
+              [class.is-active]="pinnedSet().has(note.id)"
               (click)="toggleNoteOnDesktop.emit(note)"
-              [title]="pinnedNoteIds().includes(note.id) ? 'Убрать карточку обратно в стопку' : 'Достать эту карточку на рабочий стол'"
+              [title]="pinnedSet().has(note.id) ? 'Убрать карточку обратно в стопку' : 'Достать эту карточку на рабочий стол'"
             >
-              {{ pinnedNoteIds().includes(note.id) ? '📥 В стопку' : '📤 На стол' }}
+              {{ pinnedSet().has(note.id) ? '📥 В стопку' : '📤 На стол' }}
             </button>
           }
         </footer>
       } @else {
         <div class="dwidget__empty">
           <p>
-            @if (widget().kind === 'MANUAL_STACK') {
+            @if (isPullOutDeck() && onDeskCount() > 0) {
+              Все карточки ({{ onDeskCount() }}) вынесены на стол
+            } @else if (widget().kind === 'MANUAL_STACK') {
               Перетащите сюда карточку или создайте сообщение
             } @else if (widget().kind === 'FILTER_STACK') {
               Под фильтр пока ничего не попало
@@ -244,16 +250,27 @@
               В этой стопке пока пусто
             }
           </p>
-          @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK')) {
-            <button
-              type="button"
-              class="dwidget__btn dwidget__btn--create mt-2"
-              data-no-drag
-              (click)="emitCreateNoteInStack()"
-            >
-              ＋ Создать сообщение
-            </button>
-          }
+          <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5" data-no-drag>
+            @if (isPullOutDeck() && onDeskCount() > 0) {
+              <button
+                type="button"
+                class="dwidget__btn"
+                (click)="inspectStack()"
+                title="Открыть папку со всеми сообщениями стопки"
+              >
+                📁 Папка ({{ allStackNotes().length }})
+              </button>
+            }
+            @if (canPost() && (widget().kind === 'FILTER_STACK' || widget().kind === 'MANUAL_STACK' || widget().kind === 'ALL_NOTES_STACK')) {
+              <button
+                type="button"
+                class="dwidget__btn dwidget__btn--create"
+                (click)="emitCreateNoteInStack()"
+              >
+                ＋ Создать сообщение
+              </button>
+            }
+          </div>
         </div>
       }
     </div>
