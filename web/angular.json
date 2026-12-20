@@ -20,7 +20,6 @@
             "assets": [{ "glob": "**/*", "input": "public" }],
             "styles": ["src/styles.css"],
             "scripts": [],
-            "preserveSymlinks": true,
             "allowedCommonJsDependencies": ["@lemon/heroes-sdk"]
           },
           "configurations": {
