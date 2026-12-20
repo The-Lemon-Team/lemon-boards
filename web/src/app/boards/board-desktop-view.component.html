@@ -35,14 +35,20 @@
       <div
         #desktopSurface
         class="board-surface board-surface--full board-surface--miro board-surface--pattern-{{ pattern() }}"
+        [class.board-surface--edge-fade]="guidesPrefs.edgeFade()"
         [style.width.px]="boardWidth()"
         [style.height.px]="boardHeight()"
         [style]="styleVars()"
         [attr.data-board-dark]="effectiveStyle().isDark ? 'true' : 'false'"
       >
-        <div class="board-surface__world-badge" aria-hidden="true">
-          🖥️ Рабочий стол · {{ boardWidth() }} × {{ boardHeight() }}
-        </div>
+        <app-board-guides-overlay
+          [preset]="guidesPrefs.preset()"
+          [boardWidth]="boardWidth()"
+          [boardHeight]="boardHeight()"
+          [active]="guidesActive()"
+          [smartGuides]="smartGuides()"
+        />
+
         @for (widget of widgets(); track widget.id; let idx = $index) {
           <div
             class="note-anchor desktop-widget-anchor"
@@ -50,11 +56,14 @@
             [style.top.px]="widget.y"
             [style.zIndex]="activeWidgetId() === widget.id ? 6000 : 5000 + idx"
             [appBoardDrag]="widget"
+            [snapResolver]="resolveSmartSnap"
             [dndWidget]="widget"
             dndSourceView="desktop"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
             (activated)="activeWidgetId.set($event)"
+            (smartGuidesChange)="smartGuides.set($event)"
+            (draggingChange)="isDraggingItem.set($event)"
             (moved)="moveWidget(widget, $event)"
           >
             <app-board-desktop-widget
@@ -110,11 +119,14 @@
             [style.top.px]="note.y"
             [style.zIndex]="note.zIndex > 4000 ? 4000 : note.zIndex"
             [appBoardDrag]="note"
+            [snapResolver]="resolveSmartSnap"
             [dndNote]="note"
             dndSourceView="desktop"
             [boardWidth]="boardWidth()"
             [boardHeight]="boardHeight()"
             (dragHover)="onNoteDragHover($event)"
+            (smartGuidesChange)="smartGuides.set($event)"
+            (draggingChange)="isDraggingItem.set($event)"
             (moved)="onNoteMoved(note, $event)"
             (activated)="noteActivated.emit($event)"
           >
@@ -384,6 +396,11 @@
       <span class="board-canvas-ctrl">🖥️ Стол</span>
     }
 
+    <app-board-guides-menu
+      [open]="guidesMenuOpen()"
+      (openChange)="onGuidesMenuOpenChange($event)"
+    />
+
     <span class="board-canvas-controls__sep" aria-hidden="true"></span>
     <div class="board-zoom-group" aria-label="Масштаб холста">
       <button type="button" class="board-zoom-btn" (click)="zoomOut()" title="Отдалить (или колёсико вниз)">−</button>
@@ -402,4 +419,13 @@
       {{ livePollingEnabled() ? '🟢 Live' : '⏸️' }}
     </button>
   </div>
+
+  <app-board-canvas-navigator
+    [viewport]="viewportState()"
+    [items]="canvasGuideItems()"
+    [showCompass]="guidesPrefs.compass()"
+    [showMinimap]="guidesPrefs.minimap()"
+    (centerCanvas)="centerCanvas()"
+    (panToPoint)="panToBoardPoint($event)"
+  />
 </div>

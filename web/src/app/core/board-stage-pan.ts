@@ -1,9 +1,12 @@
 import { NgZone } from '@angular/core';
 import { clampNotePosition } from '@lemon/boards-sdk';
+import { CanvasViewportState } from './board-guides.utils';
 
 const PAN_THRESHOLD_PX = 4;
 const PAN_MARGIN_PX = 140;
 const SCROLL_IDLE_MS = 120;
+const VIEWPORT_SYNC_MS = 45;
+const ZOOM_NOTIFY_MS = 55;
 const WHEEL_LINE_PX = 32;
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.0;
@@ -35,6 +38,9 @@ export interface StagePanCallbacks {
   onStageClick?: (point: { x: number; y: number; clientX: number; clientY: number }) => void;
   onZoomChange?: (zoom: number) => void;
   onToolModeChange?: (mode: CanvasToolMode) => void;
+  /** Called outside NgZone so leaf HUDs (minimap/compass) can update without full-app CD. */
+  onViewportChange?: (state: CanvasViewportState) => void;
+  onPanningChange?: (isPanning: boolean) => void;
 }
 
 /**
@@ -51,6 +57,12 @@ export class BoardStagePanController {
   private toolMode: CanvasToolMode = 'select';
   private spacePressed = false;
   private rafId = 0;
+  private isPanningActive = false;
+  private lastViewportKey = '';
+  private lastViewportNotifyTs = 0;
+  private viewportTrailingTimer?: ReturnType<typeof setTimeout>;
+  private lastZoomNotifyTs = 0;
+  private zoomTrailingTimer?: ReturnType<typeof setTimeout>;
   private scrollIdleTimer?: ReturnType<typeof setTimeout>;
   private suppressNextClick = false;
   private detachListeners: (() => void) | null = null;
@@ -137,6 +149,8 @@ export class BoardStagePanController {
     });
 
     this.syncStageToolClass();
+    this.viewportWidth = stageEl.clientWidth || this.viewportWidth;
+    this.viewportHeight = stageEl.clientHeight || this.viewportHeight;
     this.applyTransform();
   }
 
@@ -152,6 +166,14 @@ export class BoardStagePanController {
     if (this.scrollIdleTimer) {
       clearTimeout(this.scrollIdleTimer);
       this.scrollIdleTimer = undefined;
+    }
+    if (this.viewportTrailingTimer) {
+      clearTimeout(this.viewportTrailingTimer);
+      this.viewportTrailingTimer = undefined;
+    }
+    if (this.zoomTrailingTimer) {
+      clearTimeout(this.zoomTrailingTimer);
+      this.zoomTrailingTimer = undefined;
     }
   }
 
@@ -236,15 +258,15 @@ export class BoardStagePanController {
     this.zoom = nextZoom;
     this.panX = 0;
     this.panY = 0;
-    this.applyTransform();
-    this.notifyZoom();
+    this.applyTransform(true);
+    this.notifyZoom(true);
   }
 
   stepZoom(delta: number): void {
-    this.setZoom(this.zoom + delta);
+    this.setZoom(this.zoom + delta, undefined, true);
   }
 
-  setZoom(nextZoom: number, anchorClient?: { x: number; y: number }): void {
+  setZoom(nextZoom: number, anchorClient?: { x: number; y: number }, immediateNotify = false): void {
     const clamped = clampValue(Math.round(nextZoom * 100) / 100, MIN_ZOOM, MAX_ZOOM);
     const prevZoom = this.zoom;
     if (Math.abs(clamped - prevZoom) < 0.001) return;
@@ -262,20 +284,29 @@ export class BoardStagePanController {
     }
 
     this.zoom = clamped;
-    this.setPan(nextPanX, nextPanY, true);
-    this.notifyZoom();
+    this.setPan(nextPanX, nextPanY, true, immediateNotify);
+    this.notifyZoom(immediateNotify);
   }
 
   centerOnPoint(x: number, y: number): void {
     const { width, height } = this.callbacks.getBoardSize();
-    this.setPan((width / 2 - x) * this.zoom, (height / 2 - y + 80) * this.zoom, true);
+    this.setPan((width / 2 - x) * this.zoom, (height / 2 - y + 80) * this.zoom, true, true);
+  }
+
+  panToBoardPoint(x: number, y: number, immediate = true): void {
+    const { width, height } = this.callbacks.getBoardSize();
+    this.setPan((width / 2 - x) * this.zoom, (height / 2 - y) * this.zoom, immediate, true);
+  }
+
+  centerCanvas(): void {
+    this.setPan(0, 0, true, true);
   }
 
   clampAndApply(): void {
     const limits = this.panLimits();
     this.panX = clampValue(this.panX, -limits.x, limits.x);
     this.panY = clampValue(this.panY, -limits.y, limits.y);
-    this.applyTransform();
+    this.applyTransform(true);
   }
 
   private panLimits(): { x: number; y: number } {
@@ -288,29 +319,97 @@ export class BoardStagePanController {
     };
   }
 
-  private notifyZoom(): void {
+  private notifyZoom(immediate = false): void {
     if (!this.callbacks.onZoomChange) return;
-    const value = this.zoom;
-    this.ngZone.run(() => this.callbacks.onZoomChange?.(value));
+    const emit = () => {
+      this.lastZoomNotifyTs = performance.now();
+      const value = this.zoom;
+      this.ngZone.run(() => this.callbacks.onZoomChange?.(value));
+    };
+    if (this.zoomTrailingTimer) {
+      clearTimeout(this.zoomTrailingTimer);
+      this.zoomTrailingTimer = undefined;
+    }
+    const elapsed = performance.now() - this.lastZoomNotifyTs;
+    if (immediate || elapsed >= ZOOM_NOTIFY_MS) {
+      emit();
+    } else {
+      this.zoomTrailingTimer = setTimeout(() => {
+        this.zoomTrailingTimer = undefined;
+        emit();
+      }, ZOOM_NOTIFY_MS - elapsed);
+    }
   }
 
-  private setPan(x: number, y: number, immediate = false): void {
+  private setPan(x: number, y: number, immediate = false, immediateNotify = false): void {
     const limits = this.panLimits();
     this.panX = clampValue(x, -limits.x, limits.x);
     this.panY = clampValue(y, -limits.y, limits.y);
     if (immediate) {
-      this.applyTransform();
+      this.applyTransform(immediateNotify);
     } else if (!this.rafId) {
       this.rafId = requestAnimationFrame(() => {
         this.rafId = 0;
-        this.applyTransform();
+        this.applyTransform(false);
       });
     }
   }
 
-  private applyTransform(): void {
+  private applyTransform(immediateNotify = false): void {
     if (!this.scaleEl) return;
     this.scaleEl.style.transform = `translate3d(${this.panX}px, ${this.panY}px, 0) scale(${this.zoom})`;
+    this.scheduleViewportNotify(immediateNotify);
+  }
+
+  private scheduleViewportNotify(immediate: boolean): void {
+    if (!this.callbacks.onViewportChange) return;
+    if (this.viewportTrailingTimer) {
+      clearTimeout(this.viewportTrailingTimer);
+      this.viewportTrailingTimer = undefined;
+    }
+    const elapsed = performance.now() - this.lastViewportNotifyTs;
+    if (immediate || elapsed >= VIEWPORT_SYNC_MS) {
+      this.emitViewportNow();
+    } else {
+      this.viewportTrailingTimer = setTimeout(() => {
+        this.viewportTrailingTimer = undefined;
+        this.emitViewportNow();
+      }, VIEWPORT_SYNC_MS - elapsed);
+    }
+  }
+
+  private emitViewportNow(): void {
+    if (!this.callbacks.onViewportChange) return;
+    this.lastViewportNotifyTs = performance.now();
+    const { width: boardWidth, height: boardHeight } = this.callbacks.getBoardSize();
+    const vw = this.viewportWidth || (this.stageEl?.clientWidth ?? 0);
+    const vh = this.viewportHeight || (this.stageEl?.clientHeight ?? 0);
+    const px = Math.round(this.panX);
+    const py = Math.round(this.panY);
+    const z = Math.round(this.zoom * 1000) / 1000;
+    const key = `${px}:${py}:${z}:${Math.round(vw)}:${Math.round(vh)}:${boardWidth}:${boardHeight}:${this.isPanningActive ? 1 : 0}`;
+    if (key === this.lastViewportKey) return;
+    this.lastViewportKey = key;
+    const snapshot: CanvasViewportState = {
+      panX: this.panX,
+      panY: this.panY,
+      zoom: this.zoom,
+      viewportWidth: vw,
+      viewportHeight: vh,
+      boardWidth,
+      boardHeight,
+      isPanning: this.isPanningActive,
+    };
+    this.callbacks.onViewportChange(snapshot);
+  }
+
+  private markScrolling(stage: HTMLElement): void {
+    stage.classList.add('is-scrolling');
+    if (this.scrollIdleTimer) clearTimeout(this.scrollIdleTimer);
+    this.scrollIdleTimer = setTimeout(() => {
+      stage.classList.remove('is-scrolling');
+      this.scrollIdleTimer = undefined;
+    }, SCROLL_IDLE_MS);
   }
 
   private onPointerDown(event: PointerEvent, stage: HTMLElement): void {
@@ -356,7 +455,11 @@ export class BoardStagePanController {
     if (!gesture.moved && Math.hypot(dx, dy) < PAN_THRESHOLD_PX) return;
     if (!gesture.moved) {
       gesture.moved = true;
+      this.isPanningActive = true;
       stage.classList.add('is-panning');
+      if (this.callbacks.onPanningChange) {
+        this.ngZone.run(() => this.callbacks.onPanningChange?.(true));
+      }
     }
     this.setPan(gesture.baseX + dx, gesture.baseY + dy);
   }
@@ -366,7 +469,15 @@ export class BoardStagePanController {
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     if (gesture.moved) this.suppressNextClick = true;
     this.panGesture = null;
+    const wasPanning = this.isPanningActive;
+    this.isPanningActive = false;
     stage.classList.remove('is-panning');
+    if (wasPanning) {
+      this.scheduleViewportNotify(true);
+      if (this.callbacks.onPanningChange) {
+        this.ngZone.run(() => this.callbacks.onPanningChange?.(false));
+      }
+    }
     try {
       if (stage.hasPointerCapture(event.pointerId)) {
         stage.releasePointerCapture(event.pointerId);
@@ -389,16 +500,12 @@ export class BoardStagePanController {
     if (event.shiftKey || (Math.abs(rawX) > Math.abs(rawY) && !event.ctrlKey)) {
       const dx = event.shiftKey && Math.abs(rawX) < 0.5 ? rawY : rawX;
       const dy = event.shiftKey && Math.abs(rawX) < 0.5 ? 0 : rawY;
-      stage.classList.add('is-scrolling');
-      if (this.scrollIdleTimer) clearTimeout(this.scrollIdleTimer);
-      this.scrollIdleTimer = setTimeout(() => {
-        stage.classList.remove('is-scrolling');
-        this.scrollIdleTimer = undefined;
-      }, SCROLL_IDLE_MS);
+      this.markScrolling(stage);
       this.setPan(this.panX - dx, this.panY - dy);
       return;
     }
 
+    this.markScrolling(stage);
     const factor = Math.exp(-rawY * (event.ctrlKey ? 0.004 : 0.0014));
     this.setZoom(this.zoom * factor, { x: event.clientX, y: event.clientY });
   }

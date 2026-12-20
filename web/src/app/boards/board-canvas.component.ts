@@ -34,11 +34,19 @@ import {
   findStackDropIdAtPoint,
   resolveSlotNearWidget,
 } from '../core/board-columns.utils';
-import { BoardDragDirective } from '../core/board-drag.directive';
+import { BoardDragDirective, SmartSnapResolver } from '../core/board-drag.directive';
+import {
+  CanvasViewportState,
+  SmartGuideItem,
+  SmartGuideLine,
+  computeSmartGuides,
+} from '../core/board-guides.utils';
 import { BoardStagePanController, CanvasToolMode } from '../core/board-stage-pan';
 import { boardStyleVars } from '../core/board-style.utils';
+import { CanvasGuidesPrefsService } from '../core/canvas-guides-prefs.service';
 import { ToastService } from '../core/toast.service';
 import { BoardSceneryComponent } from '../shared/board-scenery.component';
+import { BoardCanvasNavigatorComponent } from './board-canvas-navigator.component';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import {
   BoardDesktopWidgetComponent,
@@ -47,6 +55,8 @@ import {
   StackNoteDropOutEvent,
 } from './board-desktop-widget.component';
 import { BoardAttachmentUploadEvent } from './board-files-widget.component';
+import { BoardGuidesMenuComponent } from './board-guides-menu.component';
+import { BoardGuidesOverlayComponent } from './board-guides-overlay.component';
 import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 import { ComposerPoint } from './quick-note-composer.component';
@@ -66,31 +76,58 @@ export interface SimpleBoardPositionedNote {
     BoardDragDirective,
     BoardNoteCardComponent,
     BoardDesktopWidgetComponent,
+    BoardGuidesOverlayComponent,
+    BoardCanvasNavigatorComponent,
+    BoardGuidesMenuComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-canvas.component.html',
   host: {
-    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false)',
-    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false)',
+    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false)',
+    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false)',
   },
 })
 export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly ngZone = inject(NgZone);
   private readonly toast = inject(ToastService);
+  readonly guidesPrefs = inject(CanvasGuidesPrefsService);
   private readonly stageRef = viewChild<ElementRef<HTMLElement>>('stageEl');
   private readonly scaleRef = viewChild<ElementRef<HTMLElement>>('scaleEl');
   private readonly surfaceRef = viewChild<ElementRef<HTMLElement>>('surfaceEl');
+  private readonly navigatorRef = viewChild(BoardCanvasNavigatorComponent);
   readonly zoom = signal(1);
   readonly zoomPercent = computed(() => Math.round(this.zoom() * 100));
   readonly toolMode = signal<CanvasToolMode>('select');
   readonly widgetsMenuOpen = signal(false);
   readonly sizeMenuOpen = signal(false);
+  readonly guidesMenuOpen = signal(false);
+  readonly isPanning = signal(false);
+  readonly smartGuides = signal<SmartGuideLine[]>([]);
+  readonly viewportState = signal<CanvasViewportState>({
+    panX: 0,
+    panY: 0,
+    zoom: 1,
+    viewportWidth: 0,
+    viewportHeight: 0,
+    boardWidth: 1920,
+    boardHeight: 1080,
+    isPanning: false,
+  });
   readonly canvasSizePresets = BOARD_CANVAS_SIZE_PRESETS;
   private readonly panController = new BoardStagePanController(inject(NgZone), {
     getBoardSize: () => ({ width: this.boardWidth(), height: this.boardHeight() }),
     onZoomChange: (next) => this.zoom.set(next),
     onToolModeChange: (mode) => this.toolMode.set(mode),
+    onPanningChange: (panning) => this.isPanning.set(panning),
+    onViewportChange: (vp) => {
+      const nav = this.navigatorRef();
+      if (nav) {
+        nav.syncViewport(vp);
+      } else {
+        this.viewportState.set(vp);
+      }
+    },
   });
   private lastAnchoredNoteId: string | null = null;
   readonly isDraggingCard = signal(false);
@@ -181,6 +218,43 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly hasMediaGallery = computed(() => this.activeTab().widgets.some((w) => w.kind === 'MEDIA_GALLERY'));
   readonly hasFilesWidget = computed(() => this.activeTab().widgets.some((w) => w.kind === 'FILES_BOARD'));
   readonly hasTrashWidget = computed(() => this.activeTab().widgets.some((w) => w.kind === 'TRASH'));
+  readonly guidesActive = computed(
+    () => this.isPanning() || this.isDraggingCard() || this.zoom() < 0.82,
+  );
+
+  readonly canvasGuideItems = computed<SmartGuideItem[]>(() => {
+    const widgetItems: SmartGuideItem[] = this.activeTab().widgets.map((w) => ({
+      id: w.id,
+      x: w.x,
+      y: w.y,
+      width: w.width,
+      height: w.height ?? 300,
+      kind: 'widget',
+    }));
+    const noteItems: SmartGuideItem[] = this.pinnedNotes().map((p) => ({
+      id: p.note.id,
+      x: p.x,
+      y: p.y,
+      width: p.note.width || 248,
+      height: 170,
+      kind: 'note',
+      accent: p.note.actorAccent ?? null,
+    }));
+    return [...widgetItems, ...noteItems];
+  });
+
+  readonly resolveSmartSnap: SmartSnapResolver = (candidate) => {
+    if (!this.guidesPrefs.smartGuides()) {
+      return { x: candidate.x, y: candidate.y, guides: [] };
+    }
+    return computeSmartGuides({
+      ...candidate,
+      boardWidth: this.boardWidth(),
+      boardHeight: this.boardHeight(),
+      others: this.canvasGuideItems(),
+    });
+  };
+
   readonly manualStackedNoteIds = computed(() => {
     const out = new Set<string>();
     for (const w of this.activeTab().widgets) {
@@ -235,6 +309,14 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
     this.panController.fitToViewport();
   }
 
+  centerCanvas(): void {
+    this.panController.centerCanvas();
+  }
+
+  panToBoardPoint(point: { x: number; y: number }): void {
+    this.panController.panToBoardPoint(point.x, point.y, true);
+  }
+
   setToolMode(mode: CanvasToolMode): void {
     this.toolMode.set(mode);
     this.panController.setToolMode(mode);
@@ -243,13 +325,23 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   toggleWidgetsMenu(event: MouseEvent): void {
     event.stopPropagation();
     this.sizeMenuOpen.set(false);
+    this.guidesMenuOpen.set(false);
     this.widgetsMenuOpen.update((v) => !v);
   }
 
   toggleSizeMenu(event: MouseEvent): void {
     event.stopPropagation();
     this.widgetsMenuOpen.set(false);
+    this.guidesMenuOpen.set(false);
     this.sizeMenuOpen.update((v) => !v);
+  }
+
+  onGuidesMenuOpenChange(open: boolean): void {
+    this.guidesMenuOpen.set(open);
+    if (open) {
+      this.widgetsMenuOpen.set(false);
+      this.sizeMenuOpen.set(false);
+    }
   }
 
   pickBoardSize(width: number, height: number): void {

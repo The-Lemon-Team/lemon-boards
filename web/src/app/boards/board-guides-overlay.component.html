@@ -1,0 +1,74 @@
+<div
+  class="board-guides-overlay"
+  [class.is-active]="active()"
+  [class.board-guides-overlay--sectors]="showSectors()"
+  aria-hidden="true"
+>
+  @if (showSectors()) {
+    <div class="board-guides__major-crosses"></div>
+
+    @for (x of sectorDividers().xs; track x) {
+      <div class="board-guides__sector-v" [style.left.px]="x"></div>
+    }
+    @for (y of sectorDividers().ys; track y) {
+      <div class="board-guides__sector-h" [style.top.px]="y"></div>
+    }
+
+    <div class="board-guides__axis-v board-guides__axis-v--full" [style.left.px]="centerX()"></div>
+    <div class="board-guides__axis-h board-guides__axis-h--full" [style.top.px]="centerY()"></div>
+  }
+
+  @if (showCenterLocal()) {
+    <div
+      class="board-guides__center-cross"
+      [style.left.px]="centerX()"
+      [style.top.px]="centerY()"
+    >
+      <span class="board-guides__arm-h"></span>
+      <span class="board-guides__arm-v"></span>
+    </div>
+  }
+
+  @if (showCenterLocal() || showSectors()) {
+    <div
+      class="board-guides__origin"
+      [style.left.px]="centerX()"
+      [style.top.px]="centerY()"
+    >
+      <span class="board-guides__origin-ring"></span>
+      <span class="board-guides__origin-dot"></span>
+    </div>
+  }
+
+  @if (showCornerMarks()) {
+    <span class="board-guides__corner board-guides__corner--tl"></span>
+    <span class="board-guides__corner board-guides__corner--tr"></span>
+    <span class="board-guides__corner board-guides__corner--bl"></span>
+    <span class="board-guides__corner board-guides__corner--br"></span>
+
+    <span class="board-guides__edge-tick board-guides__edge-tick--top" [style.left.px]="centerX()"></span>
+    <span class="board-guides__edge-tick board-guides__edge-tick--bottom" [style.left.px]="centerX()"></span>
+    <span class="board-guides__edge-tick board-guides__edge-tick--left" [style.top.px]="centerY()"></span>
+    <span class="board-guides__edge-tick board-guides__edge-tick--right" [style.top.px]="centerY()"></span>
+  }
+
+  @for (line of smartGuides(); track line.id) {
+    @if (line.orientation === 'v') {
+      <div
+        class="board-guides__smart board-guides__smart--v"
+        [class.is-center]="line.isCenter"
+        [style.left.px]="line.pos"
+        [style.top.px]="line.start"
+        [style.height.px]="line.end - line.start"
+      ></div>
+    } @else {
+      <div
+        class="board-guides__smart board-guides__smart--h"
+        [class.is-center]="line.isCenter"
+        [style.top.px]="line.pos"
+        [style.left.px]="line.start"
+        [style.width.px]="line.end - line.start"
+      ></div>
+    }
+  }
+</div>

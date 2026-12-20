@@ -1,0 +1,83 @@
+<div class="relative">
+  <button
+    type="button"
+    class="board-canvas-ctrl"
+    [class.is-active]="open() || hasAnyActive()"
+    (click)="toggle($event)"
+    title="Ориентиры холста: центр, уголки, сектора, умные направляющие, мини-карта"
+  >
+    {{ activePresetMeta().icon }} Ориентиры ▾
+  </button>
+
+  @if (open()) {
+    <div class="board-widgets-menu board-guides-menu" role="menu" (click)="$event.stopPropagation()">
+      <div class="board-guides-menu__section">Разметка холста</div>
+      @for (item of presets; track item.id) {
+        <button
+          type="button"
+          class="note-sb-menu__item"
+          [class.is-checked]="prefs.preset() === item.id"
+          [title]="item.hint"
+          (click)="selectPreset(item.id)"
+        >
+          <span class="w-4 text-center">{{ item.icon }}</span>
+          <span class="flex-1">{{ item.label }}</span>
+          @if (prefs.preset() === item.id) {
+            <span class="text-[10px] opacity-75">✓</span>
+          }
+        </button>
+      }
+
+      <div class="board-guides-menu__sep" aria-hidden="true"></div>
+      <div class="board-guides-menu__section">Помощники</div>
+
+      <button
+        type="button"
+        class="note-sb-menu__item"
+        [class.is-checked]="prefs.smartGuides()"
+        title="Пунктирные линии выравнивания и прилипание при перетаскивании (Alt — отключить)"
+        (click)="prefs.toggleSmartGuides()"
+      >
+        <span class="w-4 text-center">🧲</span>
+        <span class="flex-1">Умные направляющие</span>
+        <span class="text-[10px] opacity-75">{{ prefs.smartGuides() ? '✓' : '' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="note-sb-menu__item"
+        [class.is-checked]="prefs.edgeFade()"
+        title="Мягкие поля без точек по краям холста"
+        (click)="prefs.toggleEdgeFade()"
+      >
+        <span class="w-4 text-center">◌</span>
+        <span class="flex-1">Поля у краёв</span>
+        <span class="text-[10px] opacity-75">{{ prefs.edgeFade() ? '✓' : '' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="note-sb-menu__item"
+        [class.is-checked]="prefs.compass()"
+        title="Показывать маяк «К центру», когда уехали в сторону"
+        (click)="prefs.toggleCompass()"
+      >
+        <span class="w-4 text-center">🧭</span>
+        <span class="flex-1">Компас к центру</span>
+        <span class="text-[10px] opacity-75">{{ prefs.compass() ? '✓' : '' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="note-sb-menu__item"
+        [class.is-checked]="prefs.minimap()"
+        title="Компактная мини-карта с навигацией по клику"
+        (click)="prefs.toggleMinimap()"
+      >
+        <span class="w-4 text-center">🗺️</span>
+        <span class="flex-1">Мини-карта</span>
+        <span class="text-[10px] opacity-75">{{ prefs.minimap() ? '✓' : '' }}</span>
+      </button>
+    </div>
+  }
+</div>

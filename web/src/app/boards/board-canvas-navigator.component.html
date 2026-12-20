@@ -1,0 +1,99 @@
+@if (showCompass() && compass().visible) {
+  <button
+    type="button"
+    class="board-compass-beacon"
+    data-no-drag
+    (click)="centerCanvas.emit()"
+    title="Вернуться в центр холста"
+  >
+    <span
+      class="board-compass-beacon__arrow"
+      [style.transform]="'rotate(' + compass().angleDeg + 'deg)'"
+      aria-hidden="true"
+    >
+      ➜
+    </span>
+    <span>К центру</span>
+  </button>
+}
+
+@if (showMinimap()) {
+  <aside
+    class="board-minimap"
+    [class.is-collapsed]="collapsed()"
+    aria-label="Мини-карта холста"
+    data-no-drag
+  >
+    @if (collapsed()) {
+      <button
+        type="button"
+        class="board-minimap__pill"
+        (click)="toggleCollapsed()"
+        title="Развернуть мини-карту"
+      >
+        🗺️
+      </button>
+    } @else {
+      <div class="board-minimap__head">
+        <span class="board-minimap__dims">
+          {{ activeViewport().boardWidth }}×{{ activeViewport().boardHeight }}
+        </span>
+        <div class="board-minimap__actions">
+          <button
+            type="button"
+            class="board-minimap__btn"
+            (click)="centerCanvas.emit()"
+            title="Перейти в центр холста"
+            aria-label="В центр холста"
+          >
+            ⊹
+          </button>
+          <button
+            type="button"
+            class="board-minimap__btn"
+            (click)="toggleCollapsed()"
+            title="Свернуть мини-карту"
+            aria-label="Свернуть мини-карту"
+          >
+            —
+          </button>
+        </div>
+      </div>
+
+      <div
+        #mapCanvasEl
+        class="board-minimap__canvas"
+        [style.width.px]="mapWidth()"
+        [style.height.px]="mapHeight()"
+        (pointerdown)="onMapPointerDown($event)"
+        (pointermove)="onMapPointerMove($event)"
+        (pointerup)="onMapPointerUp($event)"
+        (pointercancel)="onMapPointerUp($event)"
+      >
+        <span class="board-minimap__axis-h" aria-hidden="true"></span>
+        <span class="board-minimap__axis-v" aria-hidden="true"></span>
+        <span class="board-minimap__origin" aria-hidden="true"></span>
+
+        @for (node of minimapNodes(); track node.id) {
+          <span
+            class="board-minimap__node"
+            [class.is-widget]="node.isWidget"
+            [style.left.px]="node.left"
+            [style.top.px]="node.top"
+            [style.width.px]="node.width"
+            [style.height.px]="node.height"
+            [style.--node-accent]="node.accent"
+          ></span>
+        }
+
+        <div
+          class="board-minimap__viewport"
+          [style.left.px]="viewportBox().left"
+          [style.top.px]="viewportBox().top"
+          [style.width.px]="viewportBox().width"
+          [style.height.px]="viewportBox().height"
+        ></div>
+      </div>
+    }
+  </aside>
+}
