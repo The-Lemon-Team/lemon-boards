@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, computed, signal } from '@angular/core';
+import { Injectable, NgZone, OnDestroy, computed, inject, signal } from '@angular/core';
 import {
   BoardStyleConfig,
   DEFAULT_BOARD_STYLE,
@@ -114,6 +114,7 @@ function easeInOutCubic(t: number): number {
 
 @Injectable({ providedIn: 'root' })
 export class HorizontalDayTimeService implements OnDestroy {
+  private readonly ngZone = inject(NgZone);
   private readonly initialPrefs = readStoredPrefs();
   private readonly clockTimer: ReturnType<typeof setInterval> | null;
   private transitionRafId = 0;
@@ -158,13 +159,19 @@ export class HorizontalDayTimeService implements OnDestroy {
     this.clockTimer =
       typeof window === 'undefined'
         ? null
-        : setInterval(() => {
-            const nowMins = getMoscowDateAndTime().timeMinutes;
-            this.liveMinutes.set(nowMins);
-            if (this.mode() === 'auto' && !this.playing() && !this.transitionRafId) {
-              this.animateTo(nowMins, false);
-            }
-          }, 30_000);
+        : this.ngZone.runOutsideAngular(() =>
+            setInterval(() => {
+              if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+              const nowMins = getMoscowDateAndTime().timeMinutes;
+              if (nowMins === this.liveMinutes()) return;
+              this.ngZone.run(() => {
+                this.liveMinutes.set(nowMins);
+                if (this.mode() === 'auto' && !this.playing() && !this.transitionRafId) {
+                  this.animateTo(nowMins, false);
+                }
+              });
+            }, 30_000),
+          );
   }
 
   ngOnDestroy(): void {
