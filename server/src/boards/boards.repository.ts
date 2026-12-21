@@ -48,7 +48,7 @@ const NOTE_COLUMNS = new Set([
   'tags',
   'link_title', 'link_url', 'media', 'todo_items', 'event_at',
   'reply_to_note_id', 'reply_to_author_name', 'reply_to_text_snippet',
-  'weather', 'world_moment', 'shared_with_group', 'external_ref',
+  'weather', 'world_moment', 'geo', 'shared_with_group', 'external_ref',
   'seasons_note_id', 'seasons_synced_at',
   'timelines_note_id', 'timelines_synced_at', 'source_note_id', 'occurred_at', 'source_synced_at',
   'source_payload', 'hidden_at', 'deleted_at', 'created_at', 'updated_at',
@@ -69,6 +69,7 @@ function serialize(key: string, value: unknown): unknown {
     key === 'attachments' ||
     key === 'weather' ||
     key === 'world_moment' ||
+    key === 'geo' ||
     key === 'like_actors_preview' ||
     key === 'reactions_summary' ||
     key === 'comments_preview'

@@ -44,6 +44,7 @@ import {
   normalizeFolderIcon,
   normalizeNoteSemanticType,
   normalizeNoteStyle,
+  normalizeNoteGeo,
   normalizePrivacy,
   normalizeReactionEmoji,
   normalizeSimpleBoards,
@@ -189,6 +190,7 @@ export interface NoteRow {
   reply_to_text_snippet?: string | null;
   weather?: unknown;
   world_moment?: unknown;
+  geo?: unknown;
   shared_with_group?: boolean;
   external_ref?: string | null;
   seasons_note_id: string | null;
@@ -638,6 +640,7 @@ export function mapNoteRow(row: NoteRow, crossRefs: BoardCrossRefView[] = []): B
     : null;
   const weather = parseJsonObject(row.weather) as NoteWeatherSnapshot | null;
   const worldMoment = parseJsonObject(row.world_moment) as NoteWorldMomentSnapshot | null;
+  const geo = normalizeNoteGeo(parseJsonObject(row.geo));
   return {
     id: row.id,
     boardId: row.board_id,
@@ -699,6 +702,7 @@ export function mapNoteRow(row: NoteRow, crossRefs: BoardCrossRefView[] = []): B
     replyToTextSnippet: row.reply_to_text_snippet ?? null,
     weather,
     worldMoment,
+    geo,
     sharedWithGroup: Boolean(row.shared_with_group),
     crossRefs,
     externalRef: row.external_ref ?? null,

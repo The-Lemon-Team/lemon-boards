@@ -24,6 +24,8 @@ import {
   normalizeDesktopConfig,
   normalizeNoteSemanticType,
   normalizeNoteStyle,
+  normalizeNoteGeo,
+  parseNoteGeoText,
   normalizeSimpleBoards,
   normalizeTags,
   normalizeTimeHm,
@@ -259,6 +261,7 @@ export class NotesService {
       reply_to_text_snippet: replyToTextSnippet,
       weather: dto.weather ?? null,
       world_moment: dto.worldMoment ?? null,
+      geo: normalizeNoteGeo(dto.geo) ?? parseNoteGeoText(content),
       shared_with_group: Boolean(dto.sharedWithGroup),
       external_ref: externalRef,
     });
@@ -315,6 +318,7 @@ export class NotesService {
     }
     if (dto.weather !== undefined) fields.weather = dto.weather ?? null;
     if (dto.worldMoment !== undefined) fields.world_moment = dto.worldMoment ?? null;
+    if (dto.geo !== undefined) fields.geo = dto.geo === null ? null : normalizeNoteGeo(dto.geo);
     if (dto.sharedWithGroup !== undefined) fields.shared_with_group = Boolean(dto.sharedWithGroup);
     if (dto.width !== undefined) fields.width = clamp(dto.width, 220, 420);
     if (dto.todoItems !== undefined) fields.todo_items = this.buildTodoItems(dto.todoItems, current.todoItems);
@@ -558,6 +562,7 @@ export class NotesService {
       replyToNoteId: replyToNoteId ?? null,
       weather: source.weather,
       worldMoment: source.worldMoment,
+      geo: source.geo,
       sharedWithGroup: source.sharedWithGroup,
       media: source.media.map((m) => ({
         mediaAssetId: m.mediaAssetId,

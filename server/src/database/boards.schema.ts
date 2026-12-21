@@ -121,6 +121,7 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
     reply_to_text_snippet TEXT,
     weather JSONB,
     world_moment JSONB,
+    geo JSONB,
     shared_with_group BOOLEAN NOT NULL DEFAULT FALSE,
     external_ref TEXT,
     seasons_note_id TEXT,
@@ -185,6 +186,7 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS reply_to_text_snippet TEXT`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS weather JSONB`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS world_moment JSONB`,
+  `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS geo JSONB`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS shared_with_group BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE board_notes ADD COLUMN IF NOT EXISTS external_ref TEXT`,
   `CREATE TABLE IF NOT EXISTS board_cross_links (

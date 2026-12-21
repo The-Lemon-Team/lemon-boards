@@ -29,6 +29,7 @@ import {
   BoardPrivacy,
   BoardSemanticKind,
   BoardThemePreset,
+  NoteGeoLocation,
   NoteMediaKind,
   NoteSemanticType,
   NoteStyle,
@@ -41,7 +42,7 @@ import {
 } from '@lemon/boards-sdk';
 
 const PRIVACY_VALUES: BoardPrivacy[] = ['PUBLIC', 'PRIVATE'];
-const BOARD_MODE_VALUES: BoardMode[] = ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS'];
+const BOARD_MODE_VALUES: BoardMode[] = ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS', 'GLOBE'];
 const SEMANTIC_KIND_VALUES: BoardSemanticKind[] = ['BOARD', 'GLOBAL_DAY', 'AGENT_SUMMARY', 'DIARY', 'TOWER'];
 const SEMANTIC_TYPE_VALUES: NoteSemanticType[] = ['thought', 'proposal', 'action'];
 const PRESET_VALUES: BoardThemePreset[] = [...BOARD_THEME_PRESETS];
@@ -600,6 +601,28 @@ export class TodoItemDto {
   priority?: 'LOW' | 'MEDIUM' | 'HIGH';
 }
 
+export class NoteGeoDto {
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat!: number;
+
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lon!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  label?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  country?: string | null;
+}
+
 export class CreateNoteDto {
   @ApiPropertyOptional({ type: Number })
   @IsOptional()
@@ -755,6 +778,11 @@ export class CreateNoteDto {
   worldMoment?: NoteWorldMomentSnapshot | null;
 
   @IsOptional()
+  @ValidateNested()
+  @Type(() => NoteGeoDto)
+  geo?: NoteGeoLocation | null;
+
+  @IsOptional()
   @IsBoolean()
   sharedWithGroup?: boolean;
 
@@ -888,6 +916,11 @@ export class UpdateNoteDto {
 
   @IsOptional()
   worldMoment?: NoteWorldMomentSnapshot | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NoteGeoDto)
+  geo?: NoteGeoLocation | null;
 
   @IsOptional()
   @IsBoolean()
