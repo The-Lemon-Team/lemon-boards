@@ -9744,3 +9744,245 @@ app-board-feed-view {
     display: none;
   }
 }
+
+/* ─────────────────────────── Lemon Quests Theme & Top-Layer Modals ─────────────────────────── */
+
+.q-root,
+.quests-stage,
+.q-native-dialog {
+  --q-surface: rgba(255, 255, 255, 0.76);
+  --q-surface-strong: rgba(255, 255, 255, 0.94);
+  --q-border: rgba(29, 26, 36, 0.14);
+  --q-border-hover: rgba(99, 14, 212, 0.38);
+  --q-input-bg: rgba(255, 255, 255, 0.88);
+  --q-track: rgba(29, 26, 36, 0.12);
+  --q-badge-done-bg: rgba(16, 185, 129, 0.16);
+  --q-badge-done-ink: #065f46;
+  --q-badge-warn-bg: rgba(245, 158, 11, 0.18);
+  --q-badge-warn-ink: #92400e;
+  --q-badge-agent-bg: rgba(99, 102, 241, 0.16);
+  --q-badge-agent-ink: #3730a3;
+  --q-badge-down-bg: rgba(244, 63, 94, 0.15);
+  --q-badge-down-ink: #be123c;
+  --q-badge-sky-bg: rgba(14, 165, 233, 0.16);
+  --q-badge-sky-ink: #0369a1;
+}
+
+[data-board-dark='true'] .q-root,
+.board-fullscreen--dark .q-root,
+[data-board-dark='true'] .quests-stage,
+.board-fullscreen--dark .quests-stage,
+.q-native-dialog[data-board-dark='true'] {
+  --q-surface: rgba(22, 27, 46, 0.82);
+  --q-surface-strong: rgba(19, 24, 42, 0.96);
+  --q-border: rgba(226, 232, 240, 0.18);
+  --q-border-hover: rgba(196, 181, 253, 0.55);
+  --q-input-bg: rgba(15, 19, 34, 0.92);
+  --q-track: rgba(255, 255, 255, 0.16);
+  --q-badge-done-bg: rgba(16, 185, 129, 0.24);
+  --q-badge-done-ink: #6ee7b7;
+  --q-badge-warn-bg: rgba(245, 158, 11, 0.24);
+  --q-badge-warn-ink: #fcd34d;
+  --q-badge-agent-bg: rgba(129, 140, 248, 0.26);
+  --q-badge-agent-ink: #c7d2fe;
+  --q-badge-down-bg: rgba(251, 113, 133, 0.22);
+  --q-badge-down-ink: #fda4af;
+  --q-badge-sky-bg: rgba(56, 189, 248, 0.22);
+  --q-badge-sky-ink: #7dd3fc;
+}
+
+.q-card {
+  border: 1px solid var(--q-border);
+  background: var(--q-surface);
+  color: var(--board-ink, #1d1a24);
+}
+
+.q-pill {
+  border-color: var(--q-border);
+  background: var(--q-surface);
+  color: var(--board-ink, #1d1a24);
+}
+
+.q-pill:hover:not(:disabled) {
+  border-color: var(--q-border-hover);
+}
+
+.q-pill--done {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--q-badge-done-bg);
+  color: var(--q-badge-done-ink);
+}
+
+.q-step {
+  border: 1px solid var(--q-border);
+  background: var(--q-surface);
+  color: var(--board-ink, #1d1a24);
+}
+
+.q-step--done {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: var(--q-badge-done-bg);
+}
+
+.q-step--review {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: var(--q-badge-warn-bg);
+}
+
+.q-step--delegated {
+  border-color: rgba(99, 102, 241, 0.4);
+  background: var(--q-badge-agent-bg);
+}
+
+.q-check-btn {
+  border: 1px solid var(--q-border);
+  background: var(--q-input-bg);
+  color: var(--board-ink, #1d1a24);
+}
+
+.q-check-btn--done {
+  border-color: #10b981;
+  background: #10b981;
+  color: #ffffff;
+}
+
+.q-check-btn--review {
+  border-color: #f59e0b;
+  background: var(--q-badge-warn-bg);
+  color: var(--q-badge-warn-ink);
+}
+
+.q-chip-btn {
+  border: 1px solid var(--q-border);
+  background: var(--q-surface);
+  color: var(--board-ink, #1d1a24);
+  transition: border-color 150ms ease, background 150ms ease, opacity 150ms ease;
+}
+
+.q-chip-btn:hover:not(:disabled) {
+  border-color: var(--q-border-hover);
+  background: var(--q-surface-strong);
+}
+
+.q-input {
+  border: 1px solid var(--q-border);
+  background: var(--q-input-bg);
+  color: var(--board-ink, #1d1a24);
+}
+
+.q-input::placeholder {
+  color: var(--board-ink, #1d1a24);
+  opacity: 0.5;
+}
+
+.q-input:focus {
+  border-color: var(--board-accent, #7c3aed);
+}
+
+.q-badge {
+  border-radius: 9999px;
+  padding: 1px 7px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.q-badge--done {
+  background: var(--q-badge-done-bg);
+  color: var(--q-badge-done-ink);
+}
+
+.q-badge--warn {
+  background: var(--q-badge-warn-bg);
+  color: var(--q-badge-warn-ink);
+}
+
+.q-badge--agent {
+  background: var(--q-badge-agent-bg);
+  color: var(--q-badge-agent-ink);
+}
+
+.q-badge--down {
+  background: var(--q-badge-down-bg);
+  color: var(--q-badge-down-ink);
+}
+
+.q-badge--sky {
+  background: var(--q-badge-sky-bg);
+  color: var(--q-badge-sky-ink);
+}
+
+.q-text-done {
+  color: var(--q-badge-done-ink);
+}
+
+.q-link-key {
+  color: var(--q-badge-sky-ink);
+}
+
+.q-day-dot {
+  border: 1px solid var(--q-border);
+  background: var(--q-surface);
+  color: var(--board-ink, #1d1a24);
+}
+
+.q-day-dot--done {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: var(--q-badge-done-bg);
+  color: var(--q-badge-done-ink);
+}
+
+.q-day-dot--today {
+  border-color: var(--board-accent, #7c3aed);
+  background: var(--q-surface-strong);
+}
+
+.q-tabs {
+  background: var(--q-track);
+}
+
+.q-tab {
+  color: var(--board-ink, #1d1a24);
+  opacity: 0.72;
+}
+
+.q-tab--active {
+  background: var(--q-surface-strong);
+  border-color: var(--board-accent, #7c3aed);
+  opacity: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.q-native-dialog {
+  padding: 16px;
+  border: none;
+  background: transparent;
+  max-width: min(560px, 100vw);
+  width: 100%;
+  margin: auto;
+  overflow: visible;
+}
+
+.q-native-dialog::backdrop {
+  background: rgba(15, 18, 32, 0.52);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.q-native-dialog[data-board-dark='true'] {
+  --board-ink: #f1f5f9;
+  --board-card: rgba(19, 24, 42, 0.96);
+}
+
+.q-native-dialog[data-board-dark='false'] {
+  --board-ink: #1d1a24;
+  --board-card: rgba(255, 255, 255, 0.96);
+}
+
+.q-modal-panel {
+  margin: 0 auto;
+  border: 1px solid var(--q-border);
+  background: var(--q-surface-strong);
+  color: var(--board-ink, #1d1a24);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}

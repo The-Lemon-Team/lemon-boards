@@ -52,6 +52,7 @@ import {
 } from '../../core/board-workspace.types';
 import { HorizontalDayTimeService } from '../../core/horizontal-daytime.service';
 import { ToastService } from '../../core/toast.service';
+import { QuestsBoardStore } from '../../quests/quests-board.store';
 
 @Component({
   selector: 'app-board-workspace-page',
@@ -80,6 +81,8 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   private loadedSlug: string | null = null;
 
   readonly store = inject(BoardWorkspaceStore);
+  private readonly questsStore = inject(QuestsBoardStore);
+  private lastQuestsNoteVer = 0;
   readonly likesUi = inject(BoardLikesUiService);
   readonly commentsUi = inject(BoardCommentsUiService);
   readonly dnd = inject(BoardDragDropService);
@@ -104,6 +107,7 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
   readonly rightOpen = signal(false);
   readonly chatOpen = signal(false);
   readonly focusedNoteId = signal<string | null>(null);
+  readonly questInitialDateKey = signal<string | null>(null);
 
   readonly dayTheme = computed(() => {
     const board = this.store.board();
@@ -247,13 +251,30 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
         onRevealLeftRail: () => this.leftOpen.set(true),
       });
     });
+    effect(
+      () => {
+        const ver = this.questsStore.boardNotesVersion();
+        if (ver > this.lastQuestsNoteVer) {
+          this.lastQuestsNoteVer = ver;
+          const slug = this.store.board()?.slug;
+          if (slug) void this.store.load(slug);
+        }
+      },
+      { allowSignalWrites: true },
+    );
   }
 
   ngOnInit(): void {
     this.subscription = this.route.paramMap.subscribe((params) => {
       const slug = params.get('slug');
       if (!slug) return;
-      const rawMode = params.get('mode');
+      const qp = this.route.snapshot.queryParamMap;
+      const queryMode = qp.get('mode');
+      const queryDate = qp.get('date');
+      if (queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate)) {
+        this.questInitialDateKey.set(queryDate);
+      }
+      const rawMode = params.get('mode') || queryMode;
       const routeMode = isBoardViewMode(rawMode) ? rawMode : null;
       if (slug === this.loadedSlug) {
         if (routeMode && routeMode !== this.viewMode()) {

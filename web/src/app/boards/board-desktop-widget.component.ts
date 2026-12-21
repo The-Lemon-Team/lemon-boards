@@ -16,6 +16,7 @@ import { BoardDragDropService } from '../core/board-drag-drop.service';
 import { filterNotesByCriteria } from '../core/board-workspace.store';
 import { HorizontalDayTimeSnapshot, createDefaultDayTimeSnapshot } from '../core/horizontal-daytime.service';
 import { BoardAttachmentUploadEvent, BoardFilesWidgetComponent } from './board-files-widget.component';
+import { QuestDesktopPanelComponent } from '../quests/quest-desktop-panel.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 
@@ -89,7 +90,7 @@ const NO_STACK_DRAG_SELECTOR = 'button, a, input, textarea, select, video, audio
 @Component({
   selector: 'app-board-desktop-widget',
   standalone: true,
-  imports: [BoardNoteCardComponent, BoardFilesWidgetComponent],
+  imports: [BoardNoteCardComponent, BoardFilesWidgetComponent, QuestDesktopPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-desktop-widget.component.html',
 })
@@ -100,6 +101,7 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
 
   readonly widget = input.required<BoardDesktopWidget>();
   readonly notes = input.required<BoardNoteView[]>();
+  readonly boardSlug = input<string | null>(null);
   readonly boardAttachments = input<BoardAttachmentItem[]>([]);
   readonly busy = input(false);
   readonly presets = input<BoardFilterPreset[]>([]);

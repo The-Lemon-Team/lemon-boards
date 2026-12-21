@@ -11,6 +11,8 @@ import {
   NoteStyle,
   NoteWeatherSnapshot,
   NoteWorldMomentSnapshot,
+  QuestExecutionMode,
+  QuestStatus,
   RequestIdentity,
   TimelineAppearanceConfig,
   TowerElement,
@@ -23,6 +25,7 @@ import { BoardsService } from '../boards/boards.service';
 import { NotesCommentsService } from '../boards/notes-comments.service';
 import { NotesLikesService } from '../boards/notes-likes.service';
 import { NotesService } from '../boards/notes.service';
+import { QuestsService } from '../quests/quests.service';
 
 const NOTE_STYLE_ENUM = [
   'MESSAGE',
@@ -164,7 +167,7 @@ export const BOARDS_MCP_TOOLS = [
         description: { type: 'string' },
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
-        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP'] },
+        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS'] },
         semanticKind: { type: 'string', enum: SEMANTIC_KIND_ENUM },
         hashtags: { type: 'array', items: { type: 'string' } },
         vibeId: { type: 'string' },
@@ -192,7 +195,7 @@ export const BOARDS_MCP_TOOLS = [
         description: { type: 'string' },
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
-        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP'] },
+        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS'] },
         semanticKind: { type: 'string', enum: SEMANTIC_KIND_ENUM },
         hashtags: { type: 'array', items: { type: 'string' } },
         vibeId: { type: 'string' },
@@ -614,6 +617,66 @@ export const BOARDS_MCP_TOOLS = [
       required: ['name'],
     },
   },
+  {
+    name: 'quests_get_day',
+    description: 'Get daily quests bundle (routines, checklists with steps, habits with soft streaks/trends) for a board.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        date: { type: 'string', description: 'YYYY-MM-DD (Europe/Moscow)' },
+      },
+      required: ['slug'],
+    },
+  },
+  {
+    name: 'quests_toggle_item',
+    description: 'Toggle or set status on a daily routine or habit run.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        templateId: { type: 'string' },
+        dateKey: { type: 'string' },
+        status: { type: 'string', enum: ['OPEN', 'IN_PROGRESS', 'DELEGATED', 'NEEDS_REVIEW', 'DONE', 'SKIPPED'] },
+        noteText: { type: 'string' },
+      },
+      required: ['slug', 'templateId'],
+    },
+  },
+  {
+    name: 'quests_update_step',
+    description: 'Update a checklist quest step (e.g. agent sets IN_PROGRESS / NEEDS_REVIEW with artifactNote, human sets DONE).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        runId: { type: 'string' },
+        stepId: { type: 'string' },
+        status: { type: 'string', enum: ['OPEN', 'IN_PROGRESS', 'DELEGATED', 'NEEDS_REVIEW', 'DONE', 'SKIPPED'] },
+        executionMode: { type: 'string', enum: ['MANUAL', 'ASSISTED', 'DELEGATED'] },
+        artifactNote: { type: 'string' },
+      },
+      required: ['slug', 'runId', 'stepId'],
+    },
+  },
+  {
+    name: 'quests_ingest_metric',
+    description: 'Record an external metric reading (e.g. Mi Band steps, Predictor signal) for quest bindings.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        dateKey: { type: 'string' },
+        source: { type: 'string' },
+        metricKey: { type: 'string' },
+        value: { type: 'number' },
+        unit: { type: 'string' },
+        payload: { type: 'object' },
+      },
+      required: ['slug', 'source', 'metricKey', 'value'],
+    },
+  },
 ];
 
 @Injectable()
@@ -624,6 +687,7 @@ export class BoardsMcpExecutor {
     private readonly actors: ActorsService,
     @Optional() private readonly likes?: NotesLikesService,
     @Optional() private readonly comments?: NotesCommentsService,
+    @Optional() private readonly quests?: QuestsService,
   ) {}
 
   async handleJsonRpc(body: { id?: unknown; method: string; params?: Record<string, any> }, identity: RequestIdentity) {
@@ -1038,6 +1102,57 @@ export class BoardsMcpExecutor {
         return this.boards.syncBoardToSeasons(String(args.slug), identity);
       case 'boards_list_actors':
         return this.actors.listActors();
+      case 'quests_get_day':
+        if (!this.quests) throw new BadRequestException('Quests module is not available');
+        return this.quests.getDayBundle(
+          String(args.slug),
+          identity,
+          args.date ? String(args.date) : undefined,
+        );
+      case 'quests_toggle_item':
+        if (!this.quests) throw new BadRequestException('Quests module is not available');
+        return this.quests.toggleDailyRun(
+          String(args.slug),
+          String(args.templateId),
+          {
+            dateKey: args.dateKey ? String(args.dateKey) : undefined,
+            status: args.status ? (String(args.status) as QuestStatus) : undefined,
+            noteText: args.noteText !== undefined ? String(args.noteText) : undefined,
+          },
+          identity,
+        );
+      case 'quests_update_step':
+        if (!this.quests) throw new BadRequestException('Quests module is not available');
+        return this.quests.updateStepRun(
+          String(args.slug),
+          String(args.runId),
+          String(args.stepId),
+          {
+            status: args.status ? (String(args.status) as QuestStatus) : undefined,
+            executionMode: args.executionMode
+              ? (String(args.executionMode) as QuestExecutionMode)
+              : undefined,
+            artifactNote: args.artifactNote !== undefined ? String(args.artifactNote) : undefined,
+          },
+          identity,
+        );
+      case 'quests_ingest_metric':
+        if (!this.quests) throw new BadRequestException('Quests module is not available');
+        return this.quests.ingestMetric(
+          String(args.slug),
+          {
+            dateKey: args.dateKey ? String(args.dateKey) : undefined,
+            source: String(args.source),
+            metricKey: String(args.metricKey),
+            value: Number(args.value),
+            unit: args.unit ? String(args.unit) : undefined,
+            payload:
+              args.payload && typeof args.payload === 'object'
+                ? (args.payload as Record<string, unknown>)
+                : undefined,
+          },
+          identity,
+        );
       default:
         throw new BadRequestException(`Unknown MCP tool: ${name}`);
     }

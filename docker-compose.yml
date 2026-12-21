@@ -46,6 +46,9 @@ services:
       LEMON_MEDIA_HUB_URL: ${API_LEMON_MEDIA_HUB_URL:-http://host.docker.internal:3005}
       LEMON_MEDIA_HUB_USERNAME: ${LEMON_MEDIA_HUB_USERNAME:-admin}
       LEMON_MEDIA_HUB_PASSWORD: ${LEMON_MEDIA_HUB_PASSWORD:-lemon_admin_change_me}
+      LEMON_TASKS_API_URL: ${API_LEMON_TASKS_API_URL:-http://host.docker.internal:3030/api}
+      LEMON_PREDICTOR_API_URL: ${API_LEMON_PREDICTOR_API_URL:-http://host.docker.internal:3080/api}
+      LEMON_PREDICTOR_WEB_URL: ${LEMON_PREDICTOR_WEB_URL:-http://192.168.1.100:4280}
       DEFAULT_MCP_AGENT_PROFILE_ID: ${DEFAULT_MCP_AGENT_PROFILE_ID:-a7e49c10-9100-4b22-a811-9000a6e17001}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       NO_PROXY: "localhost,127.0.0.1,postgres,api,host.docker.internal,192.168.1.100"

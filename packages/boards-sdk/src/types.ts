@@ -13,7 +13,13 @@ export type BoardPrivacy = 'PUBLIC' | 'PRIVATE';
  */
 export type BoardKind = 'CANVAS' | 'TIMELINE';
 /** Unified presentation & interaction mode of a Lemon Board. */
-export type BoardMode = 'SIMPLE' | 'VERTICAL_TIMELINE' | 'HORIZONTAL_TIMELINE' | 'DIARY' | 'DESKTOP';
+export type BoardMode =
+  | 'SIMPLE'
+  | 'VERTICAL_TIMELINE'
+  | 'HORIZONTAL_TIMELINE'
+  | 'DIARY'
+  | 'DESKTOP'
+  | 'QUESTS';
 
 export type BoardDesktopWidgetKind =
   | 'ALL_NOTES_STACK'
@@ -24,7 +30,10 @@ export type BoardDesktopWidgetKind =
   | 'WEATHER_SATELLITE'
   | 'TOP_LIKED_STACK'
   | 'TRASH'
-  | 'FILES_BOARD';
+  | 'FILES_BOARD'
+  | 'QUEST_ROUTINE'
+  | 'QUEST_CHECKLIST'
+  | 'QUEST_HABIT_TREND';
 
 export interface BoardAttachmentItem {
   id: string;
@@ -111,6 +120,7 @@ export interface BoardDesktopWidget {
   collectionId?: string | null;
   criteria?: BoardFilterPresetCriteria | null;
   noteIds?: string[] | null;
+  questTemplateIds?: string[] | null;
   hideStacked?: boolean;
   location?: string | null;
 }

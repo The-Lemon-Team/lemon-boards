@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { BOARDS_TABLE_STATEMENTS } from './boards.schema';
+import { QUESTS_TABLE_STATEMENTS } from '../quests/quests.schema';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -26,6 +27,9 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       await this.pool.query('SELECT 1');
       await this.withTransaction(async (client) => {
         for (const statement of BOARDS_TABLE_STATEMENTS) {
+          await client.query(statement);
+        }
+        for (const statement of QUESTS_TABLE_STATEMENTS) {
           await client.query(statement);
         }
       });

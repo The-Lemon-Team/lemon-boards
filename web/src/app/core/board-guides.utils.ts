@@ -396,17 +396,21 @@ export function resolveWidgetSlotInViewport(input: {
   const stepX = widgetWidth + 28;
   const stepY = Math.min(estHeight + 28, Math.max(180, Math.round((rawMaxY - rawMinY) / 2)));
 
-  // Prefer visible positions spiraling outward from the current viewport center.
+  // Prefer visible positions: start at viewport left/center/right so 2–3 wide widgets tile cleanly side-by-side.
+  const leftSlotX = rawMinX <= rawMaxX ? Math.round(rawMinX + 8) : visCenterX;
+  const rightSlotX = rawMinX <= rawMaxX ? Math.round(rawMaxX - 8) : visCenterX;
   const candidates: Array<[number, number]> = [
+    [leftSlotX, visCenterY],
     [visCenterX, visCenterY],
+    [rightSlotX, visCenterY],
     [visCenterX + stepX, visCenterY],
     [visCenterX - stepX, visCenterY],
+    [leftSlotX, visCenterY + stepY],
     [visCenterX, visCenterY + stepY],
+    [rightSlotX, visCenterY + stepY],
+    [leftSlotX, visCenterY - stepY],
     [visCenterX, visCenterY - stepY],
-    [visCenterX + stepX, visCenterY + stepY],
-    [visCenterX - stepX, visCenterY + stepY],
-    [visCenterX + stepX, visCenterY - stepY],
-    [visCenterX - stepX, visCenterY - stepY],
+    [rightSlotX, visCenterY - stepY],
     [visCenterX + stepX * 2, visCenterY],
     [visCenterX - stepX * 2, visCenterY],
   ];
@@ -419,7 +423,16 @@ export function resolveWidgetSlotInViewport(input: {
     if (fits(cand.x, cand.y)) return cand;
   }
 
-  // Fallback when zoomed in tightly and visible area is full: cascade gently near viewport center.
+  // Second pass: allow placing cleanly in free board canvas slots (still inside board bounds) before cascading.
+  const boardRowY = Math.round(Math.max(estHeight + 48, Math.min(bh - 80, visCenterY)));
+  for (let col = 0; col < 5; col++) {
+    const cx = Math.round(halfW + 64 + col * (widgetWidth + 28));
+    if (cx > bw - halfW - 32) break;
+    const cand = clampNotePosition({ x: cx, y: boardRowY, boardWidth: bw, boardHeight: bh, noteWidth: widgetWidth });
+    if (fits(cand.x, cand.y)) return cand;
+  }
+
+  // Fallback when board row is also full: cascade gently near viewport center.
   const cascadeStep = Math.max(24, Math.round(34 / zoom));
   const idx = existing.length % 5;
   const offset = (idx - 2) * cascadeStep;

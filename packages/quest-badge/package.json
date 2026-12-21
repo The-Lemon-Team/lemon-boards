@@ -1,0 +1,20 @@
+{
+  "name": "@lemon/quest-badge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency internal Web Component (<lemon-internal-quest-pill>) displaying attached Lemon Quests across React, Angular, and HTML apps.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/quest-badge.test.mjs"
+  }
+}

@@ -121,6 +121,26 @@
       (openModal)="openModal.emit($event)"
     />
   }
+} @else if (viewMode() === 'quests') {
+  <div class="board-backdrop board-backdrop--feed" aria-hidden="true">
+    <div class="board-backdrop__sky">
+      <app-board-celestial-orb
+        [orb]="backdropOrb()"
+        [showRays]="showRays()"
+        [timeLabel]="dayTime().timeLabel"
+        [interactive]="false"
+      />
+    </div>
+    <app-board-scenery [preset]="board().style.preset" [hideCelestial]="true" [nightFactor]="nightFactor()" />
+  </div>
+
+  @defer (when viewMode() === 'quests') {
+    <app-board-quests-view
+      [board]="board()"
+      [canPost]="canPost()"
+      [initialDateKey]="questInitialDateKey()"
+    />
+  }
 } @else if (viewMode() === 'desktop') {
   @defer (when viewMode() === 'desktop') {
     <app-board-desktop-view

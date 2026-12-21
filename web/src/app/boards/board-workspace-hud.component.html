@@ -28,7 +28,7 @@
       (clearTag)="filterPatch.emit({ tag: null })"
       (openLikesTop)="openLikesTop.emit()"
     >
-      @if (headerCompact()) {
+      @if (headerCompact() && viewMode() !== 'quests') {
         <app-board-search-island
           compact-search
           class="board-search-island-host--embedded"
@@ -40,18 +40,20 @@
         />
       }
     </app-board-topbar>
-    <app-board-subboards-bar
-      [tabs]="simpleBoards()"
-      [activeId]="viewMode() === 'board' ? activeSimpleBoardId() : activeCollectionFilterId()"
-      [showAllOption]="viewMode() !== 'board'"
-      [allCount]="notes().length"
-      [canManage]="canManage()"
-      (selectAll)="selectAllCollections.emit()"
-      (selectTab)="selectSimpleBoard.emit($event)"
-      (createTab)="createSimpleBoard.emit($event)"
-      (renameTab)="renameSimpleBoard.emit($event)"
-      (deleteTab)="deleteSimpleBoard.emit($event)"
-    />
+    @if (viewMode() !== 'quests') {
+      <app-board-subboards-bar
+        [tabs]="simpleBoards()"
+        [activeId]="viewMode() === 'board' ? activeSimpleBoardId() : activeCollectionFilterId()"
+        [showAllOption]="viewMode() !== 'board'"
+        [allCount]="notes().length"
+        [canManage]="canManage()"
+        (selectAll)="selectAllCollections.emit()"
+        (selectTab)="selectSimpleBoard.emit($event)"
+        (createTab)="createSimpleBoard.emit($event)"
+        (renameTab)="renameSimpleBoard.emit($event)"
+        (deleteTab)="deleteSimpleBoard.emit($event)"
+      />
+    }
   </div>
 
   @if (headerPanel() === 'filters' || (headerPanel() === 'daytime' && viewMode() === 'horizontal')) {
@@ -88,7 +90,7 @@
     </div>
   }
 
-  @if (!headerCompact()) {
+  @if (!headerCompact() && viewMode() !== 'quests') {
     <app-board-search-island
       [search]="filters().search"
       [resultCount]="visibleNotesCount()"
@@ -97,19 +99,21 @@
     />
   }
 
-  <app-board-filter-presets-bar
-    [presets]="board().filterPresets"
-    [notes]="notes()"
-    [actors]="actors()"
-    [filters]="filters()"
-    [activePresetId]="activePresetId()"
-    [hasActiveFilters]="hasActiveFilters()"
-    [canManage]="canManage()"
-    (selectPreset)="selectPreset.emit($event)"
-    (createPreset)="createPreset.emit($event)"
-    (removePreset)="removePreset.emit($event)"
-    (filterPatch)="filterPatch.emit($event)"
-  />
+  @if (viewMode() !== 'quests') {
+    <app-board-filter-presets-bar
+      [presets]="board().filterPresets"
+      [notes]="notes()"
+      [actors]="actors()"
+      [filters]="filters()"
+      [activePresetId]="activePresetId()"
+      [hasActiveFilters]="hasActiveFilters()"
+      [canManage]="canManage()"
+      (selectPreset)="selectPreset.emit($event)"
+      (createPreset)="createPreset.emit($event)"
+      (removePreset)="removePreset.emit($event)"
+      (filterPatch)="filterPatch.emit($event)"
+    />
+  }
 </div>
 
 @if (chromeHidden()) {
@@ -203,14 +207,14 @@
   </aside>
 }
 
-@if (viewMode() !== 'diary' && replyingNote(); as target) {
+@if (viewMode() !== 'diary' && viewMode() !== 'quests' && replyingNote(); as target) {
   <div class="pointer-events-auto fixed bottom-[132px] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-200 bg-amber-50/95 px-3 py-1 text-[11px] text-amber-900 shadow-float backdrop-blur">
     <span>↩ Ответ на <strong>{{ target.actorName }}</strong>: {{ target.content.slice(0, 48) }}</span>
     <button type="button" class="font-bold hover:text-rose-600" (click)="cancelReply.emit()" aria-label="Отменить ответ">✕</button>
   </div>
 }
 
-@if (viewMode() !== 'diary') {
+@if (viewMode() !== 'diary' && viewMode() !== 'quests') {
   <app-board-chat-dock
     #chatDock
     [board]="board()"

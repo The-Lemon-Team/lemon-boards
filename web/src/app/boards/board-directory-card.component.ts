@@ -14,6 +14,8 @@ export function boardModeBadge(board: BoardView): { icon: string; label: string 
       return { icon: '📓', label: 'Дневник' };
     case 'DESKTOP':
       return { icon: '🖥️', label: 'Рабочий стол' };
+    case 'QUESTS':
+      return { icon: '🎯', label: 'Квесты' };
     default:
       return { icon: '📌', label: 'Простая' };
   }

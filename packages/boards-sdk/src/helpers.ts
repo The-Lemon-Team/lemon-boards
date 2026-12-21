@@ -728,6 +728,7 @@ export function normalizeBoardMode(value: unknown, fallbackKind?: BoardKind | st
   const upper = String(value ?? '').toUpperCase();
   if (upper === 'SIMPLE' || upper === 'CANVAS') return 'SIMPLE';
   if (upper === 'DESKTOP' || upper === 'WORKSPACE') return 'DESKTOP';
+  if (upper === 'QUESTS' || upper === 'QUEST') return 'QUESTS';
   if (upper === 'DIARY') return 'DIARY';
   if (upper === 'VERTICAL_TIMELINE' || upper === 'VERTICAL' || upper === 'FEED') {
     return 'VERTICAL_TIMELINE';
@@ -785,6 +786,9 @@ const VALID_WIDGET_KINDS = new Set<BoardDesktopWidgetKind>([
   'TOP_LIKED_STACK',
   'TRASH',
   'FILES_BOARD',
+  'QUEST_ROUTINE',
+  'QUEST_CHECKLIST',
+  'QUEST_HABIT_TREND',
 ]);
 
 const VALID_LIKE_CADENCES = new Set<NoteLikeCadence>([
@@ -1001,7 +1005,13 @@ function normalizeWidgetsList(
                     ? 'Корзина'
                     : kind === 'FILES_BOARD'
                       ? 'Файлы доски'
-                      : 'Спутник погоды';
+                      : kind === 'QUEST_ROUTINE'
+                        ? 'Рутинные задачи'
+                        : kind === 'QUEST_CHECKLIST'
+                          ? 'Живой чеклист'
+                          : kind === 'QUEST_HABIT_TREND'
+                            ? 'Трекер привычек'
+                            : 'Спутник погоды';
     const noteIds = Array.isArray(w.noteIds)
       ? Array.from(
           new Set(
@@ -1010,6 +1020,15 @@ function normalizeWidgetsList(
               .map((nid) => nid.trim()),
           ),
         ).slice(0, 300)
+      : undefined;
+    const questTemplateIds = Array.isArray(w.questTemplateIds)
+      ? Array.from(
+          new Set(
+            w.questTemplateIds
+              .filter((qid): qid is string => typeof qid === 'string' && qid.trim().length > 0)
+              .map((qid) => qid.trim()),
+          ),
+        ).slice(0, 50)
       : undefined;
     widgets.push({
       id,
@@ -1024,6 +1043,7 @@ function normalizeWidgetsList(
         typeof w.collectionId === 'string' && w.collectionId.trim() ? w.collectionId.trim().slice(0, 64) : null,
       criteria: w.criteria ? normalizeFilterCriteria(w.criteria) : null,
       ...(noteIds !== undefined ? { noteIds } : {}),
+      ...(questTemplateIds !== undefined ? { questTemplateIds } : {}),
       ...(w.hideStacked ? { hideStacked: true } : {}),
       location: typeof w.location === 'string' && w.location.trim() ? w.location.trim().slice(0, 80) : null,
     });

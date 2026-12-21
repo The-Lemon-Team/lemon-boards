@@ -62,6 +62,7 @@
           >
             <app-board-desktop-widget
               [widget]="widget"
+              [boardSlug]="board().slug"
               [notes]="widget.kind === 'ALL_NOTES_STACK' || widget.kind === 'MANUAL_STACK' || widget.kind === 'COLLECTION_STACK' ? (allNotes().length ? allNotes() : notes()) : notes()"
               [boardAttachments]="board().attachments"
               [busy]="busy()"
@@ -346,6 +347,30 @@
               <span>📎</span>
               <span class="flex-1">Файлы доски</span>
               @if (hasFilesWidget()) { <span class="text-[10px] opacity-65">✓</span> }
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('QUEST_ROUTINE'); widgetsMenuOpen.set(false)"
+            >
+              <span>☀️</span>
+              <span class="flex-1">Рутинные задачи</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('QUEST_CHECKLIST'); widgetsMenuOpen.set(false)"
+            >
+              <span>✅</span>
+              <span class="flex-1">Живой чеклист</span>
+            </button>
+            <button
+              type="button"
+              class="note-sb-menu__item"
+              (click)="addWidget('QUEST_HABIT_TREND'); widgetsMenuOpen.set(false)"
+            >
+              <span>🔥</span>
+              <span class="flex-1">Трекер привычек</span>
             </button>
             <button
               type="button"

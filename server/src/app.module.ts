@@ -21,6 +21,11 @@ import { SeasonsIntegrationService } from './integrations/seasons-integration.se
 import { TimelinesCompatController } from './integrations/timelines-compat.controller';
 import { TimelinesImportService } from './integrations/timelines-import.service';
 import { TimelinesIntegrationService } from './integrations/timelines-integration.service';
+import { QuestsController } from './quests/quests.controller';
+import { QuestsPredictorBridgeService } from './quests/quests-predictor-bridge.service';
+import { QuestsRepository } from './quests/quests.repository';
+import { QuestsService } from './quests/quests.service';
+import { QuestsTasksBridgeService } from './quests/quests-tasks-bridge.service';
 import { SeedMediaService } from './seed-media/seed-media.service';
 
 @Module({
@@ -34,6 +39,7 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     MediaController,
     BoardsMcpController,
     TimelinesCompatController,
+    QuestsController,
   ],
   providers: [
     BoardsRepository,
@@ -49,6 +55,10 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     NotesLikesService,
     NotesCommentsService,
     BoardsSeedService,
+    QuestsRepository,
+    QuestsTasksBridgeService,
+    QuestsPredictorBridgeService,
+    QuestsService,
     BoardsMcpExecutor,
   ],
 })

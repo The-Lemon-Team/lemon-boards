@@ -38,6 +38,9 @@
         @case ('TOP_LIKED_STACK') { 🏆 }
         @case ('MEDIA_GALLERY') { 🖼️ }
         @case ('FILES_BOARD') { 📎 }
+        @case ('QUEST_ROUTINE') { ☀️ }
+        @case ('QUEST_CHECKLIST') { ✅ }
+        @case ('QUEST_HABIT_TREND') { 🔥 }
         @case ('TRASH') { 🗑️ }
         @case ('WEATHER_SATELLITE') { 🌤️ }
       }
@@ -89,6 +92,12 @@
         <p class="text-[10px] opacity-70">{{ galleryEntries().length }} медиа-элементов</p>
       } @else if (widget().kind === 'FILES_BOARD') {
         <p class="text-[10px] opacity-70">{{ boardAttachments().length }} файлов доски</p>
+      } @else if (widget().kind === 'QUEST_ROUTINE') {
+        <p class="text-[10px] opacity-70">Ежедневная рутина</p>
+      } @else if (widget().kind === 'QUEST_CHECKLIST') {
+        <p class="text-[10px] opacity-70">Живой чеклист дня</p>
+      } @else if (widget().kind === 'QUEST_HABIT_TREND') {
+        <p class="text-[10px] opacity-70">Мягкий тренд и недельный стрик</p>
       } @else if (widget().kind === 'TRASH') {
         <p class="text-[10px] opacity-70">Перетащите элемент сюда</p>
       } @else {
@@ -352,6 +361,18 @@
         (uploadFiles)="uploadBoardFiles.emit($event)"
         (updateAttachment)="updateBoardAttachment.emit($event)"
         (removeAttachment)="removeBoardAttachment.emit($event)"
+      />
+    </div>
+  } @else if (
+    widget().kind === 'QUEST_ROUTINE' ||
+    widget().kind === 'QUEST_CHECKLIST' ||
+    widget().kind === 'QUEST_HABIT_TREND'
+  ) {
+    <div class="dwidget__body" data-no-drag>
+      <app-quest-desktop-panel
+        [boardSlug]="boardSlug()"
+        [widget]="widget()"
+        [canPost]="canPost()"
       />
     </div>
   } @else if (widget().kind === 'TRASH') {

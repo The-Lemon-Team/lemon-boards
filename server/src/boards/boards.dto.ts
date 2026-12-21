@@ -41,7 +41,7 @@ import {
 } from '@lemon/boards-sdk';
 
 const PRIVACY_VALUES: BoardPrivacy[] = ['PUBLIC', 'PRIVATE'];
-const BOARD_MODE_VALUES: BoardMode[] = ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP'];
+const BOARD_MODE_VALUES: BoardMode[] = ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS'];
 const SEMANTIC_KIND_VALUES: BoardSemanticKind[] = ['BOARD', 'GLOBAL_DAY', 'AGENT_SUMMARY', 'DIARY', 'TOWER'];
 const SEMANTIC_TYPE_VALUES: NoteSemanticType[] = ['thought', 'proposal', 'action'];
 const PRESET_VALUES: BoardThemePreset[] = [...BOARD_THEME_PRESETS];

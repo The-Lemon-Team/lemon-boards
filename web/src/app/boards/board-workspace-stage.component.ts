@@ -22,6 +22,7 @@ import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import { BoardDesktopViewComponent } from './board-desktop-view.component';
 import { StackCreateNoteRequest, StackFolderOpenRequest } from './board-desktop-widget.component';
 import { BoardAttachmentUploadEvent } from './board-files-widget.component';
+import { BoardQuestsViewComponent } from '../quests/board-quests-view.component';
 import { BoardFeedViewComponent } from './board-feed-view.component';
 import { BoardHorizontalTimelineComponent, HorizontalAddRequest, TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { CollectionPullPromptRequest } from './collection-pull-prompt-modal.component';
@@ -37,6 +38,7 @@ import { TimelineBoardViewComponent } from './timeline-board-view.component';
     BoardHorizontalTimelineComponent,
     TimelineBoardViewComponent,
     BoardDesktopViewComponent,
+    BoardQuestsViewComponent,
     BoardCelestialOrbComponent,
     BoardSceneryComponent,
   ],
@@ -77,6 +79,7 @@ export class BoardWorkspaceStageComponent {
   readonly liveNewNoteIds = input<string[]>([]);
   readonly livePollingEnabled = input(true);
   readonly canUndoDelete = input(false);
+  readonly questInitialDateKey = input<string | null>(null);
 
   readonly switchToBoard = output<void>();
   readonly edit = output<BoardNoteView>();

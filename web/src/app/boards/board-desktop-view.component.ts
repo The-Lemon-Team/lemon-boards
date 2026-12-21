@@ -423,7 +423,18 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     kind: BoardDesktopWidgetKind,
     existing: readonly BoardDesktopWidget[],
   ): BoardDesktopWidget {
-    const width = kind === 'TRASH' ? 260 : kind === 'WEATHER_SATELLITE' ? 280 : kind === 'FILES_BOARD' ? 350 : 320;
+    const width =
+      kind === 'TRASH'
+        ? 260
+        : kind === 'WEATHER_SATELLITE'
+          ? 280
+          : kind === 'FILES_BOARD'
+            ? 350
+            : kind === 'QUEST_CHECKLIST'
+              ? 420
+              : kind === 'QUEST_ROUTINE' || kind === 'QUEST_HABIT_TREND'
+                ? 360
+                : 320;
     const estHeight = kind === 'TRASH' ? 210 : kind === 'WEATHER_SATELLITE' ? 220 : kind === 'FILES_BOARD' ? 340 : 320;
     const pos = resolveWidgetSlotInViewport({
       viewport: this.pan.getViewportState(),
@@ -449,6 +460,9 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
       WEATHER_SATELLITE: 'Спутник погоды',
       FILES_BOARD: 'Файлы доски',
       TRASH: 'Корзина',
+      QUEST_ROUTINE: 'Рутинные задачи',
+      QUEST_CHECKLIST: 'Живой чеклист',
+      QUEST_HABIT_TREND: 'Трекер привычек',
     };
     const title = widgetTitles[kind];
     return {

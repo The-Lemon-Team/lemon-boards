@@ -435,9 +435,15 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
                 ? 'top'
                 : kind === 'FILES_BOARD'
                   ? 'files'
-                  : kind === 'TRASH'
-                    ? 'trash'
-                    : 'flt';
+                  : kind === 'QUEST_ROUTINE'
+                    ? 'qroutine'
+                    : kind === 'QUEST_CHECKLIST'
+                      ? 'qcheck'
+                      : kind === 'QUEST_HABIT_TREND'
+                        ? 'qhabit'
+                        : kind === 'TRASH'
+                          ? 'trash'
+                          : 'flt';
     const title =
       kind === 'ALL_NOTES_STACK'
         ? 'Общая стопка'
@@ -451,11 +457,26 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
                 ? 'Топ по лайкам'
                 : kind === 'FILES_BOARD'
                   ? 'Файлы доски'
-                  : kind === 'TRASH'
-                    ? 'Корзина'
-                    : 'Стек по фильтру';
+                  : kind === 'QUEST_ROUTINE'
+                    ? 'Рутинные задачи'
+                    : kind === 'QUEST_CHECKLIST'
+                      ? 'Живой чеклист'
+                      : kind === 'QUEST_HABIT_TREND'
+                        ? 'Трекер привычек'
+                        : kind === 'TRASH'
+                          ? 'Корзина'
+                          : 'Стек по фильтру';
     const id = `${prefix}-${Date.now().toString(36)}`;
-    const width = kind === 'TRASH' ? 260 : kind === 'FILES_BOARD' ? 350 : 300;
+    const width =
+      kind === 'TRASH'
+        ? 260
+        : kind === 'FILES_BOARD'
+          ? 350
+          : kind === 'QUEST_CHECKLIST'
+            ? 420
+            : kind === 'QUEST_ROUTINE' || kind === 'QUEST_HABIT_TREND'
+              ? 360
+              : 300;
     const estHeight = kind === 'TRASH' ? 210 : kind === 'FILES_BOARD' ? 340 : 320;
     const pos = resolveWidgetSlotInViewport({
       viewport: this.panController.getViewportState(),
