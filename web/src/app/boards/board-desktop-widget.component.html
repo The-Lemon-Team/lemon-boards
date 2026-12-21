@@ -369,11 +369,15 @@
     widget().kind === 'QUEST_HABIT_TREND'
   ) {
     <div class="dwidget__body" data-no-drag>
-      <app-quest-desktop-panel
-        [boardSlug]="boardSlug()"
-        [widget]="widget()"
-        [canPost]="canPost()"
-      />
+      @defer (on immediate) {
+        <app-quest-desktop-panel
+          [boardSlug]="boardSlug()"
+          [widget]="widget()"
+          [canPost]="canPost()"
+        />
+      } @placeholder {
+        <p class="py-3 text-center text-[11px] opacity-60">Загружаем квесты…</p>
+      }
     </div>
   } @else if (widget().kind === 'TRASH') {
     <div class="dwidget__body dwidget__trash-body" data-no-drag>

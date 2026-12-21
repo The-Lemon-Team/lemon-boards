@@ -2,6 +2,7 @@ import { Directive, ElementRef, EventEmitter, Input, NgZone, OnDestroy, OnInit, 
 import { BoardDesktopWidget, BoardNoteView, clampNotePosition } from '@lemon/boards-sdk';
 import { BoardDragDropService } from './board-drag-drop.service';
 import { SmartGuideLine, SmartSnapResult } from './board-guides.utils';
+import { perfCount, perfMeasure } from './board-perf-monitor.service';
 
 export type SmartSnapResolver = (candidate: {
   id: string;
@@ -84,6 +85,8 @@ export class BoardDragDirective implements OnInit, OnDestroy {
     let rafId = 0;
     let activeSnapCol: number | null = null;
     let lastGuidesSig = '';
+    let lastHoverStackId: string | null = null;
+    let emittedDragHover = false;
 
     const nearestCol = (candidateX: number): number | null => {
       if (!this.snapColumns.length) return null;
@@ -116,43 +119,60 @@ export class BoardDragDirective implements OnInit, OnDestroy {
 
     const applyPreviewTransform = () => {
       rafId = 0;
-      let previewDx = latestDx;
-      let previewDy = latestDy;
-      if (this.snapResolver) {
-        const resolved = this.snapResolver({
-          id: this.note.id,
-          x: startLeft + latestDx,
-          y: startTop + latestDy,
-          width: this.note.width || 248,
-          height: itemHeight,
-          altKey: latestAltKey,
-        });
-        previewDx = resolved.x - startLeft;
-        previewDy = resolved.y - startTop;
-        emitGuidesIfChanged(resolved.guides);
-      }
-      element.style.transform = `translate3d(${previewDx}px, ${previewDy}px, 0) translate(-50%, -100%)`;
-      if (this.dragHover.observers.length) {
-        this.ngZone.run(() =>
-          this.dragHover.emit({
-            x: startLeft + previewDx,
-            y: startTop + previewDy,
-            clientX: latestClientX,
-            clientY: latestClientY,
-          }),
-        );
-      }
-      if (this.snapColumns.length) {
-        const nextCol = nearestCol(startLeft + previewDx);
-        if (nextCol !== activeSnapCol) {
-          activeSnapCol = nextCol;
-          this.ngZone.run(() => this.snapColumnHover.emit(nextCol));
+      perfMeasure('drag.rafPreview', () => {
+        let previewDx = latestDx;
+        let previewDy = latestDy;
+        if (this.snapResolver) {
+          const resolved = this.snapResolver({
+            id: this.note.id,
+            x: startLeft + latestDx,
+            y: startTop + latestDy,
+            width: this.note.width || 248,
+            height: itemHeight,
+            altKey: latestAltKey,
+          });
+          previewDx = resolved.x - startLeft;
+          previewDy = resolved.y - startTop;
+          emitGuidesIfChanged(resolved.guides);
         }
-      }
+        element.style.transform = `translate3d(${previewDx}px, ${previewDy}px, 0) translate(-50%, -100%)`;
+        let nextStackId: string | null = null;
+        if (this.dnd) {
+          const res = this.dnd.updateHoverFromPoint(latestClientX, latestClientY, (fn) => this.ngZone.run(fn));
+          nextStackId = res.stackDropId;
+        }
+        if (this.dragHover.observers.length) {
+          if (nextStackId !== lastHoverStackId) {
+            lastHoverStackId = nextStackId;
+            emittedDragHover = nextStackId !== null;
+            perfCount('drag.ngZoneRun.hover');
+            this.ngZone.run(() =>
+              this.dragHover.emit(
+                nextStackId !== null
+                  ? {
+                      x: startLeft + previewDx,
+                      y: startTop + previewDy,
+                      clientX: latestClientX,
+                      clientY: latestClientY,
+                    }
+                  : null,
+              ),
+            );
+          }
+        }
+        if (this.snapColumns.length) {
+          const nextCol = nearestCol(startLeft + previewDx);
+          if (nextCol !== activeSnapCol) {
+            activeSnapCol = nextCol;
+            this.ngZone.run(() => this.snapColumnHover.emit(nextCol));
+          }
+        }
+      });
     };
 
     const onMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
+      perfCount('drag.pointermove');
       latestDx = (moveEvent.clientX - startX) / dragScale;
       latestDy = (moveEvent.clientY - startY) / dragScale;
       latestClientX = moveEvent.clientX;
@@ -180,9 +200,6 @@ export class BoardDragDirective implements OnInit, OnDestroy {
             this.ngZone.run(() => this.dnd!.startDrag(payload));
           }
         }
-      }
-      if (this.dnd) {
-        this.ngZone.run(() => this.dnd!.updateHoverFromPoint(moveEvent.clientX, moveEvent.clientY));
       }
       if (!rafId) {
         rafId = requestAnimationFrame(applyPreviewTransform);
@@ -267,7 +284,9 @@ export class BoardDragDirective implements OnInit, OnDestroy {
       if (dragging && this.draggingChange.observers.length) {
         this.ngZone.run(() => this.draggingChange.emit(false));
       }
-      if (this.dragHover.observers.length) {
+      if (emittedDragHover && this.dragHover.observers.length) {
+        emittedDragHover = false;
+        lastHoverStackId = null;
         this.ngZone.run(() => this.dragHover.emit(null));
       }
       window.removeEventListener('pointermove', onMove);

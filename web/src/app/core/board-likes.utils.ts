@@ -76,12 +76,14 @@ export function sortNotesByMode(notes: readonly BoardNoteView[], sort: BoardNote
   }
 }
 
+const LIKE_TIME_FMT = new Intl.DateTimeFormat('ru-RU', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Europe/Moscow',
+});
+
 export function formatLikeTimeHm(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Europe/Moscow',
-  });
+  return LIKE_TIME_FMT.format(d);
 }

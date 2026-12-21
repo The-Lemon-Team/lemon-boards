@@ -1,5 +1,6 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { perfMeasure } from './board-perf-monitor.service';
 import { extractYouTubeVideoId, stripTrailingUrlPunctuation } from './youtube.utils';
 
 function escapeHtml(value: string): string {
@@ -119,6 +120,8 @@ export class NoteMarkdownPipe implements PipeTransform {
   constructor(private readonly sanitizer: DomSanitizer) {}
 
   transform(value: string | null | undefined): SafeHtml {
-    return this.sanitizer.bypassSecurityTrustHtml(renderNoteMarkdown(value));
+    return this.sanitizer.bypassSecurityTrustHtml(
+      perfMeasure('pipe.noteMarkdown', () => renderNoteMarkdown(value)),
+    );
   }
 }

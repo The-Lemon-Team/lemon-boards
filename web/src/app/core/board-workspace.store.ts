@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Injectable, NgZone, OnDestroy, computed, inject, signal } from '@angular/core';
 import { registerRealActorAvatars } from '@lemon/universe-ui';
 import {
   BoardActor,
@@ -42,6 +42,7 @@ import {
   toErrorMessage,
 } from './boards-api.service';
 import { IdentityService } from './identity.service';
+import { isBoardPerfEnabled, perfCount, perfMeasure, perfRecordDuration } from './board-perf-monitor.service';
 import { ToastService } from './toast.service';
 
 export interface WorkspaceFilters {
@@ -123,8 +124,53 @@ const DEFAULT_FILTERS: WorkspaceFilters = {
 
 const LIVE_POLL_INTERVAL_MS = 12_000;
 
+function isSameNoteSnapshot(a: BoardNoteView, b: BoardNoteView): boolean {
+  return (
+    a.id === b.id &&
+    a.updatedAt === b.updatedAt &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.zIndex === b.zIndex &&
+    a.isPinned === b.isPinned &&
+    a.isFavorite === b.isFavorite &&
+    a.hiddenAt === b.hiddenAt &&
+    a.likesCount === b.likesCount &&
+    a.commentsCount === b.commentsCount &&
+    a.content === b.content &&
+    a.title === b.title &&
+    (a.crossRefs?.length ?? 0) === (b.crossRefs?.length ?? 0)
+  );
+}
+
+function reconcileNotesList(
+  prev: readonly BoardNoteView[],
+  incoming: BoardNoteView[],
+): { changed: boolean; next: BoardNoteView[] } {
+  if (prev.length === 0) {
+    return { changed: incoming.length > 0, next: incoming };
+  }
+  const prevById = new Map<string, BoardNoteView>();
+  for (const note of prev) prevById.set(note.id, note);
+
+  let changed = prev.length !== incoming.length;
+  const next = new Array<BoardNoteView>(incoming.length);
+  for (let i = 0; i < incoming.length; i += 1) {
+    const item = incoming[i];
+    const existing = prevById.get(item.id);
+    if (existing && isSameNoteSnapshot(existing, item)) {
+      next[i] = existing;
+      if (!changed && prev[i] !== existing) changed = true;
+    } else {
+      next[i] = item;
+      changed = true;
+    }
+  }
+  return { changed, next };
+}
+
 @Injectable()
 export class BoardWorkspaceStore implements OnDestroy {
+  private readonly ngZone = inject(NgZone);
   private readonly api = inject(BoardsApiService);
   private readonly toast = inject(ToastService);
   private readonly identity = inject(IdentityService);
@@ -157,6 +203,7 @@ export class BoardWorkspaceStore implements OnDestroy {
   private loadAllPromise: Promise<void> | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private pollingInFlight = false;
+  private lastNotesEtag: string | null = null;
   private undoStack: DeletedNoteUndoEntry[] = [];
   private readonly restoringIds = new Set<string>();
   private togglingBoardFavorite = false;
@@ -222,23 +269,25 @@ export class BoardWorkspaceStore implements OnDestroy {
       .sort((a, b) => (b.favoritedAt || '').localeCompare(a.favoritedAt || '')),
   );
 
-  readonly visibleNotes = computed(() => {
-    let list = filterNotesByCriteria(this.notes(), this.filters());
-    const colId = this.activeCollectionFilterId();
-    if (colId) {
-      const col = this.simpleBoards().find((tab) => tab.id === colId);
-      if (col) {
-        const allowed = new Set(col.pinnedNoteIds);
-        list = list.filter((note) => allowed.has(note.id));
+  readonly visibleNotes = computed(() =>
+    perfMeasure('store.visibleNotes', () => {
+      let list = filterNotesByCriteria(this.notes(), this.filters());
+      const colId = this.activeCollectionFilterId();
+      if (colId) {
+        const col = this.simpleBoards().find((tab) => tab.id === colId);
+        if (col) {
+          const allowed = new Set(col.pinnedNoteIds);
+          list = list.filter((note) => allowed.has(note.id));
+        }
       }
-    }
-    const cadence = this.likeCadenceFilter();
-    if (cadence) {
-      list = list.filter((note) => note.likeCadence === cadence);
-    }
-    const sort = this.noteSort();
-    return sort !== 'canvas' ? sortNotesByMode(list, sort) : list;
-  });
+      const cadence = this.likeCadenceFilter();
+      if (cadence) {
+        list = list.filter((note) => note.likeCadence === cadence);
+      }
+      const sort = this.noteSort();
+      return sort !== 'canvas' ? sortNotesByMode(list, sort) : list;
+    }),
+  );
 
   readonly activePresetId = computed(() => {
     const presets = this.board()?.filterPresets ?? [];
@@ -318,17 +367,19 @@ export class BoardWorkspaceStore implements OnDestroy {
     this.totalNotes.set(0);
     this.loadMorePromise = null;
     this.loadAllPromise = null;
+    this.lastNotesEtag = null;
     this.clearUndoStack();
     try {
       if (loadAll) {
-        const [board, notes, actors] = await Promise.all([
+        const [board, page, actors] = await Promise.all([
           this.api.getBoard(slug),
-          this.api.listNotes(slug, { includeHidden: true }),
+          this.api.listNotesPage(slug, { includeHidden: true }),
           this.api.listActors().catch(() => [] as BoardActor[]),
         ]);
         this.board.set(board);
-        this.notes.set(notes);
-        this.totalNotes.set(notes.length);
+        this.notes.set(page.notes);
+        this.lastNotesEtag = page.etag ?? null;
+        this.totalNotes.set(page.notes.length);
         this.hasMoreNotes.set(false);
         this.fullLoaded = true;
         registerRealActorAvatars(actors);
@@ -343,6 +394,7 @@ export class BoardWorkspaceStore implements OnDestroy {
         ]);
         this.board.set(board);
         this.notes.set(page.notes);
+        this.lastNotesEtag = page.etag ?? null;
         this.totalNotes.set(page.total);
         this.hasMoreNotes.set(page.hasMore);
         this.fullLoaded = !page.hasMore;
@@ -389,9 +441,11 @@ export class BoardWorkspaceStore implements OnDestroy {
   private startLivePolling(): void {
     this.stopLivePolling();
     if (typeof window === 'undefined' || !this.livePollingEnabled()) return;
-    this.pollTimer = setInterval(() => {
-      void this.pollUpdates();
-    }, LIVE_POLL_INTERVAL_MS);
+    this.ngZone.runOutsideAngular(() => {
+      this.pollTimer = setInterval(() => {
+        void this.pollUpdates();
+      }, LIVE_POLL_INTERVAL_MS);
+    });
   }
 
   private stopLivePolling(): void {
@@ -413,16 +467,31 @@ export class BoardWorkspaceStore implements OnDestroy {
     }
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     this.pollingInFlight = true;
+    const pollT0 = isBoardPerfEnabled() ? performance.now() : 0;
     const prevIds = new Set(this.notes().map((n) => n.id));
     try {
-      await this.reloadNotes(true);
+      const changed = await this.reloadNotes(true, { useEtag: true });
+      if (!changed) {
+        if (isBoardPerfEnabled()) {
+          perfRecordDuration('poll.tick.304', performance.now() - pollT0, 0);
+          perfCount('poll.noNewNotes');
+        }
+        return;
+      }
       const arrived = this.notes()
         .filter((n) => !prevIds.has(n.id))
         .map((n) => n.id);
+      if (isBoardPerfEnabled()) {
+        const approxBytes = JSON.stringify(this.notes()).length;
+        perfRecordDuration('poll.tick', performance.now() - pollT0, approxBytes);
+        if (arrived.length === 0) perfCount('poll.noNewNotes');
+      }
       if (arrived.length) {
-        this.liveNewNoteIds.update((current) =>
-          Array.from(new Set([...current, ...arrived])).slice(-100),
-        );
+        this.ngZone.run(() => {
+          this.liveNewNoteIds.update((current) =>
+            Array.from(new Set([...current, ...arrived])).slice(-100),
+          );
+        });
       }
     } finally {
       this.pollingInFlight = false;
@@ -1536,27 +1605,56 @@ export class BoardWorkspaceStore implements OnDestroy {
     return this.api.uploadMedia(file, caption);
   }
 
-  async reloadNotes(silent = false): Promise<void> {
+  async reloadNotes(silent = false, opts?: { useEtag?: boolean }): Promise<boolean> {
     try {
+      const ifNoneMatch = opts?.useEtag ? this.lastNotesEtag : null;
       if (this.hasMoreNotes()) {
-        const page = await this.api.listNotesPage(this.slug(), {
-          includeHidden: true,
-          limit: Math.max(20, this.notes().length),
-          offset: 0,
-          sort: 'recent',
+        const page = await this.api.listNotesPage(
+          this.slug(),
+          {
+            includeHidden: true,
+            limit: Math.max(20, this.notes().length),
+            offset: 0,
+            sort: 'recent',
+          },
+          { ifNoneMatch },
+        );
+        if (page.notModified) return false;
+        this.lastNotesEtag = page.etag ?? null;
+        const { changed, next } = reconcileNotesList(this.notes(), page.notes);
+        if (!changed && page.total === this.totalNotes() && page.hasMore === this.hasMoreNotes()) {
+          return false;
+        }
+        this.ngZone.run(() => {
+          if (changed) this.notes.set(next);
+          if (page.total !== this.totalNotes()) this.totalNotes.set(page.total);
+          if (page.hasMore !== this.hasMoreNotes()) this.hasMoreNotes.set(page.hasMore);
+          if (!page.hasMore) this.fullLoaded = true;
+          this.refreshCounters();
         });
-        this.notes.set(page.notes);
-        this.totalNotes.set(page.total);
-        this.hasMoreNotes.set(page.hasMore);
-        if (!page.hasMore) this.fullLoaded = true;
+        return changed;
       } else {
-        const notes = await this.api.listNotes(this.slug(), { includeHidden: true });
-        this.notes.set(notes);
-        this.totalNotes.set(notes.length);
+        const page = await this.api.listNotesPage(
+          this.slug(),
+          { includeHidden: true },
+          { ifNoneMatch },
+        );
+        if (page.notModified) return false;
+        this.lastNotesEtag = page.etag ?? null;
+        const { changed, next } = reconcileNotesList(this.notes(), page.notes);
+        if (!changed && page.notes.length === this.totalNotes()) {
+          return false;
+        }
+        this.ngZone.run(() => {
+          if (changed) this.notes.set(next);
+          if (page.notes.length !== this.totalNotes()) this.totalNotes.set(page.notes.length);
+          this.refreshCounters();
+        });
+        return changed;
       }
-      this.refreshCounters();
     } catch (err) {
       if (!silent) this.toast.error(toErrorMessage(err));
+      return false;
     }
   }
 
@@ -1642,14 +1740,33 @@ export class BoardWorkspaceStore implements OnDestroy {
 
   private refreshCounters(): void {
     if (this.hasMoreNotes()) return;
+    const current = this.board();
+    if (!current) return;
     const notes = this.notes();
+    let notesCount = 0;
+    let pinnedCount = 0;
+    let favoriteCount = 0;
+    for (const note of notes) {
+      if (note.hiddenAt) continue;
+      notesCount += 1;
+      if (note.isPinned) pinnedCount += 1;
+      if (note.isFavorite) favoriteCount += 1;
+    }
+    if (
+      current.notesCount === notesCount &&
+      current.pinnedCount === pinnedCount &&
+      current.favoriteCount === favoriteCount
+    ) {
+      return;
+    }
+    perfCount('store.boardRefChurn');
     this.board.update((board) =>
       board
         ? {
             ...board,
-            notesCount: notes.filter((note) => !note.hiddenAt).length,
-            pinnedCount: notes.filter((note) => note.isPinned && !note.hiddenAt).length,
-            favoriteCount: notes.filter((note) => note.isFavorite && !note.hiddenAt).length,
+            notesCount,
+            pinnedCount,
+            favoriteCount,
           }
         : board,
     );

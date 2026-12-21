@@ -2,14 +2,17 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  NgZone,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
   viewChild,
 } from '@angular/core';
 import { BoardCrossRefView, BoardNoteView, SimpleBoardTab } from '@lemon/boards-sdk';
+import { perfCount } from '../core/board-perf-monitor.service';
 import {
   DiaryDay,
   diaryTimeLabel,
@@ -44,6 +47,7 @@ export interface FeedDayView extends DiaryDay {
   templateUrl: './board-feed-view.component.html',
 })
 export class BoardFeedViewComponent {
+  private readonly ngZone = inject(NgZone);
   private readonly scrollHost = viewChild<ElementRef<HTMLElement>>('feedScroll');
   private readonly loadMoreAnchor = viewChild<ElementRef<HTMLElement>>('loadMoreAnchor');
   private hasLoaded = false;
@@ -149,6 +153,22 @@ export class BoardFeedViewComponent {
       observer.observe(anchor);
       onCleanup(() => observer.disconnect());
     });
+
+    effect((onCleanup) => {
+      const host = this.scrollHost()?.nativeElement;
+      if (!host) return;
+      const handler = () => {
+        perfCount('feed.scrollEvent');
+        const next = host.scrollTop > 320;
+        if (next !== this.showScrollTop()) {
+          this.ngZone.run(() => this.showScrollTop.set(next));
+        }
+      };
+      this.ngZone.runOutsideAngular(() => {
+        host.addEventListener('scroll', handler, { passive: true });
+      });
+      onCleanup(() => host.removeEventListener('scroll', handler));
+    });
   }
 
   timeOf(note: BoardNoteView): string {
@@ -217,6 +237,7 @@ export class BoardFeedViewComponent {
   }
 
   onFeedScroll(): void {
+    perfCount('feed.scrollEvent');
     const host = this.scrollHost()?.nativeElement;
     if (!host) return;
     const next = host.scrollTop > 320;
@@ -235,11 +256,5 @@ export class BoardFeedViewComponent {
 
   resetScroll(): void {
     this.scrollHost()?.nativeElement.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  private scrollToLatest(): void {
-    const host = this.scrollHost()?.nativeElement;
-    if (!host) return;
-    host.scrollTo({ top: host.scrollHeight, behavior: 'smooth' });
   }
 }

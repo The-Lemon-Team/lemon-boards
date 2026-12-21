@@ -46,8 +46,8 @@ import { TimelineBoardViewComponent } from './timeline-board-view.component';
   templateUrl: './board-workspace-stage.component.html',
 })
 export class BoardWorkspaceStageComponent {
-  private readonly canvas = viewChild(BoardCanvasComponent);
-  private readonly timelineView = viewChild(TimelineBoardViewComponent);
+  private readonly canvas = viewChild<{ resetView(): void; centerOnNote(note: BoardNoteView): void }>('canvasRef');
+  private readonly timelineView = viewChild<{ focusTopQuickAdd(): void }>('timelineRef');
 
   readonly board = input.required<BoardView>();
   readonly viewMode = input.required<BoardViewMode>();

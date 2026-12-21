@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { BoardDesktopWidget, BoardNoteView } from '@lemon/boards-sdk';
+import { perfCount, perfMeasure } from './board-perf-monitor.service';
 
 export type DragSourceType = 'canvas' | 'stack' | 'tray' | 'history';
 
@@ -22,6 +23,15 @@ export type DndDropTarget =
   | { kind: 'board'; boardSlug: string; boardTitle: string }
   | { kind: 'subboard'; simpleBoardId: string; title: string };
 
+function isSameDropTarget(a: DndDropTarget | null, b: DndDropTarget | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'trash' && b.kind === 'trash') return a.targetWidgetId === b.targetWidgetId;
+  if (a.kind === 'board' && b.kind === 'board') return a.boardSlug === b.boardSlug;
+  if (a.kind === 'subboard' && b.kind === 'subboard') return a.simpleBoardId === b.simpleBoardId;
+  return false;
+}
+
 export interface PendingNoteTransfer {
   note: BoardNoteView;
   targetBoardSlug: string;
@@ -33,6 +43,33 @@ export interface PendingNoteTransfer {
 export interface TrashDropRequest {
   payload: ActiveDragPayload;
   targetWidgetId: string;
+}
+
+interface CachedRect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+interface CachedDropEntry {
+  rect: CachedRect;
+  target: DndDropTarget;
+}
+
+interface CachedStackEntry {
+  rect: CachedRect;
+  stackId: string;
+}
+
+function pointInRect(x: number, y: number, r: CachedRect): boolean {
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+function toCachedRect(el: HTMLElement): CachedRect | null {
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
 }
 
 /**
@@ -50,6 +87,10 @@ export class BoardDragDropService {
   private onTrashDropCb: ((req: TrashDropRequest) => void) | null = null;
   private onRevealLeftRailCb: (() => void) | null = null;
   private revealTimer: ReturnType<typeof setTimeout> | null = null;
+  private cacheRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private cachedDropTargets: CachedDropEntry[] = [];
+  private cachedStackTargets: CachedStackEntry[] = [];
+  private cachedRailToggleRect: CachedRect | null = null;
 
   configureContext(opts: {
     boardSlug: string;
@@ -66,36 +107,150 @@ export class BoardDragDropService {
   startDrag(payload: ActiveDragPayload): void {
     this.activeDrag.set(payload);
     this.hoverTarget.set(null);
+    this.refreshDropRectCache(payload);
   }
 
   endDrag(): void {
     this.clearRevealTimer();
+    if (this.cacheRefreshTimer) {
+      clearTimeout(this.cacheRefreshTimer);
+      this.cacheRefreshTimer = null;
+    }
+    this.cachedDropTargets = [];
+    this.cachedStackTargets = [];
+    this.cachedRailToggleRect = null;
     this.activeDrag.set(null);
     this.hoverTarget.set(null);
   }
 
-  updateHoverFromPoint(clientX: number, clientY: number): DndDropTarget | null {
-    const payload = this.activeDrag();
-    if (!payload) return null;
+  /**
+   * Snapshots bounding rects of all active drop zones ONCE per drag gesture (or after rail reveal),
+   * replacing expensive per-frame `document.elementsFromPoint()` calls with O(K) arithmetic checks.
+   */
+  refreshDropRectCache(payloadOverride?: ActiveDragPayload | null): void {
+    if (typeof document === 'undefined') return;
+    const payload = payloadOverride ?? this.activeDrag();
+    if (!payload) return;
 
-    if (payload.kind === 'note' && typeof document !== 'undefined') {
-      const elements = document.elementsFromPoint(clientX, clientY);
-      const toggleBtn = elements.find((el) => el.hasAttribute('data-rail-toggle-left'));
-      if (toggleBtn && this.onRevealLeftRailCb) {
-        if (!this.revealTimer) {
-          this.revealTimer = setTimeout(() => {
-            this.revealTimer = null;
-            this.onRevealLeftRailCb?.();
-          }, 220);
-        }
-      } else {
-        this.clearRevealTimer();
-      }
+    const drops: CachedDropEntry[] = [];
+    const stacks: CachedStackEntry[] = [];
+    const sourceSubId =
+      payload.kind === 'note' ? (payload.sourceSimpleBoardId ?? this.currentSimpleBoardId) : null;
+
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-drop-trash-id]'))) {
+      const trashId = el.dataset['dropTrashId'] || '';
+      if (payload.kind === 'widget' && payload.widget.id === trashId) continue;
+      const rect = toCachedRect(el);
+      if (rect) drops.push({ rect, target: { kind: 'trash', targetWidgetId: trashId } });
     }
 
-    const hit = this.resolveDropAtPoint(clientX, clientY);
-    this.hoverTarget.set(hit);
-    return hit;
+    if (payload.kind === 'note') {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-drop-subboard-id]'))) {
+        const simpleBoardId = el.dataset['dropSubboardId'] || '';
+        if (!simpleBoardId || simpleBoardId === sourceSubId) continue;
+        const rect = toCachedRect(el);
+        if (rect) {
+          drops.push({
+            rect,
+            target: {
+              kind: 'subboard',
+              simpleBoardId,
+              title: el.dataset['dropSubboardTitle'] || simpleBoardId,
+            },
+          });
+        }
+      }
+
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-drop-board-slug]'))) {
+        const boardSlug = el.dataset['dropBoardSlug'] || '';
+        if (!boardSlug || boardSlug === this.currentBoardSlug) continue;
+        const rect = toCachedRect(el);
+        if (rect) {
+          drops.push({
+            rect,
+            target: {
+              kind: 'board',
+              boardSlug,
+              boardTitle: el.dataset['dropBoardTitle'] || boardSlug,
+            },
+          });
+        }
+      }
+
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-stack-drop-id]'))) {
+        const stackId = el.dataset['stackDropId'] || '';
+        if (!stackId) continue;
+        const rect = toCachedRect(el);
+        if (rect) stacks.push({ rect, stackId });
+      }
+
+      const toggleEl = document.querySelector<HTMLElement>('[data-rail-toggle-left]');
+      this.cachedRailToggleRect = toggleEl ? toCachedRect(toggleEl) : null;
+    } else {
+      this.cachedRailToggleRect = null;
+    }
+
+    this.cachedDropTargets = drops;
+    this.cachedStackTargets = stacks;
+  }
+
+  updateHoverFromPoint(
+    clientX: number,
+    clientY: number,
+    runInZone?: (fn: () => void) => void,
+  ): { hit: DndDropTarget | null; stackDropId: string | null } {
+    return perfMeasure('dnd.updateHover', () => {
+      const payload = this.activeDrag();
+      if (!payload || typeof document === 'undefined') return { hit: null, stackDropId: null };
+
+      return perfMeasure('dnd.rectHitTest', () => {
+        if (payload.kind === 'note') {
+          const toggleRect = this.cachedRailToggleRect;
+          if (toggleRect && pointInRect(clientX, clientY, toggleRect) && this.onRevealLeftRailCb) {
+            if (!this.revealTimer) {
+              this.revealTimer = setTimeout(() => {
+                this.revealTimer = null;
+                if (runInZone) runInZone(() => this.onRevealLeftRailCb?.());
+                else this.onRevealLeftRailCb?.();
+                // Re-cache rects after left rail reveals so newly visible board drop targets are hittable.
+                if (this.cacheRefreshTimer) clearTimeout(this.cacheRefreshTimer);
+                this.cacheRefreshTimer = setTimeout(() => {
+                  this.cacheRefreshTimer = null;
+                  this.refreshDropRectCache();
+                }, 220);
+              }, 220);
+            }
+          } else {
+            this.clearRevealTimer();
+          }
+        }
+
+        let hit: DndDropTarget | null = null;
+        for (let i = 0; i < this.cachedDropTargets.length; i += 1) {
+          if (pointInRect(clientX, clientY, this.cachedDropTargets[i].rect)) {
+            hit = this.cachedDropTargets[i].target;
+            break;
+          }
+        }
+
+        let stackDropId: string | null = null;
+        if (payload.kind === 'note') {
+          for (let i = 0; i < this.cachedStackTargets.length; i += 1) {
+            if (pointInRect(clientX, clientY, this.cachedStackTargets[i].rect)) {
+              stackDropId = this.cachedStackTargets[i].stackId;
+              break;
+            }
+          }
+        }
+
+        if (!isSameDropTarget(this.hoverTarget(), hit)) {
+          perfCount('dnd.hoverTargetSet');
+          if (runInZone) runInZone(() => this.hoverTarget.set(hit));
+          else this.hoverTarget.set(hit);
+        }
+        return { hit, stackDropId };
+      });
+    });
   }
 
   resolveDropAtPoint(clientX: number, clientY: number): DndDropTarget | null {
@@ -103,7 +258,11 @@ export class BoardDragDropService {
     const payload = this.activeDrag();
     if (!payload) return null;
 
-    const elements = document.elementsFromPoint(clientX, clientY);
+    const elements = perfMeasure('dnd.elementsFromPoint', () => document.elementsFromPoint(clientX, clientY));
+    return this.resolveDropFromElements(elements, payload);
+  }
+
+  private resolveDropFromElements(elements: Element[], payload: ActiveDragPayload): DndDropTarget | null {
     for (const el of elements) {
       if (!(el instanceof HTMLElement)) continue;
 
@@ -224,6 +383,9 @@ export class BoardDragDropService {
     const startY = opts.startEvent.clientY;
     let dragging = false;
     let ghost: HTMLElement | null = null;
+    let latestClientX = startX;
+    let latestClientY = startY;
+    let rafId = 0;
 
     const createGhost = (cx: number, cy: number) => {
       const el = document.createElement('div');
@@ -233,13 +395,18 @@ export class BoardDragDropService {
       el.innerHTML = `<div class="font-bold text-[11px] truncate"></div><div class="text-[10px] opacity-75 truncate"></div>`;
       (el.children[0] as HTMLElement).textContent = `📤 ${title}`;
       (el.children[1] as HTMLElement).textContent = snippet || opts.ghostHint || 'Перетащите на доску или в корзину';
-      el.style.left = `${cx}px`;
-      el.style.top = `${cy}px`;
+      el.style.left = '0px';
+      el.style.top = '0px';
+      el.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
       document.body.appendChild(el);
       return el;
     };
 
     const cleanup = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       ghost?.remove();
       ghost = null;
       window.removeEventListener('pointermove', onMove);
@@ -247,14 +414,26 @@ export class BoardDragDropService {
       window.removeEventListener('pointercancel', onCancel);
     };
 
+    const applyGhostFrame = () => {
+      rafId = 0;
+      perfMeasure('dnd.ghostFrame', () => {
+        if (ghost) {
+          ghost.style.transform = `translate3d(${latestClientX}px, ${latestClientY}px, 0)`;
+        }
+        this.updateHoverFromPoint(latestClientX, latestClientY, (fn) => opts.ngZone.run(fn));
+      });
+    };
+
     const onMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
-      const dx = moveEvent.clientX - startX;
-      const dy = moveEvent.clientY - startY;
+      latestClientX = moveEvent.clientX;
+      latestClientY = moveEvent.clientY;
+      const dx = latestClientX - startX;
+      const dy = latestClientY - startY;
       if (!dragging && Math.hypot(dx, dy) < 6) return;
       if (!dragging) {
         dragging = true;
-        ghost = createGhost(moveEvent.clientX, moveEvent.clientY);
+        ghost = createGhost(latestClientX, latestClientY);
         opts.ngZone.run(() =>
           this.startDrag({
             kind: 'note',
@@ -264,11 +443,10 @@ export class BoardDragDropService {
             sourceSimpleBoardId: opts.sourceSimpleBoardId ?? null,
           }),
         );
-      } else if (ghost) {
-        ghost.style.left = `${moveEvent.clientX}px`;
-        ghost.style.top = `${moveEvent.clientY}px`;
       }
-      opts.ngZone.run(() => this.updateHoverFromPoint(moveEvent.clientX, moveEvent.clientY));
+      if (!rafId) {
+        rafId = requestAnimationFrame(applyGhostFrame);
+      }
     };
 
     const onUp = (upEvent: PointerEvent) => {

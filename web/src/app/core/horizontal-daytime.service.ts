@@ -1,4 +1,5 @@
 import { Injectable, NgZone, OnDestroy, computed, inject, signal } from '@angular/core';
+import { perfCount } from './board-perf-monitor.service';
 import {
   BoardStyleConfig,
   DEFAULT_BOARD_STYLE,
@@ -47,6 +48,7 @@ interface StoredPrefs {
 const PREFS_STORAGE_KEY = 'lemon-boards:hline-daytime-prefs';
 const TRANSITION_DURATION_MS = 1450;
 const PLAY_MINUTES_PER_SECOND = 72;
+const RAF_SIGNAL_INTERVAL_MS = 33;
 
 function defaultTransitionSpeed(): DayTimeTransitionSpeed {
   const prefersReducedMotion =
@@ -117,6 +119,7 @@ export class HorizontalDayTimeService implements OnDestroy {
   private readonly ngZone = inject(NgZone);
   private readonly initialPrefs = readStoredPrefs();
   private readonly clockTimer: ReturnType<typeof setInterval> | null;
+  private activeConsumers = 0;
   private transitionRafId = 0;
   private playRafId = 0;
   private lastPlayTs = 0;
@@ -161,10 +164,12 @@ export class HorizontalDayTimeService implements OnDestroy {
         ? null
         : this.ngZone.runOutsideAngular(() =>
             setInterval(() => {
+              if (this.activeConsumers <= 0) return;
               if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
               const nowMins = getMoscowDateAndTime().timeMinutes;
               if (nowMins === this.liveMinutes()) return;
               this.ngZone.run(() => {
+                perfCount('daytime.clockTick');
                 this.liveMinutes.set(nowMins);
                 if (this.mode() === 'auto' && !this.playing() && !this.transitionRafId) {
                   this.animateTo(nowMins, false);
@@ -172,6 +177,25 @@ export class HorizontalDayTimeService implements OnDestroy {
               });
             }, 30_000),
           );
+  }
+
+  acquireConsumer(): void {
+    this.activeConsumers += 1;
+    if (this.activeConsumers === 1 && this.mode() === 'auto' && !this.playing()) {
+      const nowMins = getMoscowDateAndTime().timeMinutes;
+      if (nowMins !== this.liveMinutes()) {
+        this.liveMinutes.set(nowMins);
+        this.visualMinutes.set(nowMins);
+      }
+    }
+  }
+
+  releaseConsumer(): void {
+    this.activeConsumers = Math.max(0, this.activeConsumers - 1);
+    if (this.activeConsumers === 0) {
+      this.stopTransition();
+      this.stopPlay();
+    }
   }
 
   ngOnDestroy(): void {
@@ -296,20 +320,28 @@ export class HorizontalDayTimeService implements OnDestroy {
 
     const duration = Math.max(360, Math.round(TRANSITION_DURATION_MS * Math.min(1, 0.4 + delta / 540)));
     const startedAt = performance.now();
+    let lastEmitTs = 0;
 
-    const step = (now: number) => {
-      const elapsed = now - startedAt;
-      const progress = Math.min(1, elapsed / duration);
-      const eased = easeInOutCubic(progress);
-      this.visualMinutes.set(interpolateDayMinutes(start, goal, eased));
-      if (progress < 1) {
+    this.ngZone.runOutsideAngular(() => {
+      const step = (now: number) => {
+        perfCount('daytime.rafTick');
+        const elapsed = now - startedAt;
+        const progress = Math.min(1, elapsed / duration);
+        if (progress >= 1) {
+          this.transitionRafId = 0;
+          this.ngZone.run(() => this.visualMinutes.set(goal));
+          return;
+        }
+        if (now - lastEmitTs >= RAF_SIGNAL_INTERVAL_MS) {
+          lastEmitTs = now;
+          const eased = easeInOutCubic(progress);
+          const next = interpolateDayMinutes(start, goal, eased);
+          this.ngZone.run(() => this.visualMinutes.set(next));
+        }
         this.transitionRafId = requestAnimationFrame(step);
-      } else {
-        this.transitionRafId = 0;
-        this.visualMinutes.set(goal);
-      }
-    };
-    this.transitionRafId = requestAnimationFrame(step);
+      };
+      this.transitionRafId = requestAnimationFrame(step);
+    });
   }
 
   private startPlay(): void {
@@ -319,17 +351,28 @@ export class HorizontalDayTimeService implements OnDestroy {
     this.manualMinutes.set(this.visualMinutes());
     this.playing.set(true);
     this.lastPlayTs = performance.now();
+    let current = this.visualMinutes();
+    let lastEmitTs = this.lastPlayTs;
 
-    const tick = (now: number) => {
-      if (!this.playing()) return;
-      const dtSec = Math.min(0.1, Math.max(0, (now - this.lastPlayTs) / 1000));
-      this.lastPlayTs = now;
-      const next = wrapDayMinutes(this.visualMinutes() + dtSec * PLAY_MINUTES_PER_SECOND);
-      this.manualMinutes.set(next);
-      this.visualMinutes.set(next);
+    this.ngZone.runOutsideAngular(() => {
+      const tick = (now: number) => {
+        if (!this.playing()) return;
+        perfCount('daytime.rafTick');
+        const dtSec = Math.min(0.1, Math.max(0, (now - this.lastPlayTs) / 1000));
+        this.lastPlayTs = now;
+        current = wrapDayMinutes(current + dtSec * PLAY_MINUTES_PER_SECOND);
+        if (now - lastEmitTs >= RAF_SIGNAL_INTERVAL_MS) {
+          lastEmitTs = now;
+          const next = current;
+          this.ngZone.run(() => {
+            this.manualMinutes.set(next);
+            this.visualMinutes.set(next);
+          });
+        }
+        this.playRafId = requestAnimationFrame(tick);
+      };
       this.playRafId = requestAnimationFrame(tick);
-    };
-    this.playRafId = requestAnimationFrame(tick);
+    });
   }
 
   private stopPlay(): void {

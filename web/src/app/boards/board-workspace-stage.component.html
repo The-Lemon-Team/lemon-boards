@@ -53,6 +53,7 @@
 
   @defer (when viewMode() === 'diary') {
     <app-timeline-board-view
+      #timelineRef
       [board]="board()"
       [notes]="visibleNotes()"
       [actors]="actors()"
@@ -196,8 +197,10 @@
     />
   }
 } @else {
-  <app-board-canvas
-    [board]="board()"
+  @defer (on immediate) {
+    <app-board-canvas
+      #canvasRef
+      [board]="board()"
     [boardStyle]="boardStyle()"
     [nightFactor]="nightFactor()"
     [hideCelestial]="true"
@@ -246,7 +249,8 @@
     (notePin)="pin.emit($event)"
     (noteFavorite)="favorite.emit($event)"
     (crossRefClick)="crossRefClick.emit($event)"
-    (tagClick)="tagClick.emit($event)"
-    (todoToggle)="todoToggle.emit($event)"
-  />
+      (tagClick)="tagClick.emit($event)"
+      (todoToggle)="todoToggle.emit($event)"
+    />
+  }
 }

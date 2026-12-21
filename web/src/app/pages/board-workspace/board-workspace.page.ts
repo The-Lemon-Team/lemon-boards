@@ -257,8 +257,16 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
         if (ver > this.lastQuestsNoteVer) {
           this.lastQuestsNoteVer = ver;
           const slug = this.store.board()?.slug;
-          if (slug) void this.store.load(slug);
+          if (slug) void this.store.reloadNotes(true);
         }
+      },
+      { allowSignalWrites: true },
+    );
+    effect(
+      (onCleanup) => {
+        if (this.viewMode() !== 'horizontal') return;
+        this.dayTime.acquireConsumer();
+        onCleanup(() => this.dayTime.releaseConsumer());
       },
       { allowSignalWrites: true },
     );

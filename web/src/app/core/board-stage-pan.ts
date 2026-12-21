@@ -1,6 +1,7 @@
 import { NgZone } from '@angular/core';
 import { clampNotePosition } from '@lemon/boards-sdk';
 import { CanvasViewportState } from './board-guides.utils';
+import { perfCount, perfMeasure } from './board-perf-monitor.service';
 
 const PAN_THRESHOLD_PX = 4;
 const PAN_MARGIN_X = 80;
@@ -23,16 +24,24 @@ function clampValue(value: number, min: number, max: number): number {
 }
 
 function hasScrollableAncestor(target: HTMLElement | null, boundary: HTMLElement): boolean {
-  let el: HTMLElement | null = target;
-  while (el && el !== boundary) {
-    const style = window.getComputedStyle(el);
-    const overflowY = style.overflowY;
-    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 2) {
-      return true;
+  return perfMeasure('stage.hasScrollableAncestor', () => {
+    let el: HTMLElement | null = target;
+    while (el && el !== boundary) {
+      // Stop walking once we reach the transformed canvas wrapper: stage itself is never natively scrolled.
+      if (el.classList.contains('board-surface') || el.classList.contains('board-scale')) {
+        return false;
+      }
+      // Fast geometry check first avoids expensive getComputedStyle() on ~95% of non-overflowing nodes.
+      if (el.scrollHeight > el.clientHeight + 2) {
+        const overflowY = window.getComputedStyle(el).overflowY;
+        if (overflowY === 'auto' || overflowY === 'scroll') {
+          return true;
+        }
+      }
+      el = el.parentElement;
     }
-    el = el.parentElement;
-  }
-  return false;
+    return false;
+  });
 }
 
 export interface StagePanCallbacks {
@@ -94,7 +103,7 @@ export class BoardStagePanController {
   ) {}
 
   attach(
-    hostEl: HTMLElement,
+    _hostEl: HTMLElement,
     stageEl: HTMLElement,
     scaleEl: HTMLElement,
     surfaceEl: HTMLElement,
@@ -439,6 +448,7 @@ export class BoardStagePanController {
       const pct = Math.round(rounded * 100);
       if (!immediate && pct === this.lastNotifiedZoomPct) return;
       this.lastNotifiedZoomPct = pct;
+      perfCount('stage.zoomNotifyZone');
       this.ngZone.run(() => this.callbacks.onZoomChange?.(rounded));
     };
     if (this.zoomTrailingTimer) {
@@ -609,6 +619,7 @@ export class BoardStagePanController {
 
   private onWheel(event: WheelEvent, stage: HTMLElement): void {
     if (Math.abs(event.deltaX) < 0.1 && Math.abs(event.deltaY) < 0.1) return;
+    perfCount('stage.wheel');
     const target = event.target as HTMLElement | null;
     if (!event.ctrlKey && hasScrollableAncestor(target, stage)) return;
 

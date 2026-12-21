@@ -157,6 +157,14 @@ export function initials(name: string | null | undefined, fallback = '·'): stri
   return `${first}${second}`.toUpperCase();
 }
 
+const SHORT_DATE_FMT = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+const EVENT_DATE_FMT = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
 export function relativeTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
@@ -166,7 +174,7 @@ export function relativeTime(iso: string | null | undefined): string {
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} мин назад`;
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} ч назад`;
   if (diff < 172_800_000) return 'вчера';
-  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+  return SHORT_DATE_FMT.format(date);
 }
 
 export function formatBytes(bytes: number | null): string {
@@ -188,12 +196,7 @@ export function formatEventDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('ru-RU', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return EVENT_DATE_FMT.format(date);
 }
 
 /** ISO → value for <input type="datetime-local"> in the local timezone. */

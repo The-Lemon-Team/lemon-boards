@@ -1,4 +1,5 @@
 import { BoardNoteView, getMoscowDateAndTime } from '@lemon/boards-sdk';
+import { perfMeasure } from './board-perf-monitor.service';
 
 /** One day of the diary feed, oldest first. */
 export interface DiaryDay {
@@ -8,6 +9,16 @@ export interface DiaryDay {
 }
 
 const MOSCOW = 'Europe/Moscow';
+const MOSCOW_TIME_FMT = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW,
+  hour: '2-digit',
+  minute: '2-digit',
+});
+const MOSCOW_DAY_FMT = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW,
+  day: 'numeric',
+  month: 'long',
+});
 
 function moscowParts(iso: string): { dateKey: string; minutes: number } {
   const date = new Date(iso);
@@ -60,7 +71,7 @@ export function diaryTimeLabel(note: BoardNoteView): string {
   if (note.time) return note.time.slice(0, 5);
   const date = new Date(note.occurredAt ?? note.createdAt);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString('ru-RU', { timeZone: MOSCOW, hour: '2-digit', minute: '2-digit' });
+  return MOSCOW_TIME_FMT.format(date);
 }
 
 export function diaryDayKey(note: BoardNoteView): string {
@@ -75,18 +86,25 @@ export function diaryDayLabel(key: string, now: Date = new Date()): string {
   if (key === yesterday) return 'Вчера';
   const date = new Date(`${key}T12:00:00+03:00`);
   if (Number.isNaN(date.getTime())) return key;
-  return date.toLocaleDateString('ru-RU', { timeZone: MOSCOW, day: 'numeric', month: 'long' });
+  return MOSCOW_DAY_FMT.format(date);
 }
 
-/** Chronological order: the diary reads top-to-bottom like a journal. */
+/** Chronological order: the diary reads top-to-bottom like a journal (Schwartzian O(N) key precomputation). */
 export function sortDiaryNotes(notes: BoardNoteView[]): BoardNoteView[] {
-  return [...notes].sort(
+  const decorated = notes.map((note) => ({
+    note,
+    dayKey: diaryDayKey(note),
+    minutes: diaryMinutesOfDay(note),
+    timestamp: diaryTimestamp(note),
+  }));
+  decorated.sort(
     (a, b) =>
-      diaryDayKey(a).localeCompare(diaryDayKey(b)) ||
-      diaryMinutesOfDay(a) - diaryMinutesOfDay(b) ||
-      diaryTimestamp(a) - diaryTimestamp(b) ||
-      a.id.localeCompare(b.id),
+      (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0) ||
+      a.minutes - b.minutes ||
+      a.timestamp - b.timestamp ||
+      (a.note.id < b.note.id ? -1 : a.note.id > b.note.id ? 1 : 0),
   );
+  return decorated.map((entry) => entry.note);
 }
 
 export interface GroupDiaryOptions {
@@ -99,20 +117,22 @@ export function groupDiaryNotes(
   now: Date = new Date(),
   options: GroupDiaryOptions = {},
 ): DiaryDay[] {
-  const days = new Map<string, DiaryDay>();
-  for (const note of sortDiaryNotes(notes)) {
-    const key = diaryDayKey(note);
-    const day = days.get(key) ?? { key, label: diaryDayLabel(key, now), notes: [] };
-    day.notes.push(note);
-    days.set(key, day);
-  }
-  const orderedDays = [...days.values()].sort((a, b) =>
-    options.newestDays ? b.key.localeCompare(a.key) : a.key.localeCompare(b.key),
-  );
-  if (options.newestNotesInDay) {
-    for (const day of orderedDays) {
-      day.notes.reverse();
+  return perfMeasure('diary.groupNotes', () => {
+    const days = new Map<string, DiaryDay>();
+    for (const note of sortDiaryNotes(notes)) {
+      const key = diaryDayKey(note);
+      const day = days.get(key) ?? { key, label: diaryDayLabel(key, now), notes: [] };
+      day.notes.push(note);
+      days.set(key, day);
     }
-  }
-  return orderedDays;
+    const orderedDays = [...days.values()].sort((a, b) =>
+      options.newestDays ? b.key.localeCompare(a.key) : a.key.localeCompare(b.key),
+    );
+    if (options.newestNotesInDay) {
+      for (const day of orderedDays) {
+        day.notes.reverse();
+      }
+    }
+    return orderedDays;
+  });
 }

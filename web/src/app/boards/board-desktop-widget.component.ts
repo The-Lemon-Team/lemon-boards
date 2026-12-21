@@ -13,6 +13,7 @@ import {
   clamp,
 } from '@lemon/boards-sdk';
 import { BoardDragDropService } from '../core/board-drag-drop.service';
+import { perfCount, perfMeasure } from '../core/board-perf-monitor.service';
 import { filterNotesByCriteria } from '../core/board-workspace.store';
 import { HorizontalDayTimeSnapshot, createDefaultDayTimeSnapshot } from '../core/horizontal-daytime.service';
 import { BoardAttachmentUploadEvent, BoardFilesWidgetComponent } from './board-files-widget.component';
@@ -217,59 +218,72 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
   readonly filterExpressionText = computed(() => formatStackFilterExpression(this.widget().criteria));
 
   /** Full list of notes belonging to this widget (including cards currently placed on the canvas). */
-  readonly allStackNotes = computed(() => {
-    const w = this.widget();
-    const base = this.notes().filter((n) => !n.hiddenAt);
-    const ordered = [...base].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-    if (w.kind === 'ALL_NOTES_STACK') {
-      if (w.hideStacked) {
-        const stacked = new Set(this.manualStackedNoteIds());
-        if (stacked.size > 0) {
-          return ordered.filter((n) => !stacked.has(n.id));
+  readonly allStackNotes = computed(() =>
+    perfMeasure('widget.allStackNotes', () => {
+      const w = this.widget();
+      const needsNotes =
+        w.kind === 'ALL_NOTES_STACK' ||
+        w.kind === 'COLLECTION_STACK' ||
+        w.kind === 'MANUAL_STACK' ||
+        w.kind === 'TOP_LIKED_STACK' ||
+        w.kind === 'FILTER_STACK' ||
+        w.kind === 'MEDIA_GALLERY' ||
+        w.kind === 'WEATHER_SATELLITE';
+      if (!needsNotes) {
+        return [];
+      }
+      const base = this.notes().filter((n) => !n.hiddenAt);
+      if (w.kind === 'COLLECTION_STACK') {
+        const tab = this.collectionTab();
+        const ids = tab?.pinnedNoteIds ?? [];
+        if (!ids.length) return [];
+        const byId = new Map(base.map((n) => [n.id, n]));
+        return ids.map((id) => byId.get(id)).filter((n): n is BoardNoteView => Boolean(n));
+      }
+      if (w.kind === 'MANUAL_STACK') {
+        const ids = w.noteIds ?? [];
+        if (!ids.length) return [];
+        const byId = new Map(base.map((n) => [n.id, n]));
+        return ids.map((id) => byId.get(id)).filter((n): n is BoardNoteView => Boolean(n));
+      }
+      if (w.kind === 'TOP_LIKED_STACK') {
+        let liked = base.filter((n) => n.likesCount > 0);
+        const criteria = w.criteria;
+        if (criteria?.likeCadence && criteria.likeCadence !== 'none') {
+          liked = liked.filter((n) => n.likeCadence === criteria.likeCadence);
         }
+        if (criteria?.likedByActorId) {
+          const target = criteria.likedByActorId;
+          liked = liked.filter((n) => n.likeActorsPreview.some((p) => p.actorId === target));
+        }
+        if (criteria?.reactionEmoji) {
+          const targetEmoji = criteria.reactionEmoji;
+          liked = liked.filter((n) => n.reactionsSummary.some((r) => r.emoji === targetEmoji));
+        }
+        return [...liked].sort(
+          (a, b) =>
+            b.likesCount - a.likesCount ||
+            b.likedDaysCount - a.likedDaysCount ||
+            (b.lastLikedAt || '').localeCompare(a.lastLikedAt || ''),
+        );
+      }
+      const ordered = [...base].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      if (w.kind === 'ALL_NOTES_STACK') {
+        if (w.hideStacked) {
+          const stacked = new Set(this.manualStackedNoteIds());
+          if (stacked.size > 0) {
+            return ordered.filter((n) => !stacked.has(n.id));
+          }
+        }
+        return ordered;
+      }
+      if (w.kind === 'FILTER_STACK') {
+        const criteria = this.activeFilterCriteria();
+        return criteria ? filterNotesByCriteria(ordered, criteria) : ordered;
       }
       return ordered;
-    }
-    if (w.kind === 'COLLECTION_STACK') {
-      const tab = this.collectionTab();
-      const ids = tab?.pinnedNoteIds ?? [];
-      if (!ids.length) return [];
-      const byId = new Map(base.map((n) => [n.id, n]));
-      return ids.map((id) => byId.get(id)).filter((n): n is BoardNoteView => Boolean(n));
-    }
-    if (w.kind === 'MANUAL_STACK') {
-      const ids = w.noteIds ?? [];
-      if (!ids.length) return [];
-      const byId = new Map(base.map((n) => [n.id, n]));
-      return ids.map((id) => byId.get(id)).filter((n): n is BoardNoteView => Boolean(n));
-    }
-    if (w.kind === 'TOP_LIKED_STACK') {
-      let liked = base.filter((n) => n.likesCount > 0);
-      const criteria = w.criteria;
-      if (criteria?.likeCadence && criteria.likeCadence !== 'none') {
-        liked = liked.filter((n) => n.likeCadence === criteria.likeCadence);
-      }
-      if (criteria?.likedByActorId) {
-        const target = criteria.likedByActorId;
-        liked = liked.filter((n) => n.likeActorsPreview.some((p) => p.actorId === target));
-      }
-      if (criteria?.reactionEmoji) {
-        const targetEmoji = criteria.reactionEmoji;
-        liked = liked.filter((n) => n.reactionsSummary.some((r) => r.emoji === targetEmoji));
-      }
-      return [...liked].sort(
-        (a, b) =>
-          b.likesCount - a.likesCount ||
-          b.likedDaysCount - a.likedDaysCount ||
-          (b.lastLikedAt || '').localeCompare(a.lastLikedAt || ''),
-      );
-    }
-    if (w.kind === 'FILTER_STACK') {
-      const criteria = this.activeFilterCriteria();
-      return criteria ? filterNotesByCriteria(ordered, criteria) : ordered;
-    }
-    return ordered;
-  });
+    }),
+  );
 
   /** Cards currently remaining in the physical deck (cards already placed on the desk are excluded). */
   readonly stackNotes = computed(() => {
@@ -503,16 +517,26 @@ export class BoardDesktopWidgetComponent implements OnDestroy {
         if (!rafId) {
           rafId = requestAnimationFrame(() => {
             rafId = 0;
-            this.ngZone.run(() => {
-              this.resizeWidth.set(nextW);
-              this.resizeHeight.set(nextH);
-            });
+            if (cardEl) {
+              cardEl.style.width = `${nextW}px`;
+              cardEl.style.height = `${nextH}px`;
+            } else {
+              perfCount('widget.resizeRafZone');
+              this.ngZone.run(() => {
+                this.resizeWidth.set(nextW);
+                this.resizeHeight.set(nextH);
+              });
+            }
           });
         }
       };
 
       const cleanup = () => {
         if (rafId) cancelAnimationFrame(rafId);
+        if (cardEl) {
+          cardEl.style.width = '';
+          cardEl.style.height = '';
+        }
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onCancel);

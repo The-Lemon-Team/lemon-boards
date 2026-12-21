@@ -1,9 +1,8 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   BoardActor,
-  BoardAttachmentItem,
   BoardCommentReactionsSummaryView,
   BoardCrossRefView,
   BoardFolderView,
@@ -30,7 +29,6 @@ import {
   GlobalTopLikedNoteView,
   MoveNoteInput,
   NoteLikeCadence,
-  SeasonsSyncResult,
   TimelinesSyncReport,
   ToggleCommentReactionInput,
   TransferNoteInput,
@@ -50,6 +48,8 @@ export interface BoardNotePage {
   notes: BoardNoteView[];
   total: number;
   hasMore: boolean;
+  etag?: string | null;
+  notModified?: boolean;
 }
 
 export interface BoardSeasonsStatus {
@@ -215,18 +215,35 @@ export class BoardsApiService {
     return this.request<BoardNoteView[]>('GET', `/boards/${encodeURIComponent(slug)}/notes`, undefined, params);
   }
 
-  async listNotesPage(slug: string, filters: BoardNoteFilters = {}): Promise<BoardNotePage> {
+  async listNotesPage(
+    slug: string,
+    filters: BoardNoteFilters = {},
+    opts?: { ifNoneMatch?: string | null },
+  ): Promise<BoardNotePage> {
     const params = this.buildNoteParams(filters);
     const url = `${this.base}/boards/${encodeURIComponent(slug)}/notes`;
+    const headers = opts?.ifNoneMatch ? new HttpHeaders({ 'If-None-Match': opts.ifNoneMatch }) : undefined;
     try {
-      const response = await firstValueFrom(this.http.get<BoardNoteView[]>(url, { params, observe: 'response' }));
+      const response = await firstValueFrom(
+        this.http.get<BoardNoteView[]>(url, { params, headers, observe: 'response' }),
+      );
       const notes = response.body ?? [];
       const rawTotal = response.headers.get('X-Total-Count');
       const total = rawTotal !== null && Number.isFinite(Number(rawTotal)) ? Number(rawTotal) : notes.length;
       const rawHasMore = response.headers.get('X-Has-More');
       const hasMore = rawHasMore !== null ? rawHasMore === 'true' : notes.length < total;
-      return { notes, total, hasMore };
+      const etag = response.headers.get('ETag');
+      return { notes, total, hasMore, etag, notModified: false };
     } catch (err) {
+      if (err instanceof HttpErrorResponse && err.status === 304) {
+        return {
+          notes: [],
+          total: -1,
+          hasMore: false,
+          etag: err.headers?.get('ETag') ?? opts?.ifNoneMatch ?? null,
+          notModified: true,
+        };
+      }
       throw new Error(toErrorMessage(err));
     }
   }

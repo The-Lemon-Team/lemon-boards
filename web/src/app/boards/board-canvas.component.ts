@@ -92,7 +92,6 @@ export interface SimpleBoardPositionedNote {
 })
 export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly ngZone = inject(NgZone);
   private readonly toast = inject(ToastService);
   readonly guidesPrefs = inject(CanvasGuidesPrefsService);
   private readonly stageRef = viewChild<ElementRef<HTMLElement>>('stageEl');
