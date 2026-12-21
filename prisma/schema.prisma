@@ -218,6 +218,7 @@ model BoardNote {
   replyToTextSnippet  String?   @map("reply_to_text_snippet")
   weather             Json?
   worldMoment         Json?     @map("world_moment")
+  geo                 Json?
   sharedWithGroup     Boolean   @default(false) @map("shared_with_group")
   externalRef         String?   @map("external_ref")
   seasonsNoteId       String?   @map("seasons_note_id")
