@@ -1,6 +1,7 @@
 import * as readline from 'node:readline';
 
 const API_BASE = (process.env.BOARDS_API_URL || 'http://127.0.0.1:3060/api').replace(/\/+$/, '');
+const UPSTREAM_TIMEOUT_MS = Number(process.env.MCP_TIMEOUT_MS || 15_000);
 
 function buildHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
@@ -26,6 +27,7 @@ async function forwardRpc(rpc: unknown) {
     method: 'POST',
     headers: buildHeaders(),
     body: JSON.stringify(rpc),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   return res.json();
 }

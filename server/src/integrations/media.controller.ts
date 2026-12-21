@@ -118,7 +118,7 @@ export class MediaController {
             res.status(206);
             res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`);
             res.setHeader('Content-Length', String(end - start + 1));
-            fs.createReadStream(filePath, { start, end }).pipe(res);
+            this.pipeWithCleanup(fs.createReadStream(filePath, { start, end }), res);
             return;
           }
           res.status(416);
@@ -129,7 +129,7 @@ export class MediaController {
       }
 
       res.setHeader('Content-Length', String(stat.size));
-      fs.createReadStream(filePath).pipe(res);
+      this.pipeWithCleanup(fs.createReadStream(filePath), res);
     } catch {
       throw new NotFoundException(`Local file '${filename}' not found`);
     }
@@ -175,7 +175,16 @@ export class MediaController {
     }
     res.setHeader('Cache-Control', result.fellBack ? 'public, max-age=30' : 'public, max-age=86400');
     const stream = Readable.fromWeb(upstream.body as never);
+    this.pipeWithCleanup(stream, res);
+  }
+
+  private pipeWithCleanup(stream: Readable, res: Response): void {
+    const destroyStream = () => {
+      if (!stream.destroyed) stream.destroy();
+    };
+    res.on('close', destroyStream);
     stream.on('error', () => {
+      res.off('close', destroyStream);
       if (!res.headersSent) res.status(502);
       res.end();
     });

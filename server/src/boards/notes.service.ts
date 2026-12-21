@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
-  AccentColor,
   BoardCrossRefView,
   BoardNoteFilters,
   BoardNoteMedia,
@@ -32,7 +31,7 @@ import {
   normalizeWorkstationUser,
   parseTimeToMinutes,
 } from '@lemon/boards-sdk';
-import { mapCrossLinkRow, mapNoteRow, normalizeMediaRows } from '../common/rows';
+import { mapCrossLinkRow, mapNoteRow } from '../common/rows';
 import { DatabaseService } from '../database/database.service';
 import { SeasonsIntegrationService } from '../integrations/seasons-integration.service';
 import { TimelinesIntegrationService } from '../integrations/timelines-integration.service';
@@ -51,7 +50,7 @@ interface ActorAttribution {
 @Injectable()
 export class NotesService {
   constructor(
-    private readonly db: DatabaseService,
+    _db: DatabaseService,
     private readonly repo: BoardsRepository,
     private readonly access: BoardAccessService,
     private readonly actors: ActorsService,
@@ -59,22 +58,81 @@ export class NotesService {
     private readonly timelines: TimelinesIntegrationService,
   ) {}
 
-  async listNotesPage(
+  private isCacheableNoteListQuery(filters: BoardNoteFilters): boolean {
+    return !(
+      filters.tag ||
+      filters.actorId ||
+      filters.style ||
+      filters.pinnedOnly ||
+      filters.favoriteOnly ||
+      filters.search ||
+      filters.workstationUser ||
+      filters.dateKey ||
+      filters.fromDate ||
+      filters.toDate ||
+      filters.simpleBoardId ||
+      filters.minLikes ||
+      filters.likeCadence ||
+      filters.likedByActorId ||
+      filters.likedFromDate ||
+      filters.likedToDate ||
+      filters.reactionEmoji
+    );
+  }
+
+  async listNotesPageWithEtag(
     slug: string,
     filters: BoardNoteFilters,
     identity: RequestIdentity,
-  ): Promise<{ notes: BoardNoteView[]; total: number; hasMore: boolean }> {
-    const context = await this.access.requireBoard(slug, identity, 'view');
+    ifNoneMatch?: string,
+  ): Promise<{
+    notes: BoardNoteView[];
+    total: number;
+    hasMore: boolean;
+    etag: string | null;
+    notModified: boolean;
+  }> {
+    const context = await this.access.requireBoard(slug, identity, 'view', { light: true });
+    let etag: string | null = null;
+    let fingerprintTotal: number | null = null;
+
+    if (this.isCacheableNoteListQuery(filters)) {
+      const fp = await this.repo.getNotesFingerprint(context.row.id, Boolean(filters.includeHidden));
+      fingerprintTotal = fp.total;
+      const limitKey = filters.limit ?? 'all';
+      const offsetKey = filters.offset ?? 0;
+      const sortKey = filters.sort ?? 'canvas';
+      etag = `W/"notes:${context.row.id}:${filters.includeHidden ? 1 : 0}:${limitKey}:${offsetKey}:${sortKey}:${fp.total}:${fp.maxUpdatedMs}:${fp.crossLinksCount}"`;
+      if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+        const offset = Math.max(0, Number(filters.offset ?? 0));
+        const hasMore = Boolean(filters.limit && offset + filters.limit < fp.total);
+        return { notes: [], total: fp.total, hasMore, etag, notModified: true };
+      }
+    }
+
     const [rows, total] = await Promise.all([
       this.repo.listNotes(context.row.id, filters),
-      filters.limit ? this.repo.countNotes(context.row.id, filters) : Promise.resolve(-1),
+      fingerprintTotal !== null
+        ? Promise.resolve(fingerprintTotal)
+        : filters.limit
+          ? this.repo.countNotes(context.row.id, filters)
+          : Promise.resolve(-1),
     ]);
     const linkMap = await this.repo.listCrossLinksForNotes(rows.map((r) => r.id));
     const notes = rows.map((row) => mapNoteRow(row, (linkMap.get(row.id) ?? []).map(mapCrossLinkRow)));
     const resolvedTotal = total >= 0 ? total : notes.length;
     const offset = Math.max(0, Number(filters.offset ?? 0));
     const hasMore = Boolean(filters.limit && offset + notes.length < resolvedTotal);
-    return { notes, total: resolvedTotal, hasMore };
+    return { notes, total: resolvedTotal, hasMore, etag, notModified: false };
+  }
+
+  async listNotesPage(
+    slug: string,
+    filters: BoardNoteFilters,
+    identity: RequestIdentity,
+  ): Promise<{ notes: BoardNoteView[]; total: number; hasMore: boolean }> {
+    const { notes, total, hasMore } = await this.listNotesPageWithEtag(slug, filters, identity);
+    return { notes, total, hasMore };
   }
 
   async listNotes(slug: string, filters: BoardNoteFilters, identity: RequestIdentity): Promise<BoardNoteView[]> {
@@ -83,7 +141,7 @@ export class NotesService {
   }
 
   async getNote(id: string, identity: RequestIdentity): Promise<BoardNoteView> {
-    const context = await this.access.requireNote(id, identity, 'view');
+    const context = await this.access.requireNote(id, identity, 'view', { light: true });
     const linkMap = await this.repo.listCrossLinksForNotes([context.note.id]);
     return mapNoteRow(context.note, (linkMap.get(context.note.id) ?? []).map(mapCrossLinkRow));
   }
@@ -292,7 +350,7 @@ export class NotesService {
     dto: { x: number; y: number; bringToFront?: boolean },
     identity: RequestIdentity,
   ): Promise<{ id: string; x: number; y: number; zIndex: number; updatedAt: string }> {
-    const context = await this.access.requireNote(id, identity, 'post');
+    const context = await this.access.requireNote(id, identity, 'post', { light: true });
     const width = Number(context.note.width);
     const position = clampNotePosition({
       x: dto.x,
@@ -301,17 +359,20 @@ export class NotesService {
       boardHeight: Number(context.row.height),
       noteWidth: width,
     });
-    const zIndex = dto.bringToFront
-      ? (await this.repo.maxZIndex(context.row.id)) + 1
-      : Number(context.note.z_index);
-    const row = await this.repo.updateNote(id, { x: position.x, y: position.y, z_index: zIndex });
+    const row = await this.repo.moveNotePosition(
+      id,
+      context.row.id,
+      position.x,
+      position.y,
+      Boolean(dto.bringToFront),
+    );
     if (!row) throw new NotFoundException('Заметка не найдена');
     return {
       id,
       x: Number(row.x),
       y: Number(row.y),
       zIndex: Number(row.z_index),
-      updatedAt: new Date().toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
     };
   }
 
@@ -378,7 +439,9 @@ export class NotesService {
   }
 
   async deleteCrossLink(id: string, identity: RequestIdentity): Promise<{ deleted: boolean }> {
-    void identity;
+    const link = await this.repo.findCrossLinkById(id);
+    if (!link) return { deleted: false };
+    await this.access.requireNote(link.source_note_id, identity, 'post', { light: true });
     return { deleted: await this.repo.deleteCrossLink(id) };
   }
 
@@ -579,7 +642,7 @@ export class NotesService {
     targetSimpleBoardId: string | null,
     targetX: number | undefined,
     targetY: number | undefined,
-    identity: RequestIdentity,
+    _identity: RequestIdentity,
   ): Promise<TransferNoteResult> {
     await Promise.all([
       this.seasons.enabled && sourceBoard.seasonsEnabled ? this.seasons.deleteNote(sourceNote).catch(() => null) : Promise.resolve(null),

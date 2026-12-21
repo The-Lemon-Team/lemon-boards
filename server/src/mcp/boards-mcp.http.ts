@@ -2,6 +2,7 @@ import * as http from 'node:http';
 
 const API_BASE = (process.env.BOARDS_API_URL || 'http://127.0.0.1:3060/api').replace(/\/+$/, '');
 const PORT = Number(process.env.MCP_PORT || 4340);
+const UPSTREAM_TIMEOUT_MS = Number(process.env.MCP_TIMEOUT_MS || 15_000);
 
 const FORWARD_HEADERS = [
   'authorization',
@@ -23,7 +24,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.url === '/mcp/tools' && req.method === 'GET') {
     try {
-      const upstream = await fetch(`${API_BASE}/mcp/tools`);
+      const upstream = await fetch(`${API_BASE}/mcp/tools`, {
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
       const text = await upstream.text();
       res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
       res.end(text);
@@ -46,7 +49,12 @@ const server = http.createServer(async (req, res) => {
           const value = req.headers[name];
           if (typeof value === 'string' && value.trim()) headers[name] = value;
         }
-        const upstream = await fetch(`${API_BASE}/mcp`, { method: 'POST', headers, body: raw });
+        const upstream = await fetch(`${API_BASE}/mcp`, {
+          method: 'POST',
+          headers,
+          body: raw,
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        });
         const text = await upstream.text();
         res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
         res.end(text);
