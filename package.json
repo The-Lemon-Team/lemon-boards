@@ -21,6 +21,7 @@
     "db:down": "docker compose down",
     "install:all": "npm run sdk:install && npm run sdk:build && npm run api:install && npm run web:install",
     "build:all": "npm run sdk:build && npm run api:build && npm run web:build",
+    "lint": "node scripts/lint-project.mjs",
     "test": "npm run sdk:test && npm run api:test"
   }
 }

@@ -70,8 +70,14 @@ never use a native `<select>` to pick a character — always use `CloudThemedSel
    mirror to Lemon Universe TimeLines, or run `TIMELINES_SEASONS` pass-through; the last mode
    must not create duplicate Seasons notes.
 
+## Performance & Telemetry Rule
+Follow [`.agents/rules/performance-and-telemetry.md`](./.agents/rules/performance-and-telemetry.md):
+single-query reads bypass transactions, access checks use `{ light: true }`, bulk inserts use `unnest()`,
+server `fetch()` calls enforce `AbortSignal.timeout(...)`, hot FE loops run outside `NgZone` with cached
+`DOMRect` hit-testing, and `.modal-backdrop` avoids `:has(...)` / `backdrop-filter: blur(...)`.
+
 ## Verification Gate
-Never declare a feature done while `sdk:test`, `api:test`, `api:build`, `web:build` fail.
+Never declare a feature done while `lint`, `sdk:test`, `api:test`, `api:build`, `web:build` fail.
 No skipped/relaxed assertions. UI changes need a real board loaded in the running app.
 
 ## Preview & Verification Screenshots

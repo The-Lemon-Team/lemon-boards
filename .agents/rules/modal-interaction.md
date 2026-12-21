@@ -50,3 +50,6 @@
 
 `ModalOverlayDirective` (`src/app/core/modal-overlay.directive.ts`) реализует
 mousedown+click guard и Escape; новые модалки не должны дублировать эту логику.
+Если модалка использует нативный top-layer `<dialog>` (`showModal()`), она всё равно
+обязана проверять mousedown+click на самом `<dialog>`, блокировать закрытие во время
+сохранения (`busy`/`saving`) и иметь `role="dialog"`, `aria-modal="true"`, `aria-labelledby`.
