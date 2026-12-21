@@ -290,6 +290,11 @@ export const BOARDS_TABLE_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_board_notes_date_time ON board_notes(board_id, date_key, time_minutes)`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_occurred ON board_notes(board_id, occurred_at)`,
   `CREATE INDEX IF NOT EXISTS idx_board_notes_deleted ON board_notes(board_id, deleted_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_active_board
+     ON board_notes(board_id, updated_at DESC) WHERE deleted_at IS NULL AND hidden_at IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_live_board
+     ON board_notes(board_id, occurred_at DESC, created_at DESC, id DESC) WHERE deleted_at IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_board_notes_tags_gin ON board_notes USING GIN (tags)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS ux_board_notes_source
      ON board_notes(board_id, source_note_id) WHERE source_note_id IS NOT NULL`,
   `DO $$
