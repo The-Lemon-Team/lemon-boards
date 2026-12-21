@@ -1,3 +1,5 @@
+import type { BoardSatellite } from './satellites.types';
+
 /**
  * Lemon Boards — shared domain contracts.
  *
@@ -333,6 +335,7 @@ export interface BoardView {
   filterPresets: BoardFilterPreset[];
   desktopConfig: BoardDesktopConfig;
   simpleBoards: SimpleBoardTab[];
+  satellites: BoardSatellite[];
   attachments: BoardAttachmentItem[];
   flowId: string | null;
   width: number;
@@ -704,6 +707,7 @@ export interface CreateBoardInput {
   filterPresets?: BoardFilterPreset[];
   desktopConfig?: BoardDesktopConfig;
   simpleBoards?: SimpleBoardTab[];
+  satellites?: BoardSatellite[];
   attachments?: BoardAttachmentItem[];
   flowId?: string | null;
   width?: number;
