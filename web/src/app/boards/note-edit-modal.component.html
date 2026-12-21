@@ -188,7 +188,7 @@
           <input #fileInput type="file" class="hidden" multiple accept="image/*,audio/*,video/*,.pdf" (change)="onFiles($event)" />
         </div>
         <div class="mt-1.5 flex flex-wrap gap-1">
-          @for (item of media(); track $index; let index = $index) {
+          @for (item of media(); track item.url || $index; let index = $index) {
             <span class="nm-media-chip">
               <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : item.kind === 'IMAGE' ? '🖼️' : '📄' }}</span>
               <span class="truncate">{{ item.filename || item.caption || 'медиа' }}</span>

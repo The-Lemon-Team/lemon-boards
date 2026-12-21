@@ -164,7 +164,7 @@
 
         @if (media().length) {
           <div class="mt-1.5 flex flex-wrap gap-1.5">
-            @for (item of media(); track $index; let idx = $index) {
+            @for (item of media(); track item.url || $index; let idx = $index) {
               <span class="nm-media-chip px-2 py-0.5 text-[10px]">
                 <span aria-hidden="true">{{ item.kind === 'AUDIO' ? '🎧' : item.kind === 'VIDEO' ? '🎬' : item.kind === 'IMAGE' ? '🖼️' : '📄' }}</span>
                 <span class="truncate max-w-[160px]">{{ item.filename || item.caption || 'медиа' }}</span>

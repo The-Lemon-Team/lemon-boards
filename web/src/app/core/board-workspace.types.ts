@@ -1,5 +1,5 @@
 import { effect, WritableSignal } from '@angular/core';
-import { BoardNoteView, BoardView, CreateNoteInput, CreateNoteMediaInput, NoteStyle } from '@lemon/boards-sdk';
+import { BoardNoteView, BoardView, CreateNoteInput, CreateNoteMediaInput, NoteStyle, normalizeTags } from '@lemon/boards-sdk';
 import { ChatSendEvent } from '@lemon/universe-ui';
 import { BoardMacroKind } from '../boards/board-macro-dock.component';
 import { ComposerPoint } from '../boards/quick-note-composer.component';
@@ -92,6 +92,23 @@ export type BoardChatSendEvent = ChatSendEvent & {
   actorId?: string | null;
 };
 
+const INLINE_HASHTAG_RE = /(?:^|[\s(«"'[,;])#([\p{L}][\p{L}\p{N}_-]{0,31})/gu;
+const HEX_COLOR_TAG_RE = /^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+export function extractInlineHashtags(raw: string): string[] {
+  if (!raw || !raw.includes('#')) return [];
+  const matches: string[] = [];
+  INLINE_HASHTAG_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = INLINE_HASHTAG_RE.exec(raw)) !== null) {
+    const candidate = m[1];
+    if (!candidate || HEX_COLOR_TAG_RE.test(candidate)) continue;
+    matches.push(candidate);
+    if (matches.length >= 12) break;
+  }
+  return normalizeTags(matches);
+}
+
 export function extractTodoItemsFromText(raw: string): Array<{ title: string }> {
   return raw
     .split('\n')
@@ -112,12 +129,13 @@ export function buildChatNoteInput(
   const style = inferStyleFromMedia(filters.style ?? 'MESSAGE', media);
   const slot = findSmartSlotForNewNote(board.width, board.height, visibleNotes, style);
   const todoItems = style === 'TODO' ? extractTodoItemsFromText(event.text) : [];
+  const inlineTags = extractInlineHashtags(event.text);
   return {
     x: slot.x,
     y: slot.y,
     content: event.text,
     style,
-    tags: Array.from(new Set([...event.tags, ...(filters.tag ? [filters.tag] : [])])),
+    tags: normalizeTags([...event.tags, ...inlineTags, ...(filters.tag ? [filters.tag] : [])]),
     actorId: event.actorId ?? filters.actorId ?? undefined,
     isFavorite: filters.favoriteOnly || undefined,
     isPinned: filters.pinnedOnly || undefined,

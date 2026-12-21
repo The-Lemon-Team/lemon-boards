@@ -162,7 +162,7 @@ export class BoardLikesUiService {
   openQuickLike(note: BoardNoteView, rect?: DOMRect, initialEmoji?: string): void {
     this.closeActorMenu();
     this.closeSimpleBoardMenu();
-    const pos = this.clampPopoverRect(rect, 316, 260);
+    const pos = this.clampPopoverRect(rect, 316, 330);
     this.quickLikeEmoji.set(normalizeReactionEmoji(initialEmoji));
     this.quickLikeComment.set('');
     this.quickLike.set({ note, ...pos });

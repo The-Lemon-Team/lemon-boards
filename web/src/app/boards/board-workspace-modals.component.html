@@ -1,5 +1,5 @@
 @if (composerPoint(); as point) {
-  @defer (when composerPoint() !== null) {
+  @defer (when composerPoint() !== null; prefetch on idle) {
     <app-quick-note-composer
       [point]="point"
       [board]="board()"
@@ -22,7 +22,7 @@
 }
 
 @if (inspectedModal(); as modal) {
-  @defer (when inspectedModal() !== null) {
+  @defer (when inspectedModal() !== null; prefetch on idle) {
     <app-timeline-note-modal
       [notes]="modal.notes"
       [initialIndex]="modal.initialIndex"
@@ -49,7 +49,7 @@
 }
 
 @if (folderModal(); as folder) {
-  @defer (when folderModal() !== null) {
+  @defer (when folderModal() !== null; prefetch on idle) {
     <app-stack-folder-modal
       [notes]="folder.notes"
       [title]="folder.title"
@@ -86,7 +86,7 @@
 }
 
 @if (editingNote(); as note) {
-  @defer (when editingNote() !== null) {
+  @defer (when editingNote() !== null; prefetch on idle) {
     <app-note-edit-modal
       [note]="note"
       [actors]="actors()"
@@ -109,7 +109,7 @@
         aria-labelledby="board-resources-title"
         (click)="$event.stopPropagation()"
       >
-        @defer (when resourcesOpen()) {
+        @defer (when resourcesOpen(); prefetch on idle) {
           <app-board-resources-panel
             [board]="board()"
             [integrations]="integrations()"
@@ -128,7 +128,7 @@
 }
 
 @if (settingsOpen()) {
-  @defer (when settingsOpen()) {
+  @defer (when settingsOpen(); prefetch on idle) {
     <app-board-settings-modal
       [board]="board()"
       [seasons]="seasons()"
@@ -144,7 +144,7 @@
 }
 
 @if (likesUi.topModalOpen()) {
-  @defer (when likesUi.topModalOpen()) {
+  @defer (when likesUi.topModalOpen(); prefetch on idle) {
     <app-board-likes-top-modal
       [board]="board()"
       [actors]="actors()"
@@ -161,7 +161,7 @@
 @if (likesUi.actorMenu(); as am) {
   <div class="fixed inset-0 z-[144]" appModalOverlay (closed)="likesUi.closeActorMenu()">
     <div
-      class="note-sb-menu fixed z-[145] w-[268px] max-w-none space-y-1.5 p-2.5"
+      class="note-sb-menu note-sb-menu--floating fixed z-[145] w-[268px] max-w-none space-y-1.5 p-2.5"
       style="max-width: 268px;"
       [style.left.px]="am.left"
       [style.top.px]="am.top"
@@ -209,7 +209,7 @@
 @if (likesUi.simpleBoardMenu(); as sbm) {
   <div class="fixed inset-0 z-[144]" appModalOverlay (closed)="likesUi.closeSimpleBoardMenu()">
     <div
-      class="note-sb-menu fixed z-[145] w-[224px] max-w-none space-y-1 p-2"
+      class="note-sb-menu note-sb-menu--floating fixed z-[145] w-[224px] max-w-none space-y-1 p-2"
       style="max-width: 224px;"
       [style.left.px]="sbm.left"
       [style.top.px]="sbm.top"
@@ -242,7 +242,7 @@
 @if (likesUi.quickLike(); as ql) {
   <div class="fixed inset-0 z-[140]" appModalOverlay (closed)="likesUi.closeQuickLike()">
     <form
-      class="note-sb-menu fixed z-[141] w-[316px] max-w-none space-y-2 p-3"
+      class="note-sb-menu note-sb-menu--floating fixed z-[145] w-[316px] max-w-none space-y-2 p-3"
       style="max-width: 316px;"
       [style.left.px]="ql.left"
       [style.top.px]="ql.top"
@@ -328,7 +328,7 @@
 }
 
 @if (likesUi.historyNote(); as likedNote) {
-  @defer (when likesUi.historyNote() !== null) {
+  @defer (when likesUi.historyNote() !== null; prefetch on idle) {
     <app-note-likes-modal
       [note]="likedNote"
       [summary]="likesUi.historySummary()"
@@ -346,7 +346,7 @@
 }
 
 @if (commentsUi.activeNote(); as commentNote) {
-  @defer (when commentsUi.activeNote() !== null) {
+  @defer (when commentsUi.activeNote() !== null; prefetch on idle) {
     <app-note-comments-modal
       [note]="commentNote"
       [comments]="commentsUi.comments()"
@@ -376,7 +376,7 @@
 }
 
 @if (dnd?.pendingTransfer(); as transfer) {
-  @defer (when dnd?.pendingTransfer() !== null) {
+  @defer (when dnd?.pendingTransfer() !== null; prefetch on idle) {
     <app-note-transfer-modal
       [transfer]="transfer"
       [busy]="busy()"

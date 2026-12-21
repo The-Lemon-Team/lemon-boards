@@ -29,7 +29,7 @@ import {
 import { BoardsApiService } from '../core/boards-api.service';
 import { NOTE_STYLE_META, toActorSelectOptions, toDatetimeLocalValue } from '../core/board-style.utils';
 import { CloudThemedSelectComponent } from '@lemon/universe-ui';
-import { extractTodoItemsFromText } from '../core/board-workspace.types';
+import { extractInlineHashtags, extractTodoItemsFromText } from '../core/board-workspace.types';
 import {
   extractImageFilesFromClipboard,
   inferStyleFromMedia,
@@ -65,6 +65,7 @@ export interface QuickNoteSubmitEvent {
 export class QuickNoteComposerComponent implements OnInit {
   private readonly api = inject(BoardsApiService);
   private readonly toast = inject(ToastService);
+  private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly textarea = viewChild<ElementRef<HTMLTextAreaElement>>('contentInput');
 
   readonly point = input.required<ComposerPoint>();
@@ -195,10 +196,6 @@ export class QuickNoteComposerComponent implements OnInit {
     toActorSelectOptions(this.actors(), { value: '', label: 'Без персонажа', emoji: '✨' }),
   );
 
-  onActor(event: Event): void {
-    this.actorId.set((event.target as HTMLSelectElement).value || null);
-  }
-
   async onFiles(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
@@ -250,7 +247,7 @@ export class QuickNoteComposerComponent implements OnInit {
       content: this.content().trim(),
       style: this.style(),
       accentColor: this.accent(),
-      tags: normalizeTags(this.tagsText()),
+      tags: normalizeTags([...normalizeTags(this.tagsText()), ...extractInlineHashtags(this.content())]),
       actorId: this.actorId() ?? undefined,
       isPinned: this.pinned(),
       isFavorite: this.favorite(),
@@ -277,8 +274,12 @@ export class QuickNoteComposerComponent implements OnInit {
   /** Escape closes the popover from anywhere on the page, not only while it is focused. */
   onEscape(event: KeyboardEvent): void {
     if (this.busy()) return;
-    // An open modal sits above the popover and owns Escape while it is visible.
-    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    // An open modal outside this popover sits above it and owns Escape while visible.
+    const hostEl = this.hostRef.nativeElement;
+    const otherModalOpen = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).some(
+      (el) => !hostEl.contains(el),
+    );
+    if (otherModalOpen) return;
     event.stopPropagation();
     this.cancel.emit();
   }

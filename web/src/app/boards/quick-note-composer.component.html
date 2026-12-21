@@ -1,5 +1,8 @@
 <div
   class="composer-popover composer-popover--fixed composer-popover--board board-scroll--compact overflow-hidden"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Новая заметка"
   [style.left.px]="point().clientX"
   [style.top.px]="point().clientY"
   [class.composer-popover--flip-x]="flipX()"
@@ -225,7 +228,7 @@
 
     @if (media().length) {
       <div class="mt-1.5 flex flex-wrap gap-1">
-        @for (item of media(); track $index; let index = $index) {
+        @for (item of media(); track item.url || $index; let index = $index) {
           <span class="nm-media-chip px-1.5 py-0.5 text-[9px]">
             @if (item.kind === 'IMAGE') {
               <img [src]="item.thumbnailUrl || item.url" [alt]="item.filename || 'preview'" class="h-4 w-4 rounded object-cover" />
