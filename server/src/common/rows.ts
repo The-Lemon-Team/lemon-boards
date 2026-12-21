@@ -43,6 +43,7 @@ import {
   normalizeFolderColor,
   normalizeFolderIcon,
   normalizeNoteSemanticType,
+  normalizeSatellites,
   normalizeNoteStyle,
   normalizePrivacy,
   normalizeReactionEmoji,
@@ -101,6 +102,7 @@ export interface BoardRow {
   filter_presets?: unknown;
   desktop_config?: unknown;
   simple_boards?: unknown;
+  satellites?: unknown;
   attachments?: unknown;
   flow_id?: string | null;
   timelines_enabled: boolean;
@@ -330,6 +332,13 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
   const primaryFolder = parsedFolders[0] ?? null;
   const primaryFolderId = folderIds[0] ?? row.folder_id ?? null;
 
+  const timelineAppearance = normalizeTimelineAppearance(row.timeline_appearance);
+  const desktopConfig = normalizeDesktopConfig(row.desktop_config, size.width, size.height);
+  const satellites = normalizeSatellites(row.satellites ?? null, size.width, size.height, {
+    legacyDesktopWidgets: desktopConfig.widgets,
+    defaultWeatherLocation: timelineAppearance.weatherLocation,
+  });
+
   return {
     id: row.id,
     slug: row.slug,
@@ -346,10 +355,11 @@ export function mapBoardRow(row: BoardRow, members: BoardMemberRow[]): BoardView
     semanticKind: normalizeBoardSemanticKind(row.semantic_kind),
     hashtags: normalizeTags(row.hashtags ?? []),
     vibeId: row.vibe_id?.trim() || 'CHRONO_DAYFLOW',
-    timelineAppearance: normalizeTimelineAppearance(row.timeline_appearance),
+    timelineAppearance,
     filterPresets: normalizeFilterPresets(row.filter_presets),
-    desktopConfig: normalizeDesktopConfig(row.desktop_config, size.width, size.height),
+    desktopConfig,
     simpleBoards: normalizeSimpleBoards(row.simple_boards, size.width, size.height),
+    satellites,
     attachments: normalizeBoardAttachments(row.attachments),
     flowId: row.flow_id ?? null,
     width: size.width,

@@ -26,6 +26,8 @@ import { QuestsPredictorBridgeService } from './quests/quests-predictor-bridge.s
 import { QuestsRepository } from './quests/quests.repository';
 import { QuestsService } from './quests/quests.service';
 import { QuestsTasksBridgeService } from './quests/quests-tasks-bridge.service';
+import { SatellitesController } from './satellites/satellites.controller';
+import { WeatherService } from './satellites/weather.service';
 import { SeedMediaService } from './seed-media/seed-media.service';
 
 @Module({
@@ -40,6 +42,7 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     BoardsMcpController,
     TimelinesCompatController,
     QuestsController,
+    SatellitesController,
   ],
   providers: [
     BoardsRepository,
@@ -59,6 +62,7 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     QuestsTasksBridgeService,
     QuestsPredictorBridgeService,
     QuestsService,
+    WeatherService,
     BoardsMcpExecutor,
   ],
 })

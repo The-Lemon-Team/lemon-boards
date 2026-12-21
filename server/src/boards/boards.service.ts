@@ -29,6 +29,7 @@ import {
   normalizeFolderIcon,
   normalizeFolderSlug,
   normalizePrivacy,
+  normalizeSatellites,
   normalizeSimpleBoards,
   normalizeTags,
   normalizeTimelineAppearance,
@@ -152,6 +153,8 @@ export class BoardsService {
       filter_presets: normalizeFilterPresets(dto.filterPresets),
       desktop_config: normalizeDesktopConfig(dto.desktopConfig, size.width, size.height),
       simple_boards: normalizeSimpleBoards(dto.simpleBoards, size.width, size.height),
+      satellites:
+        dto.satellites !== undefined ? normalizeSatellites(dto.satellites, size.width, size.height) : null,
       attachments: normalizeBoardAttachments(dto.attachments),
       flow_id: dto.flowId?.trim() || null,
       timelines_enabled: Boolean(dto.timelinesEnabled),
@@ -354,6 +357,11 @@ export class BoardsService {
       const targetWidth = Number(fields.width ?? context.view.width);
       const targetHeight = Number(fields.height ?? context.view.height);
       fields.simple_boards = normalizeSimpleBoards(dto.simpleBoards, targetWidth, targetHeight);
+    }
+    if (dto.satellites !== undefined) {
+      const targetWidth = Number(fields.width ?? context.view.width);
+      const targetHeight = Number(fields.height ?? context.view.height);
+      fields.satellites = normalizeSatellites(dto.satellites, targetWidth, targetHeight);
     }
     if (dto.attachments !== undefined) {
       fields.attachments = normalizeBoardAttachments(dto.attachments);

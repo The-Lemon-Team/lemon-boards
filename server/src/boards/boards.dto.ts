@@ -27,6 +27,7 @@ import {
   BoardMemberRole,
   BoardMode,
   BoardPrivacy,
+  BoardSatellite,
   BoardSemanticKind,
   BoardThemePreset,
   NoteMediaKind,
@@ -182,6 +183,11 @@ export class CreateBoardDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(12)
+  satellites?: BoardSatellite[];
+
+  @IsOptional()
+  @IsArray()
   @ArrayMaxSize(100)
   attachments?: BoardAttachmentItem[];
 
@@ -325,6 +331,11 @@ export class UpdateBoardDto {
   @IsArray()
   @ArrayMaxSize(16)
   simpleBoards?: SimpleBoardTab[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  satellites?: BoardSatellite[];
 
   @IsOptional()
   @IsArray()

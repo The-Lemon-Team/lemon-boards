@@ -107,6 +107,7 @@ model Board {
   filterPresets       Json          @default("[]") @map("filter_presets")
   desktopConfig       Json          @default("{}") @map("desktop_config")
   simpleBoards        Json          @default("[]") @map("simple_boards")
+  satellites          Json?         @map("satellites")
   flowId              String?       @map("flow_id")
   timelinesEnabled    Boolean       @default(false) @map("timelines_enabled")
   timelinesBoardId    String?       @map("timelines_board_id")
