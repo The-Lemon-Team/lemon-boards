@@ -1,0 +1,195 @@
+<div class="globe-stage" [class.globe-stage--dark]="activeTheme().isDark">
+  <canvas #globeCanvas class="globe-stage__canvas"></canvas>
+
+  <!-- Floating Lab Controls Bar -->
+  <div class="globe-lab-bar" [class.globe-panel--dark]="activeTheme().isDark">
+    <span class="globe-lab-badge" title="Экспериментальный Lab-режим глобуса">🧪 LAB</span>
+
+    <div class="globe-seg" role="group" aria-label="Стиль Земли">
+      @for (t of themes; track t.id) {
+        <button
+          type="button"
+          class="globe-pill"
+          [class.is-active]="themeId() === t.id"
+          [title]="t.label"
+          (click)="setTheme(t.id)"
+        >
+          <span aria-hidden="true">{{ t.icon }}</span>
+          <span class="hidden lg:inline">{{ t.label }}</span>
+        </button>
+      }
+    </div>
+
+    <button
+      type="button"
+      class="globe-pill"
+      [class.is-active]="showCountries()"
+      (click)="showCountries.set(!showCountries())"
+      title="Выделение и границы стран"
+    >
+      🗺️ <span class="hidden xl:inline">Страны</span>
+    </button>
+
+    <button
+      type="button"
+      class="globe-pill"
+      [class.is-active]="showClouds()"
+      (click)="showClouds.set(!showClouds())"
+      title="Облака"
+    >
+      ☁️ <span class="hidden xl:inline">Облака</span>
+    </button>
+
+    <button
+      type="button"
+      class="globe-pill"
+      [class.is-active]="autoRotate()"
+      (click)="autoRotate.set(!autoRotate())"
+      title="Автовращение"
+    >
+      🔄 <span class="hidden xl:inline">{{ autoRotate() ? 'Вращение' : 'Пауза' }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="globe-pill"
+      [class.is-active]="arcsMode() !== 'off'"
+      (click)="cycleArcsMode()"
+      title="Переключить режим дуг: связи / маршрут / выкл"
+    >
+      ✈️ {{ arcsMode() === 'links' ? 'Связи' : arcsMode() === 'route' ? 'Маршрут' : 'Выкл' }}
+    </button>
+
+    <button
+      type="button"
+      class="globe-pill"
+      [class.is-active]="demoMode()"
+      (click)="demoMode.set(!demoMode())"
+      title="Показать или скрыть тестовые демо-точки Lab"
+    >
+      🧪 Демо
+    </button>
+
+    @if (canPost()) {
+      <button
+        type="button"
+        class="globe-pill"
+        [class.is-accent]="dropCreateMode()"
+        (click)="toggleDropCreate()"
+        title="Кликните на любую точку Земли, чтобы создать заметку с координатами"
+      >
+        📍 {{ dropCreateMode() ? 'Клик на Землю' : 'Точка' }}
+      </button>
+    }
+
+    <button type="button" class="globe-pill" (click)="resetView()" title="Сбросить камеру">
+      🎯
+    </button>
+
+    <button
+      type="button"
+      class="globe-pill"
+      [class.is-active]="sidebarOpen()"
+      (click)="sidebarOpen.set(!sidebarOpen())"
+      title="Список заметок на глобусе"
+    >
+      📋 {{ realPins().length }}
+    </button>
+
+    <span class="globe-fps" title="Кадров в секунду (рендер вне NgZone)">
+      <span class="globe-fps__dot" [class.is-fast]="fps() >= 50"></span>
+      {{ fps() }} FPS
+    </span>
+  </div>
+
+  <!-- Active pick-mode banner -->
+  @if (isPickMode()) {
+    <div class="globe-pick-banner">
+      @if (assigningNote(); as target) {
+        <span>📍 Кликните по глобусу, чтобы привязать «{{ target.title || target.actorName }}»</span>
+      } @else {
+        <span>📍 Кликните в любую точку мультяшной Земли, чтобы создать заметку с координатами</span>
+      }
+      <button type="button" class="globe-pill" (click)="cancelPickMode()">Отмена</button>
+    </div>
+  }
+
+  <!-- Left collapsible sidebar -->
+  @if (sidebarOpen()) {
+    <app-globe-sidebar
+      [pins]="visiblePins()"
+      [realGeoCount]="realPins().length"
+      [unplacedNotes]="unplacedNotes()"
+      [activePinId]="activePinId()"
+      [assigningNoteId]="assigningNote()?.id ?? null"
+      [demoMode]="demoMode()"
+      [canPost]="canPost()"
+      [isDark]="activeTheme().isDark"
+      (selectPin)="selectPin($event)"
+      (startAssign)="startAssigning($event)"
+      (cancelAssign)="cancelPickMode()"
+      (toggleDemo)="demoMode.set(!demoMode())"
+      (startCreateOnGlobe)="toggleDropCreate()"
+      (closeSidebar)="sidebarOpen.set(false)"
+    />
+  }
+
+  <!-- Right selected note detail card -->
+  @if (selectedPin(); as active) {
+    <app-globe-note-detail
+      [pin]="active"
+      [totalPins]="visiblePins().length"
+      [canPost]="canPost()"
+      [isDark]="activeTheme().isDark"
+      (prev)="stepPin(-1)"
+      (next)="stepPin(1)"
+      (closed)="activePinId.set(null)"
+      (inspectNote)="inspectNote.emit($event)"
+      (editNote)="editNote.emit($event)"
+      (relocateNote)="startAssigning($event)"
+      (clearGeo)="onClearGeo($event)"
+    />
+  }
+
+  <!-- Lightweight hover tooltip -->
+  @if (hoveredTooltip(); as tip) {
+    <div
+      class="globe-tooltip"
+      [class.globe-panel--dark]="activeTheme().isDark"
+      [style.left.px]="tip.x"
+      [style.top.px]="tip.y - 18"
+    >
+      <div class="flex items-center gap-1.5 text-[10px] font-bold">
+        <span>{{ tip.pin.emoji }}</span>
+        <span class="truncate">{{ tip.pin.placeLabel }}</span>
+      </div>
+      <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug opacity-90">{{ tip.pin.title }}</p>
+    </div>
+  } @else {
+    @if (hoveredCountry(); as ctip) {
+      <div
+        class="globe-tooltip"
+        [class.globe-panel--dark]="activeTheme().isDark"
+        [style.left.px]="ctip.x"
+        [style.top.px]="ctip.y - 14"
+      >
+        <div class="flex items-center gap-1.5 text-[11px] font-bold">
+          <span>{{ ctip.country.flag }}</span>
+          <span>{{ ctip.country.name }}</span>
+          @if (ctip.notesCount > 0) {
+            <span class="globe-chip-mini">{{ ctip.notesCount }}</span>
+          }
+        </div>
+      </div>
+    }
+  }
+
+  <!-- Bottom hint pill -->
+  <div class="globe-hint" [class.globe-panel--dark]="activeTheme().isDark">
+    <span>ЛКМ / Свайп — вращение</span>
+    <span aria-hidden="true">•</span>
+    <span>Колесо — масштаб</span>
+    <span aria-hidden="true">•</span>
+    <span>Клик по пину — заметка</span>
+  </div>
+</div>

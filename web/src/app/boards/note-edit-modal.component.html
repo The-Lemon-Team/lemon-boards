@@ -160,6 +160,10 @@
         />
       </section>
 
+      <section>
+        <app-note-geo-picker [geo]="geo()" (geoChange)="geo.set($event)" />
+      </section>
+
       @if (style() === 'CALENDAR') {
         <label class="nm-check nm-check--warm">
           <span class="text-[12px]" aria-hidden="true">📅</span>

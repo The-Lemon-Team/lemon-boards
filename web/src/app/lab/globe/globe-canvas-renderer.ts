@@ -1,0 +1,949 @@
+import {
+  ProjectedPoint,
+  Vec3,
+  latLonToVec3,
+  projectVec3,
+  slerpVec3,
+} from './globe-math.utils';
+import { GlobeArcPair, GlobePinItem } from './globe-notes.utils';
+import { GlobeThemePalette } from './globe-themes';
+import {
+  BACKDROP_STARS,
+  CARTOON_BIOME_PATCHES,
+  CARTOON_CLOUDS,
+  CARTOON_CONTINENTS,
+  CARTOON_LANDMARKS,
+} from './globe-world-data';
+import { CARTOON_COUNTRIES } from './globe-countries-data';
+
+export interface ProjectedGlobePin {
+  pin: GlobePinItem;
+  x: number;
+  y: number;
+  baseX: number;
+  baseY: number;
+  z: number;
+  radius: number;
+}
+
+interface ArcPolyline {
+  points: Array<{ x: number; y: number }>;
+}
+
+interface PreparedArc {
+  color: string;
+  dashed: boolean;
+  backPolylines: ArcPolyline[];
+  frontPolylines: ArcPolyline[];
+  pulsePoint: { x: number; y: number; layer: 'back' | 'front' } | null;
+}
+
+export interface GlobeRenderState {
+  width: number;
+  height: number;
+  dpr: number;
+  cx: number;
+  cy: number;
+  radius: number;
+  rotLon: number;
+  rotLat: number;
+  now: number;
+  theme: GlobeThemePalette;
+  showClouds: boolean;
+  showGraticule: boolean;
+  showCountries: boolean;
+  pins: readonly GlobePinItem[];
+  arcs: readonly GlobeArcPair[];
+  activePinId: string | null;
+  hoveredPinId: string | null;
+  hoveredCountryId: string | null;
+  activeCountryId: string | null;
+  noteCountryIds: ReadonlySet<string>;
+  pickHover: { sx: number; sy: number; lat: number; lon: number } | null;
+}
+
+/** Pure Canvas2D 60 FPS cartoon Earth renderer (runs outside Angular NgZone). */
+export class GlobeCanvasRenderer {
+  private readonly pinVecCache = new Map<string, Vec3>();
+
+  draw(ctx: CanvasRenderingContext2D, state: GlobeRenderState): ProjectedGlobePin[] {
+    const { width, height, dpr, cx, cy, radius, rotLon, rotLat, now, theme } = state;
+    const cosY = Math.cos(rotLon);
+    const sinY = Math.sin(rotLon);
+    const cosX = Math.cos(rotLat);
+    const sinX = Math.sin(rotLat);
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    this.drawSkyBackdrop(ctx, width, height, cx, cy, radius, now, theme);
+    this.drawAtmosphereHalo(ctx, cx, cy, radius, theme);
+
+    const preparedArcs = state.arcs.length > 0 ? this.prepareArcs(state, cosY, sinY, cosX, sinX) : [];
+    if (preparedArcs.length > 0) {
+      this.drawArcsPass(ctx, preparedArcs, 'back');
+    }
+
+    this.drawOceanBase(ctx, cx, cy, radius, theme);
+
+    // Clipped surface layers inside the cartoon Earth sphere
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (state.showGraticule) {
+      this.drawGraticule(ctx, cx, cy, radius, cosY, sinY, cosX, sinX, theme);
+    }
+    this.drawContinentsAndCountries(ctx, state, cosY, sinY, cosX, sinX);
+    this.drawLandmarks(ctx, cx, cy, radius, cosY, sinY, cosX, sinX, now, theme);
+    if (state.showCountries) {
+      this.drawCountryLabels(ctx, state, cosY, sinY, cosX, sinX);
+    }
+    if (state.showClouds) {
+      this.drawClouds(ctx, cx, cy, radius, cosY, sinY, cosX, sinX, now, theme);
+    }
+    this.drawCelShading(ctx, cx, cy, radius, theme);
+    ctx.restore();
+
+    // Crisp cartoon outline around the globe
+    ctx.strokeStyle = theme.oceanRimStroke;
+    ctx.lineWidth = Math.max(2.2, radius * 0.012);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Front-hemisphere arcs drawn over the globe surface
+    if (preparedArcs.length > 0) {
+      this.drawArcsPass(ctx, preparedArcs, 'front');
+    }
+
+    // Pin-drop crosshair preview when placing/creating a note on the globe
+    if (state.pickHover) {
+      this.drawPickPreview(ctx, state.pickHover, theme, now);
+    }
+
+    // Cartoon map pins for board notes
+    const projected = this.drawPins(ctx, state, cosY, sinY, cosX, sinX);
+
+    ctx.restore();
+    return projected;
+  }
+
+  private getPinVec(pin: GlobePinItem): Vec3 {
+    const key = `${pin.lat.toFixed(4)}:${pin.lon.toFixed(4)}`;
+    let vec = this.pinVecCache.get(key);
+    if (!vec) {
+      vec = latLonToVec3(pin.lat, pin.lon);
+      if (this.pinVecCache.size > 500) this.pinVecCache.clear();
+      this.pinVecCache.set(key, vec);
+    }
+    return vec;
+  }
+
+  private drawSkyBackdrop(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    cx: number,
+    cy: number,
+    r: number,
+    now: number,
+    theme: GlobeThemePalette,
+  ): void {
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, theme.bgStops[0]);
+    bg.addColorStop(0.55, theme.bgStops[1]);
+    bg.addColorStop(1, theme.bgStops[2]);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle twinkling cartoon stars
+    ctx.fillStyle = theme.starColor;
+    for (const star of BACKDROP_STARS) {
+      const sx = star.xFrac * w;
+      const sy = star.yFrac * h;
+      const dist = Math.hypot(sx - cx, sy - cy);
+      if (dist < r * 1.08) continue;
+      const twinkle = 0.45 + 0.55 * Math.sin(now * 0.002 + star.phase);
+      ctx.globalAlpha = twinkle;
+      if (star.sparkle) {
+        const s = star.size * 2.1;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - s);
+        ctx.quadraticCurveTo(sx, sy, sx + s, sy);
+        ctx.quadraticCurveTo(sx, sy, sx, sy + s);
+        ctx.quadraticCurveTo(sx, sy, sx - s, sy);
+        ctx.quadraticCurveTo(sx, sy, sx, sy - s);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx, sy, star.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Playful tiny orbiting lemon-moon outside the Earth
+    const orbitAngle = now * 0.00022 - 0.6;
+    const moonX = cx + Math.cos(orbitAngle) * r * 1.32;
+    const moonY = cy + Math.sin(orbitAngle) * r * 0.52 - r * 0.28;
+    const moonR = Math.max(9, Math.min(18, r * 0.072));
+    ctx.save();
+    ctx.fillStyle = theme.moonFill;
+    ctx.strokeStyle = theme.oceanRimStroke;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = theme.moonCrater;
+    ctx.beginPath();
+    ctx.arc(moonX - moonR * 0.28, moonY - moonR * 0.16, moonR * 0.22, 0, Math.PI * 2);
+    ctx.arc(moonX + moonR * 0.3, moonY + moonR * 0.24, moonR * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawAtmosphereHalo(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    theme: GlobeThemePalette,
+  ): void {
+    const halo = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.24);
+    halo.addColorStop(0, theme.haloInner);
+    halo.addColorStop(1, theme.haloOuter);
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.24, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawOceanBase(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    theme: GlobeThemePalette,
+  ): void {
+    const grad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.32, r * 0.08, cx, cy, r);
+    grad.addColorStop(0, theme.oceanStops[0]);
+    grad.addColorStop(0.58, theme.oceanStops[1]);
+    grad.addColorStop(1, theme.oceanStops[2]);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawCelShading(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    theme: GlobeThemePalette,
+  ): void {
+    // Bottom-right curved cartoon shadow crescent
+    ctx.save();
+    ctx.fillStyle = theme.oceanShadow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.arc(cx - r * 0.22, cy - r * 0.18, r * 0.98, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+
+    // Top-left glossy cartoon highlight crescent
+    ctx.fillStyle = theme.oceanSpecular;
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.36, cy - r * 0.38, r * 0.24, r * 0.11, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawGraticule(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+    theme: GlobeThemePalette,
+  ): void {
+    ctx.save();
+    ctx.strokeStyle = theme.graticuleColor;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 6]);
+
+    for (let lat = -60; lat <= 60; lat += 30) {
+      ctx.beginPath();
+      let started = false;
+      for (let lon = -180; lon <= 180; lon += 8) {
+        const p = projectVec3(latLonToVec3(lat, lon), cx, cy, r, cosY, sinY, cosX, sinX);
+        if (p.z > 0) {
+          if (!started) {
+            ctx.moveTo(p.x, p.y);
+            started = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        } else {
+          started = false;
+        }
+      }
+      ctx.stroke();
+    }
+
+    for (let lon = -180; lon < 180; lon += 30) {
+      ctx.beginPath();
+      let started = false;
+      for (let lat = -84; lat <= 84; lat += 8) {
+        const p = projectVec3(latLonToVec3(lat, lon), cx, cy, r, cosY, sinY, cosX, sinX);
+        if (p.z > 0) {
+          if (!started) {
+            ctx.moveTo(p.x, p.y);
+            started = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        } else {
+          started = false;
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private appendSpherePolygonSubpath(
+    ctx: CanvasRenderingContext2D,
+    vectors: readonly Vec3[],
+    cx: number,
+    cy: number,
+    r: number,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+  ): ProjectedPoint[] | null {
+    let anyFront = false;
+    const pts: ProjectedPoint[] = new Array(vectors.length);
+    for (let i = 0; i < vectors.length; i++) {
+      const p = projectVec3(vectors[i], cx, cy, r, cosY, sinY, cosX, sinX);
+      if (p.z > -0.02) anyFront = true;
+      pts[i] = p;
+    }
+    if (!anyFront) return null;
+
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      let px = p.x;
+      let py = p.y;
+      if (p.z < 0) {
+        const len = Math.hypot(p.nx, p.ny) || 1;
+        px = cx + (p.nx / len) * (r + 1.5);
+        py = cy + (p.ny / len) * (r + 1.5);
+      }
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    return pts;
+  }
+
+  private drawContinentsAndCountries(
+    ctx: CanvasRenderingContext2D,
+    state: GlobeRenderState,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+  ): void {
+    const { cx, cy, radius: r, theme } = state;
+    const visibleContinents: Array<{ biome: (typeof CARTOON_CONTINENTS)[number]['biome']; pts: ProjectedPoint[] }> = [];
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // 1. Base continents with warm coastal beach halo
+    for (const cont of CARTOON_CONTINENTS) {
+      ctx.beginPath();
+      const pts = this.appendSpherePolygonSubpath(ctx, cont.vectors, cx, cy, r, cosY, sinY, cosX, sinX);
+      if (!pts) continue;
+      visibleContinents.push({ biome: cont.biome, pts });
+
+      ctx.strokeStyle = theme.coastGlow;
+      ctx.lineWidth = Math.max(4, r * 0.026);
+      ctx.stroke();
+
+      ctx.fillStyle = theme.biomes[cont.biome];
+      ctx.fill();
+    }
+
+    // 2. Clip strictly to continent silhouettes so country fills/borders never bleed into the ocean
+    if (visibleContinents.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      for (const cont of CARTOON_CONTINENTS) {
+        this.appendSpherePolygonSubpath(ctx, cont.vectors, cx, cy, r, cosY, sinY, cosX, sinX);
+      }
+      ctx.clip();
+
+      if (state.showCountries) {
+        this.drawCountriesInsideLand(ctx, state, cosY, sinY, cosX, sinX);
+      } else {
+        this.drawBiomePatches(ctx, cx, cy, r, cosY, sinY, cosX, sinX, theme);
+      }
+      ctx.restore();
+    }
+
+    // 3. Crisp cartoon outer coastline on top of country fills
+    ctx.strokeStyle = theme.coastStroke;
+    ctx.lineWidth = Math.max(1.5, r * 0.0085);
+    for (const { pts } of visibleContinents) {
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= pts.length; i++) {
+        const p = pts[i % pts.length];
+        if (p.z > 0.02) {
+          if (!started) {
+            ctx.moveTo(p.x, p.y);
+            started = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        } else {
+          started = false;
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawCountriesInsideLand(
+    ctx: CanvasRenderingContext2D,
+    state: GlobeRenderState,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+  ): void {
+    const { cx, cy, radius: r, theme, hoveredCountryId, activeCountryId, noteCountryIds } = state;
+
+    for (const country of CARTOON_COUNTRIES) {
+      ctx.beginPath();
+      const pts = this.appendSpherePolygonSubpath(ctx, country.vectors, cx, cy, r, cosY, sinY, cosX, sinX);
+      if (!pts) continue;
+
+      const isActive = country.id === activeCountryId;
+      const isHovered = country.id === hoveredCountryId;
+      const hasNotes = noteCountryIds.has(country.id);
+
+      // Distinct cartoon country tint
+      ctx.fillStyle = theme.countryPalette[country.colorIndex % theme.countryPalette.length];
+      ctx.fill();
+
+      // Highlight countries containing notes, hovered, or selected
+      if (isActive) {
+        ctx.fillStyle = theme.countryActiveFill;
+        ctx.fill();
+      } else if (isHovered) {
+        ctx.fillStyle = theme.countryHoverFill;
+        ctx.fill();
+      } else if (hasNotes) {
+        ctx.fillStyle = theme.countryNoteFill;
+        ctx.fill();
+      }
+
+      // Internal cartoon border
+      ctx.save();
+      ctx.strokeStyle = isActive || isHovered ? theme.countryActiveBorder : theme.countryBorder;
+      ctx.lineWidth = isActive ? 2.1 : isHovered ? 1.7 : 1.05;
+      ctx.setLineDash(isActive || isHovered ? [] : [4, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawCountryLabels(
+    ctx: CanvasRenderingContext2D,
+    state: GlobeRenderState,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+  ): void {
+    const { cx, cy, radius: r, theme, hoveredCountryId, activeCountryId, noteCountryIds } = state;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const country of CARTOON_COUNTRIES) {
+      const isHighlighted =
+        country.id === hoveredCountryId ||
+        country.id === activeCountryId ||
+        noteCountryIds.has(country.id);
+      if (!isHighlighted) continue;
+
+      const p = projectVec3(country.centerVec, cx, cy, r, cosY, sinY, cosX, sinX);
+      if (p.z < 0.25) continue;
+
+      const isFocus = country.id === hoveredCountryId || country.id === activeCountryId;
+      ctx.font = `${isFocus ? 800 : 700} ${isFocus ? 11 : 10}px Inter, system-ui, sans-serif`;
+      ctx.globalAlpha = Math.min(1, (p.z - 0.22) / 0.3);
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = theme.countryLabelHalo;
+      ctx.strokeText(country.name, p.x, p.y);
+      ctx.fillStyle = theme.countryLabelInk;
+      ctx.fillText(country.name, p.x, p.y);
+    }
+    ctx.restore();
+  }
+
+  private drawBiomePatches(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+    theme: GlobeThemePalette,
+  ): void {
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    for (const patch of CARTOON_BIOME_PATCHES) {
+      ctx.beginPath();
+      const pts = this.appendSpherePolygonSubpath(ctx, patch.vectors, cx, cy, r, cosY, sinY, cosX, sinX);
+      if (!pts) continue;
+      ctx.fillStyle = theme.biomes[patch.biome];
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawLandmarks(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+    now: number,
+    theme: GlobeThemePalette,
+  ): void {
+    const unit = Math.max(5.5, r * 0.036);
+    ctx.save();
+    for (const lm of CARTOON_LANDMARKS) {
+      const p = projectVec3(lm.vec, cx, cy, r, cosY, sinY, cosX, sinX);
+      if (p.z < 0.24) continue;
+      const vis = Math.min(1, (p.z - 0.24) / 0.35);
+      const s = unit * lm.scale * (0.72 + 0.28 * p.z);
+      ctx.globalAlpha = vis;
+
+      if (lm.kind === 'mountain') {
+        // Cartoon triangle peak + white snow cap
+        ctx.fillStyle = theme.mountainRock;
+        ctx.strokeStyle = theme.coastStroke;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - s * 0.95);
+        ctx.lineTo(p.x + s * 0.85, p.y + s * 0.35);
+        ctx.lineTo(p.x - s * 0.85, p.y + s * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = theme.mountainSnow;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - s * 0.95);
+        ctx.lineTo(p.x + s * 0.34, p.y - s * 0.42);
+        ctx.lineTo(p.x + s * 0.08, p.y - s * 0.52);
+        ctx.lineTo(p.x - s * 0.12, p.y - s * 0.38);
+        ctx.lineTo(p.x - s * 0.34, p.y - s * 0.44);
+        ctx.closePath();
+        ctx.fill();
+      } else if (lm.kind === 'tree') {
+        ctx.fillStyle = theme.treeTrunk;
+        ctx.fillRect(p.x - s * 0.14, p.y - s * 0.05, s * 0.28, s * 0.45);
+        ctx.fillStyle = theme.treeCrown;
+        ctx.strokeStyle = theme.coastStroke;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - s * 0.28, s * 0.46, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Gentle cartoon ocean wave ripple
+        const drift = Math.sin(now * 0.002 + lm.vec.x * 8) * 2.5;
+        ctx.strokeStyle = theme.waveColor;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - s * 0.7 + drift, p.y);
+        ctx.quadraticCurveTo(p.x - s * 0.35 + drift, p.y - s * 0.28, p.x + drift, p.y);
+        ctx.quadraticCurveTo(p.x + s * 0.35 + drift, p.y + s * 0.28, p.x + s * 0.7 + drift, p.y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawClouds(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+    now: number,
+    theme: GlobeThemePalette,
+  ): void {
+    const scaleFactor = Math.max(0.65, r / 240);
+    ctx.save();
+    for (const cloud of CARTOON_CLOUDS) {
+      const driftingLon = ((cloud.lon + now * cloud.speed) % 360) - 180;
+      const baseVec = latLonToVec3(cloud.lat, driftingLon);
+      const shadowP = projectVec3(baseVec, cx, cy, r, cosY, sinY, cosX, sinX);
+      if (shadowP.z < 0.12) continue;
+
+      const elevVec = { x: baseVec.x * 1.045, y: baseVec.y * 1.045, z: baseVec.z * 1.045 };
+      const cloudP = projectVec3(elevVec, cx, cy, r, cosY, sinY, cosX, sinX);
+      const alpha = Math.min(1, (shadowP.z - 0.12) / 0.35);
+      const s = cloud.size * scaleFactor * (0.75 + 0.25 * shadowP.z);
+
+      // Soft shadow on surface
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = theme.cloudShadow;
+      ctx.beginPath();
+      for (const puff of cloud.puffs) {
+        ctx.moveTo(shadowP.x + puff.dx * s + puff.r * s, shadowP.y + puff.dy * s + 4 * s);
+        ctx.arc(shadowP.x + puff.dx * s, shadowP.y + puff.dy * s + 4 * s, puff.r * s, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      // Fluffy white cartoon cloud puffs
+      ctx.fillStyle = theme.cloudFill;
+      ctx.beginPath();
+      for (const puff of cloud.puffs) {
+        ctx.moveTo(cloudP.x + puff.dx * s + puff.r * s, cloudP.y + puff.dy * s);
+        ctx.arc(cloudP.x + puff.dx * s, cloudP.y + puff.dy * s, puff.r * s, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private prepareArcs(
+    state: GlobeRenderState,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+  ): PreparedArc[] {
+    const { cx, cy, radius, now, theme } = state;
+    const pulsePhase = (now * 0.00038) % 1;
+    const steps = 48;
+    const out: PreparedArc[] = [];
+
+    for (const arc of state.arcs) {
+      const v1 = this.getPinVec(arc.from);
+      const v2 = this.getPinVec(arc.to);
+      const pStart = projectVec3(v1, cx, cy, radius, cosY, sinY, cosX, sinX);
+      const pEnd = projectVec3(v2, cx, cy, radius, cosY, sinY, cosX, sinX);
+
+      // Hide arcs when both endpoints are behind the Earth so orphan loops never poke out
+      if (pStart.z <= 0.02 && pEnd.z <= 0.02) continue;
+
+      const dot = Math.max(-1, Math.min(1, v1.x * v2.x + v1.y * v2.y + v1.z * v2.z));
+      const omega = Math.acos(dot);
+      const lift = 0.09 + (omega / Math.PI) * 0.16;
+
+      const sampled: ProjectedPoint[] = new Array(steps + 1);
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const interp = slerpVec3(v1, v2, t);
+        const elevation = 1 + Math.sin(t * Math.PI) * lift;
+        sampled[s] = projectVec3(
+          { x: interp.x * elevation, y: interp.y * elevation, z: interp.z * elevation },
+          cx,
+          cy,
+          radius,
+          cosY,
+          sinY,
+          cosX,
+          sinX,
+        );
+      }
+
+      const backPolylines: ArcPolyline[] = [];
+      const frontPolylines: ArcPolyline[] = [];
+      let currentLayer: 'back' | 'front' = sampled[0].z >= 0 ? 'front' : 'back';
+      let currentPts: Array<{ x: number; y: number }> = [{ x: sampled[0].x, y: sampled[0].y }];
+
+      for (let i = 1; i < sampled.length; i++) {
+        const prev = sampled[i - 1];
+        const curr = sampled[i];
+        const nextLayer: 'back' | 'front' = curr.z >= 0 ? 'front' : 'back';
+        if (nextLayer === currentLayer) {
+          currentPts.push({ x: curr.x, y: curr.y });
+        } else {
+          // Exact z = 0 crossing so front and back segments join seamlessly around the limb
+          const alpha = prev.z / (prev.z - curr.z);
+          const cross = {
+            x: prev.x + (curr.x - prev.x) * alpha,
+            y: prev.y + (curr.y - prev.y) * alpha,
+          };
+          currentPts.push(cross);
+          (currentLayer === 'front' ? frontPolylines : backPolylines).push({ points: currentPts });
+          currentLayer = nextLayer;
+          currentPts = [cross, { x: curr.x, y: curr.y }];
+        }
+      }
+      if (currentPts.length >= 2) {
+        (currentLayer === 'front' ? frontPolylines : backPolylines).push({ points: currentPts });
+      }
+
+      const pulseVec = slerpVec3(v1, v2, pulsePhase);
+      const pulseElev = 1 + Math.sin(pulsePhase * Math.PI) * lift;
+      const pPulse = projectVec3(
+        { x: pulseVec.x * pulseElev, y: pulseVec.y * pulseElev, z: pulseVec.z * pulseElev },
+        cx,
+        cy,
+        radius,
+        cosY,
+        sinY,
+        cosX,
+        sinX,
+      );
+
+      out.push({
+        color: arc.color || theme.arcFallback,
+        dashed: arc.dashed,
+        backPolylines,
+        frontPolylines,
+        pulsePoint: { x: pPulse.x, y: pPulse.y, layer: pPulse.z >= 0 ? 'front' : 'back' },
+      });
+    }
+    return out;
+  }
+
+  private drawArcsPass(
+    ctx: CanvasRenderingContext2D,
+    arcs: readonly PreparedArc[],
+    layer: 'back' | 'front',
+  ): void {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const arc of arcs) {
+      const polylines = layer === 'front' ? arc.frontPolylines : arc.backPolylines;
+      if (polylines.length > 0) {
+        ctx.strokeStyle = arc.color;
+        ctx.globalAlpha = layer === 'front' ? 0.7 : 0.44;
+        ctx.lineWidth = arc.dashed ? 2 : 1.85;
+        ctx.setLineDash(arc.dashed ? [6, 5] : []);
+        ctx.beginPath();
+        for (const poly of polylines) {
+          ctx.moveTo(poly.points[0].x, poly.points[0].y);
+          for (let i = 1; i < poly.points.length; i++) {
+            ctx.lineTo(poly.points[i].x, poly.points[i].y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      if (arc.pulsePoint && arc.pulsePoint.layer === layer) {
+        ctx.setLineDash([]);
+        ctx.globalAlpha = layer === 'front' ? 1 : 0.72;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = arc.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(arc.pulsePoint.x, arc.pulsePoint.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawPickPreview(
+    ctx: CanvasRenderingContext2D,
+    pick: { sx: number; sy: number; lat: number; lon: number },
+    theme: GlobeThemePalette,
+    now: number,
+  ): void {
+    const pulse = (now * 0.0025) % 1;
+    ctx.save();
+    ctx.strokeStyle = theme.arcFallback;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.9 - pulse * 0.6;
+    ctx.beginPath();
+    ctx.arc(pick.sx, pick.sy, 8 + pulse * 14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(pick.sx, pick.sy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawPins(
+    ctx: CanvasRenderingContext2D,
+    state: GlobeRenderState,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+  ): ProjectedGlobePin[] {
+    const { cx, cy, radius, now, theme, activePinId, hoveredPinId } = state;
+    const rawVisible: Array<{
+      pin: GlobePinItem;
+      base: ProjectedPoint;
+      headX: number;
+      headY: number;
+      isActive: boolean;
+      isHovered: boolean;
+    }> = [];
+
+    const pulse = (now * 0.0018) % 1;
+    for (const pin of state.pins) {
+      const vec = this.getPinVec(pin);
+      const base = projectVec3(vec, cx, cy, radius, cosY, sinY, cosX, sinX);
+      if (base.z <= 0.04) continue;
+
+      const isActive = pin.id === activePinId;
+      const isHovered = pin.id === hoveredPinId;
+      const bounce = isActive ? Math.abs(Math.sin(now * 0.0045)) * 5 : isHovered ? 3 : 0;
+      // Cartoon pin rises radially outward from the globe + slightly upward
+      const stem = (isActive ? 22 : isHovered ? 19 : 16) + bounce;
+      const headX = base.x + base.nx * stem * 0.55;
+      const headY = base.y + base.ny * stem * 0.55 - stem * 0.62;
+      rawVisible.push({ pin, base, headX, headY, isActive, isHovered });
+    }
+
+    // Painter's sort: back-to-front, with hovered & active always on top
+    rawVisible.sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? 1 : -1;
+      if (a.isHovered !== b.isHovered) return a.isHovered ? 1 : -1;
+      return a.base.z - b.base.z;
+    });
+
+    const projected: ProjectedGlobePin[] = [];
+    ctx.save();
+    for (const item of rawVisible) {
+      const { pin, base, headX, headY, isActive, isHovered } = item;
+      const headR = isActive ? 15 : isHovered ? 13.5 : 11.5;
+
+      projected.push({
+        pin,
+        x: headX,
+        y: headY,
+        baseX: base.x,
+        baseY: base.y,
+        z: base.z,
+        radius: headR + 6,
+      });
+
+      // Pulsing cartoon ripple at pin anchor on the globe surface
+      if (isActive || isHovered) {
+        ctx.strokeStyle = pin.color;
+        ctx.lineWidth = isActive ? 2.2 : 1.5;
+        ctx.globalAlpha = (1 - pulse) * 0.85;
+        ctx.beginPath();
+        ctx.arc(base.x, base.y, 4 + pulse * (isActive ? 22 : 14), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Ground shadow dot
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(base.x, base.y, 4.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pin stem
+      ctx.strokeStyle = theme.oceanRimStroke;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(base.x, base.y);
+      ctx.lineTo(headX, headY);
+      ctx.stroke();
+
+      // Cartoon lollipop pin head
+      ctx.fillStyle = isActive ? '#ffffff' : pin.accentBg;
+      ctx.strokeStyle = pin.color;
+      ctx.lineWidth = isActive ? 3.2 : 2.5;
+      ctx.beginPath();
+      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Outer ink ring for crisp cartoon look
+      ctx.strokeStyle = theme.oceanRimStroke;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(headX, headY, headR + 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Emoji / icon inside pin head
+      ctx.font = `${isActive ? 14 : 12}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pin.emoji, headX, headY + 0.5);
+
+      // Pill badge for active or hovered pin
+      if (isActive || isHovered) {
+        this.drawPinLabel(ctx, headX, headY - headR - 14, pin.placeLabel, theme);
+      }
+    }
+    ctx.restore();
+    return projected;
+  }
+
+  private drawPinLabel(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    text: string,
+    theme: GlobeThemePalette,
+  ): void {
+    ctx.save();
+    ctx.font = '700 11px Inter, system-ui, sans-serif';
+    const label = text.length > 24 ? `${text.slice(0, 23)}…` : text;
+    const padX = 8;
+    const tw = ctx.measureText(label).width;
+    const boxW = tw + padX * 2;
+    const boxH = 22;
+    const rx = x - boxW / 2;
+    const ry = y - boxH / 2;
+
+    ctx.fillStyle = theme.labelBg;
+    ctx.strokeStyle = theme.labelBorder;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, boxW, boxH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = theme.labelInk;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
+  }
+}

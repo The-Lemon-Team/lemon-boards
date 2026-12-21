@@ -53,6 +53,7 @@ import {
 import { HorizontalDayTimeService } from '../../core/horizontal-daytime.service';
 import { ToastService } from '../../core/toast.service';
 import { QuestsBoardStore } from '../../quests/quests-board.store';
+import type { GlobeAssignGeoRequest, GlobeCreateNoteRequest } from '../../lab/globe/board-globe-view.component';
 
 @Component({
   selector: 'app-board-workspace-page',
@@ -565,7 +566,9 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     persistBoardViewMode(mode, board?.slug);
     this.composerPoint.set(null);
     this.replyingNote.set(null);
-    if (mode === 'board' || mode === 'horizontal' || mode === 'desktop') void this.store.ensureAllNotesLoaded();
+    if (mode === 'board' || mode === 'horizontal' || mode === 'desktop' || mode === 'globe') {
+      void this.store.ensureAllNotesLoaded();
+    }
     if (mode === 'board') {
       this.store.setCollectionFilter(null);
       this.stage()?.resetBoardView();
@@ -784,9 +787,28 @@ export class BoardWorkspacePage implements OnInit, OnDestroy {
     void this.store.saveDesktopConfig({ hideNotes: true, pinnedNoteIds: nextPinned });
   }
 
+  onGlobeCreateNote(req: GlobeCreateNoteRequest): void {
+    const board = this.store.board();
+    if (!board) return;
+    const slot = findSmartSlotForNewNote(board.width, board.height, this.store.visibleNotes(), 'MESSAGE');
+    this.openComposer(
+      { ...EMPTY_PREFILL, geo: req.geo },
+      { ...slot, clientX: req.clientX, clientY: req.clientY },
+    );
+  }
+
+  async onGlobeAssignGeo(req: GlobeAssignGeoRequest): Promise<void> {
+    const ok = await this.store.updateNote(req.note.id, { geo: req.geo });
+    if (ok) {
+      this.toast.success(req.geo ? '🌍 Координаты заметки сохранены на глобусе' : 'Координаты убраны с заметки');
+    }
+  }
+
   focusNote(note: BoardNoteView): void {
     this.focusedNoteId.set(note.id);
-    if (this.viewMode() !== 'board') {
+    if (this.viewMode() === 'globe' && note.geo) {
+      this.stage()?.flyGlobeToNote(note);
+    } else if (this.viewMode() !== 'board') {
       this.openInspectModal({ notes: [note], initialIndex: 0, title: note.title || note.actorName, subtitle: `${note.dateKey} · ${note.time}` });
     } else {
       this.stage()?.centerCanvasOnNote(note);

@@ -1,5 +1,6 @@
 @import '@lemon/themes/tokens.css';
 @import '@lemon/themes/surfaces.css';
+@import './app/lab/globe/globe-lab.css';
 
 @tailwind base;
 @tailwind components;

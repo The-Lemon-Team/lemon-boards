@@ -142,6 +142,20 @@
       [initialDateKey]="questInitialDateKey()"
     />
   }
+} @else if (viewMode() === 'globe') {
+  @defer (when viewMode() === 'globe') {
+    <app-board-globe-view
+      #globeRef
+      [board]="board()"
+      [notes]="visibleNotes()"
+      [isDarkBoard]="boardStyle()?.isDark ?? board().style.isDark"
+      [canPost]="canPost()"
+      (createNoteAtGeo)="globeCreateNote.emit($event)"
+      (assignNoteGeo)="globeAssignGeo.emit($event)"
+      (inspectNote)="openNoteInspect.emit($event)"
+      (editNote)="edit.emit($event)"
+    />
+  }
 } @else if (viewMode() === 'desktop') {
   @defer (when viewMode() === 'desktop') {
     <app-board-desktop-view

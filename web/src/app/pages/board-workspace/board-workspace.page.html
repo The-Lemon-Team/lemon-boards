@@ -29,6 +29,7 @@
       [class.board-fullscreen--horizontal]="viewMode() === 'horizontal'"
       [class.board-fullscreen--diary]="viewMode() === 'diary'"
       [class.board-fullscreen--desktop]="viewMode() === 'desktop'"
+      [class.board-fullscreen--globe]="viewMode() === 'globe'"
       [class.board-fullscreen--header-compact]="headerCompact()"
       [class.board-fullscreen--chrome-hidden]="chromeHidden()"
       [class.board-fullscreen--no-animations]="viewMode() === 'horizontal' && !dayTime.showRays()"
@@ -113,6 +114,8 @@
         (uploadBoardFiles)="onUploadBoardFiles($event)"
         (updateBoardAttachment)="onUpdateBoardAttachment($event)"
         (removeBoardAttachment)="onRemoveBoardAttachment($event)"
+        (globeCreateNote)="onGlobeCreateNote($event)"
+        (globeAssignGeo)="onGlobeAssignGeo($event)"
       />
 
       <app-board-workspace-hud

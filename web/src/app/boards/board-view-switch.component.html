@@ -11,6 +11,9 @@
     >
       <span aria-hidden="true">{{ item.icon }}</span>
       <span>{{ item.label }}</span>
+      @if (item.lab && !compact()) {
+        <span class="board-view-switch__lab-tag">LAB</span>
+      }
     </button>
   }
 </div>

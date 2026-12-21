@@ -7,6 +7,7 @@ import {
   CreateNoteMediaInput,
   NOTE_ACCENT_TOKENS,
   NOTE_STYLES,
+  NoteGeoLocation,
   NoteStyle,
   TodoPriority,
   UpdateNoteInput,
@@ -19,6 +20,7 @@ import { extractImageFilesFromClipboard, uploadMediaBatch } from '../core/clipbo
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { ToastService } from '../core/toast.service';
 import { CloudThemedSelectComponent } from '@lemon/universe-ui';
+import { NoteGeoPickerComponent } from '../lab/globe/note-geo-picker.component';
 
 interface TodoRow {
   key: number;
@@ -31,7 +33,7 @@ interface TodoRow {
 @Component({
   selector: 'app-note-edit-modal',
   standalone: true,
-  imports: [ModalOverlayDirective, CloudThemedSelectComponent],
+  imports: [ModalOverlayDirective, CloudThemedSelectComponent, NoteGeoPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './note-edit-modal.component.html',
 })
@@ -66,6 +68,7 @@ export class NoteEditModalComponent implements OnInit {
   readonly linkTitle = signal('');
   readonly linkUrl = signal('');
   readonly eventAt = signal<string | null>(null);
+  readonly geo = signal<NoteGeoLocation | null>(null);
   readonly actorId = signal('');
   readonly media = signal<CreateNoteMediaInput[]>([]);
   readonly todoRows = signal<TodoRow[]>([]);
@@ -91,6 +94,7 @@ export class NoteEditModalComponent implements OnInit {
     this.linkTitle.set(note.linkTitle ?? '');
     this.linkUrl.set(note.linkUrl ?? '');
     this.eventAt.set(note.eventAt);
+    this.geo.set(note.geo ?? null);
     const matchedActor =
       (note.actorId && this.actors().find((a) => a.id === note.actorId)) ||
       this.actors().find((a) => a.name.toLowerCase() === (note.actorName || '').trim().toLowerCase());
@@ -233,6 +237,7 @@ export class NoteEditModalComponent implements OnInit {
       linkTitle: this.linkTitle().trim() || null,
       linkUrl: this.linkUrl().trim() || null,
       eventAt: this.style() === 'CALENDAR' ? this.eventAt() : null,
+      geo: this.geo(),
       actorId: this.actorId() || null,
       media: this.media(),
       todoItems: this.todoRows()

@@ -133,6 +133,14 @@
       <button
         type="button"
         class="nm-pill px-1.5 py-0.5 text-[9px]"
+        [class.is-active]="showGeo() || !!geo()"
+        (click)="showGeo.set(!showGeo())"
+      >
+        🌍 Точка
+      </button>
+      <button
+        type="button"
+        class="nm-pill px-1.5 py-0.5 text-[9px]"
         [disabled]="uploading()"
         (mousedown)="$event.stopPropagation()"
         (click)="$event.stopPropagation(); fileInput.click()"
@@ -223,6 +231,12 @@
           [value]="linkUrl()"
           (input)="setLinkUrl($event)"
         />
+      </div>
+    }
+
+    @if (showGeo()) {
+      <div class="mt-1.5 rounded-xl border border-black/10 bg-black/[0.02] p-1.5">
+        <app-note-geo-picker [geo]="geo()" [compact]="true" (geoChange)="geo.set($event)" />
       </div>
     }
 
