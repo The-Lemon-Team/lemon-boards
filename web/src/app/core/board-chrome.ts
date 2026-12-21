@@ -1,5 +1,3 @@
-import { WritableSignal, effect } from '@angular/core';
-
 /**
  * Header presentation of the board workspace. The header is either the full
  * three-row island (`full`) or a single compact strip (`compact`).
@@ -12,7 +10,7 @@ export type BoardHeaderLayout = 'full' | 'compact';
 
 const STORAGE_KEY = 'lemon-boards:header-layout';
 
-export function isBoardHeaderLayout(value: string | null | undefined): value is BoardHeaderLayout {
+function isBoardHeaderLayout(value: string | null | undefined): value is BoardHeaderLayout {
   return value === 'full' || value === 'compact';
 }
 
@@ -32,32 +30,4 @@ export function persistBoardHeaderLayout(layout: BoardHeaderLayout): void {
   } catch {
     // Storage can be unavailable in private mode; the in-memory signal still works.
   }
-}
-
-/** Tracks an optional DOM element height into a WritableSignal inside an injection context. */
-export function observeElementHeight(
-  resolveElement: () => HTMLElement | null | undefined,
-  heightSignal: WritableSignal<number>,
-): void {
-  effect((onCleanup) => {
-    const target = resolveElement();
-    if (!target) return;
-    let rafId = 0;
-    const measure = () => {
-      const next = Math.round(target.getBoundingClientRect().height);
-      if (next > 0 && next !== heightSignal()) {
-        heightSignal.set(next);
-      }
-    };
-    rafId = requestAnimationFrame(() => {
-      rafId = 0;
-      measure();
-    });
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(target);
-    onCleanup(() => {
-      if (rafId) cancelAnimationFrame(rafId);
-      observer?.disconnect();
-    });
-  });
 }

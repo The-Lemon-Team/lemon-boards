@@ -1,0 +1,74 @@
+<div class="p-2" data-no-drag>
+  @if (!boardSlug()) {
+    <p class="py-3 text-center text-[11px] opacity-60">Доска не определена</p>
+  } @else if (store.loading() && !store.bundle()) {
+    <p class="py-3 text-center text-[11px] opacity-60">Загружаем квесты…</p>
+  } @else {
+    @if (widget().kind === 'QUEST_ROUTINE') {
+      <app-quest-routine-widget
+        [runs]="store.bundle()?.routines ?? []"
+        [canPost]="canPost()"
+        [busy]="store.busy()"
+        (toggle)="store.toggleRoutineOrHabit(boardSlug()!, $event)"
+        (quickAdd)="onQuickAddRoutine($event)"
+      />
+    } @else if (widget().kind === 'QUEST_CHECKLIST') {
+      <app-quest-checklist-widget
+        [runs]="filteredChecklists()"
+        [canPost]="canPost()"
+        [busy]="store.busy()"
+        (stepPatch)="onStepPatch($event)"
+        (linkRequest)="linkModalTarget.set($event)"
+        (publishNote)="store.publishRunToNote(boardSlug()!, $event)"
+        (editTemplate)="openEditChecklist($event)"
+      />
+      @if (canPost()) {
+        <button
+          type="button"
+          (click)="openCreateChecklist()"
+          class="q-chip-btn mt-2 w-full rounded-full px-3 py-1.5 text-[11px] font-semibold"
+        >
+          + Новый чеклист
+        </button>
+      }
+    } @else if (widget().kind === 'QUEST_HABIT_TREND') {
+      <app-quest-habit-tracker-widget
+        [runs]="store.bundle()?.habits ?? []"
+        [canPost]="canPost()"
+        [busy]="store.busy()"
+        (toggleDay)="store.toggleRoutineOrHabit(boardSlug()!, $event.templateId, $event.dateKey)"
+        (quickAdd)="onQuickAddHabit($event)"
+        (linkRequest)="linkModalTarget.set($event)"
+      />
+    }
+
+    @if (store.totalTemplates() === 0 && canPost()) {
+      <button
+        type="button"
+        [disabled]="store.busy()"
+        (click)="store.applyStarterPreset(boardSlug()!)"
+        class="mt-2 w-full rounded-full px-3 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90 disabled:opacity-45"
+        [style.background]="'var(--board-accent, #7c3aed)'"
+      >
+        ✨ Стартовый набор квестов
+      </button>
+    }
+  }
+</div>
+
+@if (linkModalTarget(); as target) {
+  <app-quest-task-link-modal
+    [boardSlug]="boardSlug()!"
+    [target]="target"
+    (closed)="linkModalTarget.set(null)"
+  />
+}
+
+@if (editorOpen()) {
+  <app-quest-editor-modal
+    [boardSlug]="boardSlug()!"
+    [defaultKind]="'CHECKLIST'"
+    [editing]="editingTemplate()"
+    (closed)="editorOpen.set(false)"
+  />
+}

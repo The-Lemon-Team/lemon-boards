@@ -19,6 +19,7 @@ export class QuestsBoardStore {
   private readonly toast = inject(ToastService);
 
   private readonly cache = new Map<string, QuestDayBundleView>();
+  private readonly maxCacheEntries = 30;
   private readonly inflight = new Map<string, Promise<QuestDayBundleView>>();
 
   readonly boardSlug = signal<string | null>(null);
@@ -40,6 +41,16 @@ export class QuestsBoardStore {
 
   private cacheKey(slug: string, dateKey: string): string {
     return `${slug}::${dateKey}`;
+  }
+
+  private putCache(key: string, value: QuestDayBundleView): void {
+    if (this.cache.has(key)) this.cache.delete(key);
+    this.cache.set(key, value);
+    while (this.cache.size > this.maxCacheEntries) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cache.delete(oldest);
+    }
   }
 
   private invalidateBoardCache(slug: string): void {
@@ -71,7 +82,7 @@ export class QuestsBoardStore {
     const promise = this.api
       .getDayBundle(slug, dk, true)
       .then((res) => {
-        this.cache.set(key, res);
+        this.putCache(key, res);
         if (this.boardSlug() === slug && this.dateKey() === dk) {
           this.bundle.set(res);
         }
@@ -100,7 +111,7 @@ export class QuestsBoardStore {
   }
 
   private setBundle(next: QuestDayBundleView): void {
-    this.cache.set(this.cacheKey(next.boardSlug, next.dateKey), next);
+    this.putCache(this.cacheKey(next.boardSlug, next.dateKey), next);
     if (!this.boardSlug() || this.boardSlug() === next.boardSlug) {
       this.boardSlug.set(next.boardSlug);
       if (this.dateKey() === next.dateKey) {
@@ -154,7 +165,7 @@ export class QuestsBoardStore {
       if (targetDate === activeDate) {
         this.setBundle(toggledBundle);
       } else {
-        this.cache.set(this.cacheKey(slug, targetDate), toggledBundle);
+        this.putCache(this.cacheKey(slug, targetDate), toggledBundle);
         const activeFresh = await this.api.getDayBundle(slug, activeDate, false);
         this.setBundle(activeFresh);
       }

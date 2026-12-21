@@ -29,180 +29,7 @@ import { QuestsBoardStore } from './quests-board.store';
   standalone: true,
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <dialog
-      #dialogEl
-      class="q-native-dialog"
-      [attr.data-board-dark]="isDark() ? 'true' : 'false'"
-      (cancel)="onCancel($event)"
-      (click)="onBackdropClick($event)"
-    >
-      <div
-        class="q-modal-panel w-full max-w-lg rounded-3xl p-4 shadow-2xl"
-        (click)="$event.stopPropagation()"
-      >
-        <header class="flex items-start justify-between gap-2 pb-3">
-          <div class="min-w-0">
-            <h3 class="truncate text-sm font-bold">Связать с Lemon Tasks</h3>
-            <p class="truncate text-[11px] opacity-70">
-              {{ target().templateTitle }}
-              @if (target().stepTitle) {
-                <span> · {{ target().stepTitle }}</span>
-              }
-            </p>
-          </div>
-          <button
-            type="button"
-            (click)="closeDialog()"
-            class="q-chip-btn shrink-0 rounded-full px-2 py-0.5 text-xs"
-            aria-label="Закрыть"
-          >
-            ✕
-          </button>
-        </header>
-
-        @if (loading()) {
-          <p class="py-8 text-center text-xs opacity-70">Проверяем доступность Lemon Tasks…</p>
-        } @else if (!reachable()) {
-          <div class="rounded-2xl border border-dashed p-4 text-center text-xs" [style.border-color]="'var(--q-border)'">
-            <p class="font-semibold">Lemon Tasks (:3030) сейчас недоступен</p>
-            <p class="mt-1 opacity-70">Квесты продолжают работать автономно. Запустите сервис позже для привязки.</p>
-          </div>
-        } @else {
-          <div class="q-tabs mb-3 flex gap-1 rounded-full p-1 text-xs font-semibold">
-            <button
-              type="button"
-              (click)="tab.set('link')"
-              class="q-tab flex-1 rounded-full px-3 py-1 transition"
-              [class.q-tab--active]="tab() === 'link'"
-            >
-              Выбрать задачу / todo
-            </button>
-            <button
-              type="button"
-              (click)="tab.set('create')"
-              class="q-tab flex-1 rounded-full px-3 py-1 transition"
-              [class.q-tab--active]="tab() === 'create'"
-            >
-              Создать в Tasks
-            </button>
-          </div>
-
-          @if (tab() === 'link') {
-            <div class="space-y-2.5">
-              <div class="flex gap-2">
-                <input
-                  type="text"
-                  [(ngModel)]="searchQuery"
-                  (keyup.enter)="reloadTasks()"
-                  placeholder="Поиск задачи по ключу или названию…"
-                  class="q-input min-w-0 flex-1 rounded-full px-3 py-1.5 text-xs focus:outline-none"
-                />
-                <button
-                  type="button"
-                  (click)="reloadTasks()"
-                  class="q-chip-btn shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold"
-                >
-                  Найти
-                </button>
-              </div>
-
-              <div class="max-h-64 space-y-2 overflow-y-auto pr-1">
-                @for (task of tasks(); track task.id) {
-                  <div class="q-card rounded-2xl p-2.5 text-xs">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0 flex-1">
-                        <span class="font-mono text-[10px] font-bold opacity-70">{{ task.key }}</span>
-                        <p class="truncate font-semibold">{{ task.title }}</p>
-                      </div>
-                      <button
-                        type="button"
-                        (click)="linkTask(task, null)"
-                        class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold text-white"
-                        [style.background]="'var(--board-accent, #7c3aed)'"
-                      >
-                        Вся задача
-                      </button>
-                    </div>
-                    @if (task.todoItems.length > 0) {
-                      <div class="mt-2 space-y-1 border-t pt-1.5" [style.border-color]="'var(--q-border)'">
-                        @for (todo of task.todoItems; track todo.id) {
-                          <div class="flex items-center justify-between gap-2 text-[11px]">
-                            <span class="truncate opacity-80">
-                              {{ todo.completed ? '☑' : '☐' }} {{ todo.title }}
-                            </span>
-                            <button
-                              type="button"
-                              (click)="linkTask(task, todo.id)"
-                              class="q-chip-btn shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                            >
-                              Этот пункт
-                            </button>
-                          </div>
-                        }
-                      </div>
-                    }
-                  </div>
-                } @empty {
-                  <p class="py-4 text-center text-xs opacity-65">Задачи не найдены</p>
-                }
-              </div>
-            </div>
-          } @else {
-            <form class="space-y-3 text-xs" (ngSubmit)="createInTasks()">
-              <label class="block space-y-1">
-                <span class="font-semibold opacity-75">Доска в Lemon Tasks</span>
-                <select
-                  [(ngModel)]="selectedBoardId"
-                  name="tasksBoardId"
-                  class="q-input w-full rounded-xl px-3 py-2 text-xs"
-                >
-                  @for (b of boards(); track b.id) {
-                    <option [value]="b.id">{{ b.title }} ({{ b.keyPrefix }})</option>
-                  }
-                </select>
-              </label>
-
-              <label class="block space-y-1">
-                <span class="font-semibold opacity-75">Название задачи</span>
-                <input
-                  type="text"
-                  [(ngModel)]="newTitle"
-                  name="createTitle"
-                  class="q-input w-full rounded-xl px-3 py-2 text-xs"
-                />
-              </label>
-
-              @if (!target().stepId) {
-                <label class="flex items-center gap-2 text-[11px]">
-                  <input type="checkbox" [(ngModel)]="includeStepsAsTodos" name="includeSteps" />
-                  <span>Добавить шаги чеклиста как пункты todo</span>
-                </label>
-              }
-
-              <div class="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  (click)="closeDialog()"
-                  class="q-chip-btn rounded-full px-3 py-1.5 font-semibold"
-                >
-                  Отмена
-                </button>
-                <button
-                  type="submit"
-                  [disabled]="!selectedBoardId || !newTitle.trim() || submitting()"
-                  class="rounded-full px-4 py-1.5 font-bold text-white disabled:opacity-40"
-                  [style.background]="'var(--board-accent, #7c3aed)'"
-                >
-                  Создать и связать
-                </button>
-              </div>
-            </form>
-          }
-        }
-      </div>
-    </dialog>
-  `,
+  templateUrl: './quest-task-link-modal.component.html',
 })
 export class QuestTaskLinkModalComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly api = inject(QuestsApiService);
@@ -220,6 +47,7 @@ export class QuestTaskLinkModalComponent implements OnInit, AfterViewInit, OnDes
   readonly boards = signal<TasksBridgeBoardSummary[]>([]);
   readonly tasks = signal<TasksBridgeTaskSummary[]>([]);
   readonly isDark = signal(false);
+  private backdropMouseDown = false;
 
   searchQuery = '';
   selectedBoardId = '';
@@ -261,11 +89,17 @@ export class QuestTaskLinkModalComponent implements OnInit, AfterViewInit, OnDes
 
   onCancel(ev: Event): void {
     ev.preventDefault();
-    this.closeDialog();
+    if (!this.submitting()) this.closeDialog();
+  }
+
+  onBackdropMouseDown(ev: MouseEvent): void {
+    this.backdropMouseDown = ev.target === this.dialogRef()?.nativeElement;
   }
 
   onBackdropClick(ev: MouseEvent): void {
-    if (ev.target === this.dialogRef()?.nativeElement) {
+    const startedOnBackdrop = this.backdropMouseDown;
+    this.backdropMouseDown = false;
+    if (startedOnBackdrop && ev.target === this.dialogRef()?.nativeElement && !this.submitting()) {
       this.closeDialog();
     }
   }

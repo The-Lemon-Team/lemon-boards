@@ -69,7 +69,7 @@ export function isBoardViewMode(value: string | null | undefined): value is Boar
   );
 }
 
-export function boardModeToViewMode(mode?: BoardMode | null, fallbackKind?: string | null): BoardViewMode {
+function boardModeToViewMode(mode?: BoardMode | null, fallbackKind?: string | null): BoardViewMode {
   if (mode === 'VERTICAL_TIMELINE') return 'feed';
   if (mode === 'HORIZONTAL_TIMELINE') return 'horizontal';
   if (mode === 'DIARY') return 'diary';
@@ -77,15 +77,6 @@ export function boardModeToViewMode(mode?: BoardMode | null, fallbackKind?: stri
   if (mode === 'QUESTS') return 'quests';
   if (fallbackKind === 'TIMELINE') return 'diary';
   return 'board';
-}
-
-export function viewModeToBoardMode(mode: BoardViewMode): BoardMode {
-  if (mode === 'feed') return 'VERTICAL_TIMELINE';
-  if (mode === 'horizontal') return 'HORIZONTAL_TIMELINE';
-  if (mode === 'diary') return 'DIARY';
-  if (mode === 'desktop') return 'DESKTOP';
-  if (mode === 'quests') return 'QUESTS';
-  return 'SIMPLE';
 }
 
 /** Reads the last chosen workspace mode for a board; falls back to the board's canonical mode. */
@@ -113,8 +104,5 @@ export function persistBoardViewMode(mode: BoardViewMode, slug?: string | null):
   }
 }
 
-/** Feed growth budget: every scroll step widens the feed by `FEED_GROWTH_STEP` px. */
+/** Feed growth budget: maximum incremental width steps while scrolling. */
 export const FEED_MAX_GROWTH = 6;
-export const FEED_BASE_WIDTH = 660;
-export const FEED_GROWTH_STEP = 26;
-export const FEED_GROWTH_SCROLL_STEP = 170;
