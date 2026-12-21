@@ -58,11 +58,17 @@ export class BoardAccessService {
     private readonly repo: BoardsRepository,
   ) {}
 
-  async requireBoard(slugOrId: string, identity: RequestIdentity, mode: BoardAccessMode = 'view'): Promise<BoardContext> {
+  async requireBoard(
+    slugOrId: string,
+    identity: RequestIdentity,
+    mode: BoardAccessMode = 'view',
+    options: { light?: boolean } = {},
+  ): Promise<BoardContext> {
     this.db.ensureAvailable();
+    const light = Boolean(options.light);
     const row =
-      (await this.repo.findBoardBySlug(slugOrId, identity.profileId)) ??
-      (await this.repo.findBoardById(slugOrId, identity.profileId));
+      (await this.repo.findBoardBySlug(slugOrId, identity.profileId, light)) ??
+      (await this.repo.findBoardById(slugOrId, identity.profileId, light));
     if (!row) throw new NotFoundException(`Доска '${slugOrId}' не найдена`);
     const members = await this.repo.loadMembers(row.id);
     this.assertAccess(row, members, identity, mode);
@@ -73,12 +79,12 @@ export class BoardAccessService {
     noteId: string,
     identity: RequestIdentity,
     mode: BoardAccessMode = 'post',
-    options: { includeDeleted?: boolean } = {},
+    options: { includeDeleted?: boolean; light?: boolean } = {},
   ): Promise<NoteContext> {
     this.db.ensureAvailable();
     const note = await this.repo.findNoteById(noteId, { includeDeleted: options.includeDeleted });
     if (!note) throw new NotFoundException(`Заметка '${noteId}' не найдена`);
-    const row = await this.repo.findBoardById(note.board_id, identity.profileId);
+    const row = await this.repo.findBoardById(note.board_id, identity.profileId, Boolean(options.light));
     if (!row) throw new NotFoundException('Доска заметки не найдена');
     const members = await this.repo.loadMembers(row.id);
     this.assertAccess(row, members, identity, mode);

@@ -1,5 +1,10 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import {
+  isPerfTelemetryEnabled,
+  recordSqlQueryPerf,
+  recordSqlTransactionPerf,
+} from '../common/perf-telemetry';
 import { BOARDS_TABLE_STATEMENTS } from './boards.schema';
 import { QUESTS_TABLE_STATEMENTS } from '../quests/quests.schema';
 
@@ -23,6 +28,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         max: 12,
         idleTimeoutMillis: 30_000,
         connectionTimeoutMillis: 8_000,
+        statement_timeout: 30_000,
+      });
+      this.pool.on('error', (err) => {
+        this.logger.error(`Unexpected PostgreSQL pool idle client error: ${err.message}`);
       });
       await this.pool.query('SELECT 1');
       await this.withTransaction(async (client) => {
@@ -62,17 +71,31 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   }
 
   async query<T extends QueryResultRow = any>(sql: string, params: unknown[] = []): Promise<QueryResult<T>> {
-    return this.withTransaction((client) => client.query<T>(sql, params));
+    if (!this.pool) {
+      throw new ServiceUnavailableException('Database pool is not initialized');
+    }
+    if (!isPerfTelemetryEnabled()) {
+      return this.pool.query<T>(sql, params);
+    }
+    const startedAt = performance.now();
+    try {
+      return await this.pool.query<T>(sql, params);
+    } finally {
+      recordSqlQueryPerf(sql, performance.now() - startedAt);
+    }
   }
 
   async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     if (!this.pool) {
       throw new ServiceUnavailableException('Database pool is not initialized');
     }
+    const perfOn = isPerfTelemetryEnabled();
     const client = await this.pool.connect();
     try {
+      if (perfOn) recordSqlTransactionPerf();
       await client.query('BEGIN');
-      const result = await fn(client);
+      const targetClient = perfOn ? this.instrumentClient(client) : client;
+      const result = await fn(targetClient);
       await client.query('COMMIT');
       return result;
     } catch (err) {
@@ -81,5 +104,33 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     } finally {
       client.release();
     }
+  }
+
+  private instrumentClient(client: PoolClient): PoolClient {
+    return new Proxy(client, {
+      get(target, prop, receiver) {
+        if (prop !== 'query') {
+          const val = Reflect.get(target, prop, receiver);
+          return typeof val === 'function' ? val.bind(target) : val;
+        }
+        return (...args: unknown[]) => {
+          const startedAt = performance.now();
+          const sql =
+            typeof args[0] === 'string'
+              ? args[0]
+              : typeof (args[0] as { text?: string } | undefined)?.text === 'string'
+                ? (args[0] as { text: string }).text
+                : '';
+          const ret = (target.query as (...a: unknown[]) => unknown)(...args);
+          if (ret && typeof (ret as Promise<unknown>).finally === 'function') {
+            return (ret as Promise<unknown>).finally(() => {
+              recordSqlQueryPerf(sql, performance.now() - startedAt);
+            });
+          }
+          recordSqlQueryPerf(sql, performance.now() - startedAt);
+          return ret;
+        };
+      },
+    });
   }
 }

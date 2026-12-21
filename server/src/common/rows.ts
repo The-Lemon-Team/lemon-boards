@@ -614,10 +614,16 @@ export function mapNoteRow(row: NoteRow, crossRefs: BoardCrossRefView[] = []): B
   const todoItems = normalizeTodoRows(row.todo_items, createdAt);
   const payload = parseSourcePayload(row.source_payload);
   const style = normalizeNoteStyle(row.style) as NoteStyle;
-  const fallbackAnchor = new Date(toIso(row.occurred_at) ?? createdAt);
-  const moscow = getMoscowDateAndTime(fallbackAnchor);
-  const dateKey = row.date_key?.trim() || moscow.dateKey;
-  const time = row.time?.trim() || moscow.time;
+  const rawDateKey = row.date_key?.trim() || '';
+  const rawTime = row.time?.trim() || '';
+  let dateKey = rawDateKey;
+  let time = rawTime;
+  if (!dateKey || !time) {
+    const fallbackAnchor = new Date(toIso(row.occurred_at) ?? createdAt);
+    const moscow = getMoscowDateAndTime(fallbackAnchor);
+    if (!dateKey) dateKey = moscow.dateKey;
+    if (!time) time = moscow.time;
+  }
   const timeMinutes = Number.isFinite(Number(row.time_minutes))
     ? Number(row.time_minutes)
     : parseTimeToMinutes(time);

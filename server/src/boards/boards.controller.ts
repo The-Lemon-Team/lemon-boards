@@ -206,9 +206,19 @@ export class BoardsController {
       offset: Number.isFinite(parsedOffset) && Number(parsedOffset) >= 0 ? parsedOffset : undefined,
       sort: resolvedSort,
     };
-    const page = await this.notes.listNotesPage(slug, filters, resolveIdentity(req));
+    const rawIfNoneMatch = req.headers['if-none-match'];
+    const ifNoneMatch = Array.isArray(rawIfNoneMatch) ? rawIfNoneMatch[0] : rawIfNoneMatch;
+    const page = await this.notes.listNotesPageWithEtag(slug, filters, resolveIdentity(req), ifNoneMatch);
     res.setHeader('X-Total-Count', String(page.total));
     res.setHeader('X-Has-More', page.hasMore ? 'true' : 'false');
+    if (page.etag) {
+      res.setHeader('ETag', page.etag);
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+    if (page.notModified) {
+      res.status(304);
+      return;
+    }
     return page.notes;
   }
 

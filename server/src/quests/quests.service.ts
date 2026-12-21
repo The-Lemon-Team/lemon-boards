@@ -51,18 +51,27 @@ export class QuestsService {
     boardId: string,
     boardSlug: string,
     dateKey: string,
-    options: { enrichPredictor?: boolean } = {},
+    options: {
+      enrichPredictor?: boolean;
+      skipEnsure?: boolean;
+      prefetchedTemplates?: QuestTemplateView[];
+    } = {},
   ): Promise<QuestDayBundleView> {
-    const templates = await this.repo.listTemplates(boardId, false);
-    const { runs, stepsByRunId } = await this.repo.ensureDailyRuns(boardId, dateKey, templates);
+    const templates =
+      options.prefetchedTemplates ?? (await this.repo.listTemplates(boardId, false));
+    const habitIds = templates.filter((t) => t.kind === 'HABIT_TREND').map((t) => t.id);
+    const sinceDateKey = shiftDateKey(dateKey, -365);
+
+    const [{ runs, stepsByRunId }, completedMap, metricsMap] = await Promise.all([
+      options.skipEnsure
+        ? this.repo.loadRunsAndSteps(boardId, dateKey)
+        : this.repo.ensureDailyRuns(boardId, dateKey, templates),
+      this.repo.getCompletedDateKeysMap(habitIds, sinceDateKey),
+      this.repo.getLatestMetricsForDay(boardId, dateKey),
+    ]);
     const runByTemplateId = new Map<string, RawQuestRunRow>(
       runs.map((r) => [r.template_id, r]),
     );
-
-    const habitIds = templates.filter((t) => t.kind === 'HABIT_TREND').map((t) => t.id);
-    const sinceDateKey = shiftDateKey(dateKey, -365);
-    const completedMap = await this.repo.getCompletedDateKeysMap(habitIds, sinceDateKey);
-    const metricsMap = await this.repo.getLatestMetricsForDay(boardId, dateKey);
 
     let predictorReachable = false;
     let reportedTopicIds = new Set<string>();
@@ -192,7 +201,7 @@ export class QuestsService {
     rawDateKey?: string,
     options?: { checkTasksHealth?: boolean },
   ): Promise<QuestDayBundleView> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'view');
+    const board = await this.access.requireBoard(boardSlug, identity, 'view', { light: true });
     const dateKey = this.normalizeDateKey(rawDateKey);
     const bundle = await this.hydrateDayBundle(board.row.id, board.row.slug, dateKey);
     if (options?.checkTasksHealth) {
@@ -202,7 +211,7 @@ export class QuestsService {
   }
 
   async listTemplates(boardSlug: string, identity: RequestIdentity): Promise<QuestTemplateView[]> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'view');
+    const board = await this.access.requireBoard(boardSlug, identity, 'view', { light: true });
     return this.repo.listTemplates(board.row.id, false);
   }
 
@@ -211,7 +220,7 @@ export class QuestsService {
     dto: CreateQuestTemplateDto,
     identity: RequestIdentity,
   ): Promise<QuestTemplateView> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const existing = await this.repo.listTemplates(board.row.id, true);
     return this.repo.createTemplate({
       boardId: board.row.id,
@@ -238,7 +247,7 @@ export class QuestsService {
     dto: UpdateQuestTemplateDto,
     identity: RequestIdentity,
   ): Promise<QuestTemplateView> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const existing = await this.repo.findTemplateById(templateId);
     if (!existing || existing.boardId !== board.row.id) {
       throw new NotFoundException(`Шаблон квеста '${templateId}' не найден`);
@@ -253,7 +262,7 @@ export class QuestsService {
     templateId: string,
     identity: RequestIdentity,
   ): Promise<{ deleted: boolean; id: string }> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const existing = await this.repo.findTemplateById(templateId);
     if (!existing || existing.boardId !== board.row.id) {
       throw new NotFoundException(`Шаблон квеста '${templateId}' не найден`);
@@ -268,34 +277,39 @@ export class QuestsService {
     identity: RequestIdentity,
     rawDateKey?: string,
   ): Promise<{ createdCount: number; bundle: QuestDayBundleView }> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const existing = await this.repo.listTemplates(board.row.id, true);
     const existingTitles = new Set(existing.map((t) => `${t.kind}:${t.title.toLowerCase()}`));
-    let createdCount = 0;
     let nextOrder = existing.length;
+    const toCreate: Array<{
+      boardId: string;
+      kind: QuestTemplateView['kind'];
+      title: string;
+      sortOrder: number;
+    } & Omit<CreateQuestTemplateDto, 'kind' | 'title'>> = [];
 
-    const addIfMissing = async (
+    const queueIfMissing = (
       kind: QuestTemplateView['kind'],
       title: string,
       extra: Omit<CreateQuestTemplateDto, 'kind' | 'title'>,
     ) => {
-      if (existingTitles.has(`${kind}:${title.toLowerCase()}`)) return;
-      await this.repo.createTemplate({
+      const key = `${kind}:${title.toLowerCase()}`;
+      if (existingTitles.has(key)) return;
+      toCreate.push({
         boardId: board.row.id,
         kind,
         title,
         sortOrder: nextOrder++,
         ...extra,
       });
-      existingTitles.add(`${kind}:${title.toLowerCase()}`);
-      createdCount += 1;
+      existingTitles.add(key);
     };
 
     // 1. Daily routine items (manual toggle, grouped by slot)
-    await addIfMissing('ROUTINE', 'Почистить зубы', { icon: '🪥', daySlot: 'MORNING', accentColor: 'sky' });
-    await addIfMissing('ROUTINE', 'Позавтракать', { icon: '🍳', daySlot: 'MORNING', accentColor: 'lemon' });
-    await addIfMissing('ROUTINE', 'Пообедать', { icon: '🥗', daySlot: 'DAY', accentColor: 'mint' });
-    await addIfMissing('ROUTINE', 'Погулять', {
+    queueIfMissing('ROUTINE', 'Почистить зубы', { icon: '🪥', daySlot: 'MORNING', accentColor: 'sky' });
+    queueIfMissing('ROUTINE', 'Позавтракать', { icon: '🍳', daySlot: 'MORNING', accentColor: 'lemon' });
+    queueIfMissing('ROUTINE', 'Пообедать', { icon: '🥗', daySlot: 'DAY', accentColor: 'mint' });
+    queueIfMissing('ROUTINE', 'Погулять', {
       icon: '🚶',
       daySlot: 'DAY',
       accentColor: 'mint',
@@ -308,8 +322,8 @@ export class QuestsService {
         mode: 'SUGGEST',
       },
     });
-    await addIfMissing('ROUTINE', 'Поужинать', { icon: '🍲', daySlot: 'EVENING', accentColor: 'peach' });
-    await addIfMissing('ROUTINE', 'Сходить в душ', { icon: '🚿', daySlot: 'EVENING', accentColor: 'lavender' });
+    queueIfMissing('ROUTINE', 'Поужинать', { icon: '🍲', daySlot: 'EVENING', accentColor: 'peach' });
+    queueIfMissing('ROUTINE', 'Сходить в душ', { icon: '🚿', daySlot: 'EVENING', accentColor: 'lavender' });
 
     // 2. Live checklist: Predictor 1..11 topics (live from :3080 or canonical offline fallback)
     if (!existingTitles.has('CHECKLIST:собрать аналитику predictor')) {
@@ -332,7 +346,7 @@ export class QuestsService {
         sortOrder: idx,
       }));
 
-      await addIfMissing('CHECKLIST', 'Собрать аналитику Predictor', {
+      queueIfMissing('CHECKLIST', 'Собрать аналитику Predictor', {
         icon: '📊',
         accentColor: 'lavender',
         description: 'Пройтись по 11 топикам Predictor и подтвердить сбор ежедневной аналитики (позже — делегировать AI-агентам).',
@@ -350,22 +364,30 @@ export class QuestsService {
     }
 
     // 3. Soft-streak trend habits
-    await addIfMissing('HABIT_TREND', 'Программирование', {
+    queueIfMissing('HABIT_TREND', 'Программирование', {
       icon: '💻',
       accentColor: 'sky',
       weeklyTargetDays: 5,
       description: 'Мягкий тренд: 5 дней в неделю, без жёсткого обнуления.',
     });
-    await addIfMissing('HABIT_TREND', 'Чтение книг', {
+    queueIfMissing('HABIT_TREND', 'Чтение книг', {
       icon: '📚',
       accentColor: 'peach',
       weeklyTargetDays: 4,
       description: 'Мягкий тренд: 4 дня в неделю.',
     });
 
+    const created = await this.repo.createTemplatesBatch(toCreate);
+    const activeTemplates = [
+      ...existing.filter((t) => !t.isArchived),
+      ...created,
+    ].sort((a, b) => a.sortOrder - b.sortOrder);
+
     const dateKey = this.normalizeDateKey(rawDateKey);
-    const bundle = await this.hydrateDayBundle(board.row.id, board.row.slug, dateKey);
-    return { createdCount, bundle };
+    const bundle = await this.hydrateDayBundle(board.row.id, board.row.slug, dateKey, {
+      prefetchedTemplates: activeTemplates,
+    });
+    return { createdCount: created.length, bundle };
   }
 
   async toggleDailyRun(
@@ -374,25 +396,28 @@ export class QuestsService {
     dto: ToggleQuestRunDto,
     identity: RequestIdentity,
   ): Promise<QuestDayBundleView> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const tpl = await this.repo.findTemplateById(templateId);
     if (!tpl || tpl.boardId !== board.row.id) {
       throw new NotFoundException(`Шаблон квеста '${templateId}' не найден`);
     }
     const dateKey = this.normalizeDateKey(dto.dateKey);
-    const { runs } = await this.repo.ensureDailyRuns(board.row.id, dateKey, [tpl]);
-    const run = runs.find((r) => r.template_id === tpl.id);
+    const run = await this.repo.findOrCreateSingleRun(board.row.id, tpl.id, dateKey);
     if (!run) throw new BadRequestException('Не удалось создать дневной прогон квеста');
 
     const nextStatus: QuestStatus = dto.status ?? (run.status === 'DONE' ? 'OPEN' : 'DONE');
     const now = new Date().toISOString();
-    await this.repo.updateRun(run.id, {
-      status: nextStatus,
-      valueNumeric: dto.valueNumeric,
-      noteText: dto.noteText,
-      completedAt: nextStatus === 'DONE' ? now : null,
-      completedBy: nextStatus === 'DONE' ? dto.completedBy || identity.profileName || identity.profileId : null,
-    });
+    await this.repo.updateRun(
+      run.id,
+      {
+        status: nextStatus,
+        valueNumeric: dto.valueNumeric,
+        noteText: dto.noteText,
+        completedAt: nextStatus === 'DONE' ? now : null,
+        completedBy: nextStatus === 'DONE' ? dto.completedBy || identity.profileName || identity.profileId : null,
+      },
+      run,
+    );
 
     return this.hydrateDayBundle(board.row.id, board.row.slug, dateKey, { enrichPredictor: false });
   }
@@ -404,12 +429,14 @@ export class QuestsService {
     dto: UpdateQuestStepRunDto,
     identity: RequestIdentity,
   ): Promise<QuestDayBundleView> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
-    const run = await this.repo.findRunById(runId);
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
+    const [run, existingStep] = await Promise.all([
+      this.repo.findRunById(runId),
+      this.repo.findStepRun(runId, stepId),
+    ]);
     if (!run || run.board_id !== board.row.id) {
       throw new NotFoundException(`Дневной прогон '${runId}' не найден`);
     }
-    const existingStep = await this.repo.findStepRun(runId, stepId);
     if (!existingStep) {
       throw new NotFoundException(`Шаг '${stepId}' не найден в прогоне '${runId}'`);
     }
@@ -425,14 +452,19 @@ export class QuestsService {
           ? null
           : existingStep.confirmedBy;
 
-    const updatedStep = await this.repo.updateStepRun(runId, stepId, {
-      status: nextStatus,
-      executionMode: dto.executionMode,
-      artifactNote: dto.artifactNote,
-      confirmedAt,
-      confirmedBy,
-      externalUrl: dto.externalUrl,
-    });
+    const updatedStep = await this.repo.updateStepRun(
+      runId,
+      stepId,
+      {
+        status: nextStatus,
+        executionMode: dto.executionMode,
+        artifactNote: dto.artifactNote,
+        confirmedAt,
+        confirmedBy,
+        externalUrl: dto.externalUrl,
+      },
+      existingStep,
+    );
 
     // Recompute parent checklist run status automatically
     const allSteps = await this.repo.listStepsForRun(runId);
@@ -445,18 +477,25 @@ export class QuestsService {
           : prog.completed > 0 || prog.delegated > 0
             ? 'IN_PROGRESS'
             : 'OPEN';
-    await this.repo.updateRun(runId, {
-      status: parentStatus,
-      completedAt: parentStatus === 'DONE' ? now : null,
-      completedBy: parentStatus === 'DONE' ? confirmedBy : null,
-    });
+    await this.repo.updateRun(
+      runId,
+      {
+        status: parentStatus,
+        completedAt: parentStatus === 'DONE' ? now : null,
+        completedBy: parentStatus === 'DONE' ? confirmedBy : null,
+      },
+      run,
+    );
 
     // Best-effort push status to linked lemon-tasks todoItem
     if (updatedStep?.taskLink && dto.status) {
       void this.tasksBridge.pushQuestStatusToTask(updatedStep.taskLink, nextStatus);
     }
 
-    return this.hydrateDayBundle(board.row.id, board.row.slug, run.date_key, { enrichPredictor: false });
+    return this.hydrateDayBundle(board.row.id, board.row.slug, run.date_key, {
+      enrichPredictor: false,
+      skipEnsure: true,
+    });
   }
 
   async linkToTask(
@@ -464,7 +503,7 @@ export class QuestsService {
     dto: LinkQuestToTaskDto,
     identity: RequestIdentity,
   ): Promise<QuestDayBundleView> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const tpl = await this.repo.findTemplateById(dto.templateId);
     if (!tpl || tpl.boardId !== board.row.id) {
       throw new NotFoundException(`Шаблон квеста '${dto.templateId}' не найден`);
@@ -517,7 +556,7 @@ export class QuestsService {
     dto: CreateTaskFromQuestDto,
     identity: RequestIdentity,
   ): Promise<{ task: any | null; reachable: boolean; bundle: QuestDayBundleView }> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const tpl = await this.repo.findTemplateById(dto.templateId);
     if (!tpl || tpl.boardId !== board.row.id) {
       throw new NotFoundException(`Шаблон квеста '${dto.templateId}' не найден`);
@@ -618,7 +657,7 @@ export class QuestsService {
     identity: RequestIdentity,
     rawDateKey?: string,
   ): Promise<{ reachable: boolean; updatedLinks: number; bundle: QuestDayBundleView }> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const dateKey = this.normalizeDateKey(rawDateKey);
     const templates = await this.repo.listTemplates(board.row.id, false);
     const { runs, stepsByRunId } = await this.repo.ensureDailyRuns(board.row.id, dateKey, templates);
@@ -706,15 +745,16 @@ export class QuestsService {
     runId: string,
     identity: RequestIdentity,
   ): Promise<{ noteId: string; bundle: QuestDayBundleView }> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const run = await this.repo.findRunById(runId);
     if (!run || run.board_id !== board.row.id) {
       throw new NotFoundException(`Дневной прогон '${runId}' не найден`);
     }
-    const tpl = await this.repo.findTemplateById(run.template_id);
+    const [tpl, steps] = await Promise.all([
+      this.repo.findTemplateById(run.template_id),
+      this.repo.listStepsForRun(runId),
+    ]);
     if (!tpl) throw new NotFoundException('Шаблон квеста не найден');
-
-    const steps = await this.repo.listStepsForRun(runId);
     const prog = computeRunProgress(steps);
     const lines = [
       `${tpl.icon} **${tpl.title}** (${run.date_key})`,
@@ -762,11 +802,12 @@ export class QuestsService {
         identity,
       );
       noteId = created.id;
-      await this.repo.updateRun(runId, { projectedNoteId: noteId });
+      await this.repo.updateRun(runId, { projectedNoteId: noteId }, run);
     }
 
     const bundle = await this.hydrateDayBundle(board.row.id, board.row.slug, run.date_key, {
       enrichPredictor: false,
+      skipEnsure: true,
     });
     return { noteId, bundle };
   }
@@ -776,7 +817,7 @@ export class QuestsService {
     dto: IngestQuestMetricDto,
     identity: RequestIdentity,
   ): Promise<{ reading: QuestMetricReadingView; matchedTemplateIds: string[]; autoCompletedIds: string[] }> {
-    const board = await this.access.requireBoard(boardSlug, identity, 'post');
+    const board = await this.access.requireBoard(boardSlug, identity, 'post', { light: true });
     const dateKey = this.normalizeDateKey(dto.dateKey);
     const reading = await this.repo.recordMetric({
       boardId: board.row.id,
@@ -843,7 +884,7 @@ export class QuestsService {
     for (const c of candidates) {
       // Skip boards the caller cannot view
       try {
-        await this.access.requireBoard(c.template.boardId, identity, 'view');
+        await this.access.requireBoard(c.template.boardId, identity, 'view', { light: true });
       } catch {
         continue;
       }
@@ -894,7 +935,7 @@ export class QuestsService {
   ): Promise<QuestInternalEntityMatchView> {
     const run = await this.repo.findRunById(runId);
     if (!run) throw new NotFoundException(`Прогон '${runId}' не найден`);
-    const board = await this.access.requireBoard(run.board_id, identity, 'post');
+    const board = await this.access.requireBoard(run.board_id, identity, 'post', { light: true });
     const bundle = await this.updateStepRun(
       board.row.slug,
       runId,

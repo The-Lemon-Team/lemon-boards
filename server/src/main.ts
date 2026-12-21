@@ -5,6 +5,8 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { httpCompressionMiddleware } from './common/http-compression';
+import { isPerfTelemetryEnabled, perfHttpMiddleware } from './common/perf-telemetry';
 
 /** Loads root/local .env files in dev without overriding explicit environment variables. */
 function loadLocalEnvFiles(): void {
@@ -31,12 +33,19 @@ async function bootstrap() {
   loadLocalEnvFiles();
   const logger = new Logger('LemonBoardsBootstrap');
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks();
   app.setGlobalPrefix('api');
+  app.use(perfHttpMiddleware);
+  app.use(httpCompressionMiddleware);
+  if (isPerfTelemetryEnabled()) {
+    logger.log('Perf telemetry enabled (GET /api/health/perf, POST /api/health/perf/reset)');
+  }
   app.enableCors({
     origin: process.env.CORS_ORIGIN || '*',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     allowedHeaders:
-      'Content-Type, Authorization, x-api-key, x-admin-token, x-profile-id, x-profile-name, x-profile-type, x-workstation-user, x-mcp-client',
+      'Content-Type, Authorization, If-None-Match, x-api-key, x-admin-token, x-profile-id, x-profile-name, x-profile-type, x-workstation-user, x-mcp-client',
+    exposedHeaders: 'ETag, X-Total-Count, X-Has-More',
   });
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
 

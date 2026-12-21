@@ -82,6 +82,21 @@ function serialize(key: string, value: unknown): unknown {
 export class BoardsRepository {
   constructor(private readonly db: DatabaseService) {}
 
+  private get lightBoardSelect(): string {
+    return `SELECT b.*,
+      NULL::text AS folder_name,
+      NULL::text AS folder_icon,
+      NULL::text AS folder_color,
+      '{}'::text[] AS folder_ids,
+      '[]'::json AS folders_json,
+      FALSE AS is_favorite,
+      NULL::timestamptz AS favorited_at,
+      0::bigint AS notes_count,
+      0::bigint AS pinned_count,
+      0::bigint AS favorite_count
+      FROM boards b`;
+  }
+
   private get boardSelect(): string {
     return `SELECT b.*,
       fld.name AS folder_name,
@@ -111,12 +126,19 @@ export class BoardsRepository {
       ) AS folders_json,
       (bf.profile_id IS NOT NULL) AS is_favorite,
       bf.created_at AS favorited_at,
-      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS notes_count,
-      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.is_pinned = TRUE AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS pinned_count,
-      (SELECT COUNT(*) FROM board_notes n WHERE n.board_id = b.id AND n.is_favorite = TRUE AND n.hidden_at IS NULL AND n.deleted_at IS NULL) AS favorite_count
+      COALESCE(nc.notes_count, 0) AS notes_count,
+      COALESCE(nc.pinned_count, 0) AS pinned_count,
+      COALESCE(nc.favorite_count, 0) AS favorite_count
       FROM boards b
       LEFT JOIN board_folders fld ON fld.id = b.folder_id
-      LEFT JOIN board_favorites bf ON bf.board_id = b.id AND bf.profile_id = $1::text`;
+      LEFT JOIN board_favorites bf ON bf.board_id = b.id AND bf.profile_id = $1::text
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*) AS notes_count,
+               COUNT(*) FILTER (WHERE n.is_pinned = TRUE) AS pinned_count,
+               COUNT(*) FILTER (WHERE n.is_favorite = TRUE) AS favorite_count
+        FROM board_notes n
+        WHERE n.board_id = b.id AND n.hidden_at IS NULL AND n.deleted_at IS NULL
+      ) nc ON TRUE`;
   }
 
   async listBoards(profileId?: string | null): Promise<BoardRow[]> {
@@ -127,13 +149,17 @@ export class BoardsRepository {
     return res.rows;
   }
 
-  async findBoardBySlug(slug: string, profileId?: string | null): Promise<BoardRow | null> {
-    const res = await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.slug = $2`, [profileId ?? null, slug]);
+  async findBoardBySlug(slug: string, profileId?: string | null, light = false): Promise<BoardRow | null> {
+    const res = light
+      ? await this.db.query<BoardRow>(`${this.lightBoardSelect} WHERE b.slug = $1`, [slug])
+      : await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.slug = $2`, [profileId ?? null, slug]);
     return res.rows[0] ?? null;
   }
 
-  async findBoardById(id: string, profileId?: string | null): Promise<BoardRow | null> {
-    const res = await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.id = $2`, [profileId ?? null, id]);
+  async findBoardById(id: string, profileId?: string | null, light = false): Promise<BoardRow | null> {
+    const res = light
+      ? await this.db.query<BoardRow>(`${this.lightBoardSelect} WHERE b.id = $1`, [id])
+      : await this.db.query<BoardRow>(`${this.boardSelect} WHERE b.id = $2`, [profileId ?? null, id]);
     return res.rows[0] ?? null;
   }
 
@@ -208,19 +234,21 @@ export class BoardsRepository {
   }
 
   async setBoardFolders(boardId: string, folderIds: string[]): Promise<void> {
-    await this.db.query('DELETE FROM board_folder_items WHERE board_id = $1', [boardId]);
-    for (const folderId of folderIds) {
-      await this.db.query(
-        `INSERT INTO board_folder_items (board_id, folder_id)
-         VALUES ($1, $2)
-         ON CONFLICT (board_id, folder_id) DO NOTHING`,
-        [boardId, folderId],
+    await this.db.withTransaction(async (client) => {
+      await client.query('DELETE FROM board_folder_items WHERE board_id = $1', [boardId]);
+      if (folderIds.length > 0) {
+        await client.query(
+          `INSERT INTO board_folder_items (board_id, folder_id)
+           SELECT $1, fid FROM unnest($2::text[]) AS fid
+           ON CONFLICT (board_id, folder_id) DO NOTHING`,
+          [boardId, folderIds],
+        );
+      }
+      await client.query(
+        'UPDATE boards SET folder_id = $2, updated_at = NOW() WHERE id = $1',
+        [boardId, folderIds[0] ?? null],
       );
-    }
-    await this.db.query(
-      'UPDATE boards SET folder_id = $2, updated_at = NOW() WHERE id = $1',
-      [boardId, folderIds[0] ?? null],
-    );
+    });
   }
 
   async folderSlugExists(slug: string): Promise<boolean> {
@@ -349,76 +377,107 @@ export class BoardsRepository {
     return (res.rowCount ?? 0) > 0;
   }
 
-  private buildNoteFilterArgs(boardId: string, filters: BoardNoteFilters = {}): Array<string | number | boolean | null> {
-    const minLikes =
-      Number.isFinite(filters.minLikes) && Number(filters.minLikes) > 0
-        ? Math.floor(Number(filters.minLikes))
-        : null;
-    return [
-      boardId,
-      filters.tag?.trim() || null,
-      filters.actorId?.trim() || null,
-      filters.style?.trim() || null,
-      Boolean(filters.pinnedOnly),
-      filters.search?.trim() || null,
-      filters.workstationUser?.trim() || null,
-      Boolean(filters.includeHidden),
-      Boolean(filters.favoriteOnly),
-      filters.dateKey?.trim() || null,
-      filters.fromDate?.trim() || null,
-      filters.toDate?.trim() || null,
-      filters.simpleBoardId?.trim() || null,
-      minLikes,
-      filters.likeCadence?.trim() || null,
-      filters.likedByActorId?.trim() || null,
-      filters.likedFromDate?.trim() || null,
-      filters.likedToDate?.trim() || null,
-      filters.reactionEmoji?.trim() ? normalizeReactionEmoji(filters.reactionEmoji) : null,
-    ];
-  }
+  private buildDynamicNoteWhere(
+    boardId: string,
+    filters: BoardNoteFilters = {},
+  ): { whereSql: string; args: Array<string | number | boolean> } {
+    const clauses: string[] = ['board_id = $1', 'deleted_at IS NULL'];
+    const args: Array<string | number | boolean> = [boardId];
+    const push = (val: string | number | boolean): string => {
+      args.push(val);
+      return `$${args.length}`;
+    };
 
-  private static readonly NOTES_WHERE_SQL = `
-    WHERE board_id = $1
-      AND deleted_at IS NULL
-      AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE lower(t) = lower($2)))
-      AND ($3::text IS NULL OR actor_id = $3)
-      AND ($4::text IS NULL OR style = $4)
-      AND ($5::boolean IS NOT TRUE OR is_pinned = TRUE)
-      AND ($6::text IS NULL OR content ILIKE '%' || $6 || '%'
-           OR COALESCE(title, '') ILIKE '%' || $6 || '%'
-           OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE t ILIKE '%' || $6 || '%'))
-      AND ($7::text IS NULL OR workstation_user = $7)
-      AND ($8::boolean IS TRUE OR hidden_at IS NULL)
-      AND ($9::boolean IS NOT TRUE OR is_favorite = TRUE)
-      AND ($10::text IS NULL OR date_key = $10)
-      AND ($11::text IS NULL OR date_key >= $11)
-      AND ($12::text IS NULL OR date_key <= $12)
-      AND ($13::text IS NULL OR EXISTS (
-        SELECT 1
-        FROM boards b_sb,
-             jsonb_array_elements(COALESCE(b_sb.simple_boards, '[]'::jsonb)) AS sb_tab
-        WHERE b_sb.id = board_notes.board_id
-          AND sb_tab->>'id' = $13
-          AND COALESCE(sb_tab->'pinnedNoteIds', '[]'::jsonb) ? board_notes.id
-      ))
-      AND ($14::int IS NULL OR likes_count >= $14)
-      AND ($15::text IS NULL OR like_cadence = $15)
-      AND ($16::text IS NULL OR EXISTS (
-        SELECT 1 FROM board_note_likes l
-        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.actor_id = $16
-      ))
-      AND ($17::text IS NULL OR EXISTS (
-        SELECT 1 FROM board_note_likes l
-        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.date_key >= $17
-      ))
-      AND ($18::text IS NULL OR EXISTS (
-        SELECT 1 FROM board_note_likes l
-        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.date_key <= $18
-      ))
-      AND ($19::text IS NULL OR EXISTS (
-        SELECT 1 FROM board_note_likes l
-        WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND COALESCE(l.reaction_emoji, '❤️') = $19
-      ))`;
+    if (!filters.includeHidden) {
+      clauses.push('hidden_at IS NULL');
+    }
+    const tag = filters.tag?.trim();
+    if (tag) {
+      const p = push(tag);
+      clauses.push(`EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE lower(t) = lower(${p}))`);
+    }
+    const actorId = filters.actorId?.trim();
+    if (actorId) {
+      clauses.push(`actor_id = ${push(actorId)}`);
+    }
+    const style = filters.style?.trim();
+    if (style) {
+      clauses.push(`style = ${push(style)}`);
+    }
+    if (filters.pinnedOnly) {
+      clauses.push('is_pinned = TRUE');
+    }
+    if (filters.favoriteOnly) {
+      clauses.push('is_favorite = TRUE');
+    }
+    const search = filters.search?.trim();
+    if (search) {
+      const p = push(search);
+      clauses.push(
+        `(content ILIKE '%' || ${p} || '%' OR COALESCE(title, '') ILIKE '%' || ${p} || '%' OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE t ILIKE '%' || ${p} || '%'))`,
+      );
+    }
+    const workstationUser = filters.workstationUser?.trim();
+    if (workstationUser) {
+      clauses.push(`workstation_user = ${push(workstationUser)}`);
+    }
+    const dateKey = filters.dateKey?.trim();
+    if (dateKey) {
+      clauses.push(`date_key = ${push(dateKey)}`);
+    }
+    const fromDate = filters.fromDate?.trim();
+    if (fromDate) {
+      clauses.push(`date_key >= ${push(fromDate)}`);
+    }
+    const toDate = filters.toDate?.trim();
+    if (toDate) {
+      clauses.push(`date_key <= ${push(toDate)}`);
+    }
+    const simpleBoardId = filters.simpleBoardId?.trim();
+    if (simpleBoardId) {
+      const p = push(simpleBoardId);
+      clauses.push(
+        `EXISTS (SELECT 1 FROM boards b_sb, jsonb_array_elements(COALESCE(b_sb.simple_boards, '[]'::jsonb)) AS sb_tab WHERE b_sb.id = board_notes.board_id AND sb_tab->>'id' = ${p} AND COALESCE(sb_tab->'pinnedNoteIds', '[]'::jsonb) ? board_notes.id)`,
+      );
+    }
+    if (Number.isFinite(filters.minLikes) && Number(filters.minLikes) > 0) {
+      clauses.push(`likes_count >= ${push(Math.floor(Number(filters.minLikes)))}`);
+    }
+    const likeCadence = filters.likeCadence?.trim();
+    if (likeCadence) {
+      clauses.push(`like_cadence = ${push(likeCadence)}`);
+    }
+    const likedByActorId = filters.likedByActorId?.trim();
+    if (likedByActorId) {
+      const p = push(likedByActorId);
+      clauses.push(
+        `EXISTS (SELECT 1 FROM board_note_likes l WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.actor_id = ${p})`,
+      );
+    }
+    const likedFromDate = filters.likedFromDate?.trim();
+    if (likedFromDate) {
+      const p = push(likedFromDate);
+      clauses.push(
+        `EXISTS (SELECT 1 FROM board_note_likes l WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.date_key >= ${p})`,
+      );
+    }
+    const likedToDate = filters.likedToDate?.trim();
+    if (likedToDate) {
+      const p = push(likedToDate);
+      clauses.push(
+        `EXISTS (SELECT 1 FROM board_note_likes l WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND l.date_key <= ${p})`,
+      );
+    }
+    const reactionEmoji = filters.reactionEmoji?.trim() ? normalizeReactionEmoji(filters.reactionEmoji) : null;
+    if (reactionEmoji) {
+      const p = push(reactionEmoji);
+      clauses.push(
+        `EXISTS (SELECT 1 FROM board_note_likes l WHERE l.note_id = board_notes.id AND l.revoked_at IS NULL AND COALESCE(l.reaction_emoji, '❤️') = ${p})`,
+      );
+    }
+
+    return { whereSql: `WHERE ${clauses.join(' AND ')}`, args };
+  }
 
   private resolveNoteOrderBy(sort?: BoardNoteSort, alias = ''): string {
     const p = alias ? `${alias}.` : '';
@@ -440,16 +499,42 @@ export class BoardsRepository {
     }
   }
 
+  async getNotesFingerprint(
+    boardId: string,
+    includeHidden = false,
+  ): Promise<{ total: number; maxUpdatedMs: number; crossLinksCount: number }> {
+    const hiddenClause = includeHidden ? '' : 'AND hidden_at IS NULL';
+    const res = await this.db.query<{
+      total: number;
+      max_updated_ms: string | number | null;
+      cross_links_count: number;
+    }>(
+      `SELECT COUNT(*)::int AS total,
+              COALESCE(FLOOR(EXTRACT(EPOCH FROM MAX(updated_at)) * 1000)::bigint, 0) AS max_updated_ms,
+              (SELECT COUNT(*)::int FROM board_cross_links WHERE source_board_id = $1) AS cross_links_count
+       FROM board_notes
+       WHERE board_id = $1 AND deleted_at IS NULL ${hiddenClause}`,
+      [boardId],
+    );
+    const row = res.rows[0];
+    return {
+      total: Number(row?.total ?? 0),
+      maxUpdatedMs: Number(row?.max_updated_ms ?? 0),
+      crossLinksCount: Number(row?.cross_links_count ?? 0),
+    };
+  }
+
   async countNotes(boardId: string, filters: BoardNoteFilters = {}): Promise<number> {
+    const { whereSql, args } = this.buildDynamicNoteWhere(boardId, filters);
     const res = await this.db.query<{ total: number }>(
-      `SELECT COUNT(*)::int AS total FROM board_notes ${BoardsRepository.NOTES_WHERE_SQL}`,
-      this.buildNoteFilterArgs(boardId, filters),
+      `SELECT COUNT(*)::int AS total FROM board_notes ${whereSql}`,
+      args,
     );
     return Number(res.rows[0]?.total ?? 0);
   }
 
   async listNotes(boardId: string, filters: BoardNoteFilters = {}): Promise<NoteRow[]> {
-    const args = this.buildNoteFilterArgs(boardId, filters);
+    const { whereSql, args } = this.buildDynamicNoteWhere(boardId, filters);
     const orderBy = this.resolveNoteOrderBy(filters.sort);
 
     const limit = Number.isFinite(filters.limit) && Number(filters.limit) > 0
@@ -459,7 +544,7 @@ export class BoardsRepository {
       ? Math.floor(Number(filters.offset))
       : 0;
 
-    let sql = `SELECT * FROM board_notes ${BoardsRepository.NOTES_WHERE_SQL} ${orderBy}`;
+    let sql = `SELECT * FROM board_notes ${whereSql} ${orderBy}`;
     if (limit !== null) {
       args.push(limit, offset);
       sql += ` LIMIT $${args.length - 1} OFFSET $${args.length}`;
@@ -646,9 +731,44 @@ export class BoardsRepository {
     return res.rows[0];
   }
 
+  async findCrossLinkById(id: string): Promise<CrossLinkRow | null> {
+    const res = await this.db.query<CrossLinkRow>('SELECT * FROM board_cross_links WHERE id = $1', [id]);
+    return res.rows[0] ?? null;
+  }
+
   async deleteCrossLink(id: string): Promise<boolean> {
     const res = await this.db.query('DELETE FROM board_cross_links WHERE id = $1', [id]);
     return (res.rowCount ?? 0) > 0;
+  }
+
+  async moveNotePosition(
+    id: string,
+    boardId: string,
+    x: number,
+    y: number,
+    bringToFront: boolean,
+  ): Promise<NoteRow | null> {
+    if (bringToFront) {
+      const res = await this.db.query<NoteRow>(
+        `UPDATE board_notes
+         SET x = $2,
+             y = $3,
+             z_index = COALESCE((SELECT MAX(z_index) FROM board_notes WHERE board_id = $4 AND deleted_at IS NULL), 0) + 1,
+             updated_at = NOW()
+         WHERE id = $1 AND deleted_at IS NULL
+         RETURNING *`,
+        [id, x, y, boardId],
+      );
+      return res.rows[0] ?? null;
+    }
+    const res = await this.db.query<NoteRow>(
+      `UPDATE board_notes
+       SET x = $2, y = $3, updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL
+       RETURNING *`,
+      [id, x, y],
+    );
+    return res.rows[0] ?? null;
   }
 
   async maxZIndex(boardId: string): Promise<number> {

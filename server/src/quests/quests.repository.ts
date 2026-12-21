@@ -159,6 +159,107 @@ export class QuestsRepository {
     return mapTemplateRow(res.rows[0]);
   }
 
+  async createTemplatesBatch(
+    inputs: Array<{
+      id?: string;
+      boardId: string;
+      kind: QuestKind;
+      title: string;
+      description?: string | null;
+      icon?: string;
+      accentColor?: string;
+      sortOrder?: number;
+      daySlot?: QuestDaySlot;
+      scheduledTime?: string | null;
+      weeklyTargetDays?: number;
+      defaultExecutionMode?: QuestExecutionMode;
+      stepsConfig?: QuestStepConfig[];
+      taskLink?: QuestTaskLink | null;
+      entityRef?: QuestEntityRef | null;
+      metricBinding?: QuestMetricBinding | null;
+    }>,
+  ): Promise<QuestTemplateView[]> {
+    this.db.ensureAvailable();
+    if (inputs.length === 0) return [];
+    if (inputs.length === 1) return [await this.createTemplate(inputs[0])];
+
+    const ids: string[] = [];
+    const boardIds: string[] = [];
+    const kinds: string[] = [];
+    const titles: string[] = [];
+    const descriptions: Array<string | null> = [];
+    const icons: string[] = [];
+    const accentColors: string[] = [];
+    const sortOrders: number[] = [];
+    const daySlots: string[] = [];
+    const scheduledTimes: Array<string | null> = [];
+    const weeklyTargetDays: number[] = [];
+    const defaultExecutionModes: string[] = [];
+    const stepsConfigs: string[] = [];
+    const taskLinks: Array<string | null> = [];
+    const entityRefs: Array<string | null> = [];
+    const metricBindings: Array<string | null> = [];
+
+    for (const input of inputs) {
+      const steps = (input.stepsConfig ?? []).map((s, idx) => ({
+        ...s,
+        id: s.id?.trim() || `step-${idx + 1}`,
+        title: s.title?.trim() || `Шаг ${idx + 1}`,
+        sortOrder: s.sortOrder ?? idx,
+        executionMode: s.executionMode ?? input.defaultExecutionMode ?? 'MANUAL',
+      }));
+      ids.push(input.id || `qt-${crypto.randomUUID().slice(0, 12)}`);
+      boardIds.push(input.boardId);
+      kinds.push(input.kind);
+      titles.push(input.title.trim());
+      descriptions.push(input.description ?? null);
+      icons.push(input.icon || '🎯');
+      accentColors.push(input.accentColor || 'lavender');
+      sortOrders.push(input.sortOrder ?? 0);
+      daySlots.push(input.daySlot || 'ANYTIME');
+      scheduledTimes.push(input.scheduledTime ?? null);
+      weeklyTargetDays.push(input.weeklyTargetDays ?? (input.kind === 'ROUTINE' ? 7 : 4));
+      defaultExecutionModes.push(input.defaultExecutionMode || 'MANUAL');
+      stepsConfigs.push(JSON.stringify(steps));
+      taskLinks.push(input.taskLink ? JSON.stringify(input.taskLink) : null);
+      entityRefs.push(input.entityRef ? JSON.stringify(input.entityRef) : null);
+      metricBindings.push(input.metricBinding ? JSON.stringify(input.metricBinding) : null);
+    }
+
+    const res = await this.db.query(
+      `INSERT INTO quest_templates
+       (id, board_id, kind, title, description, icon, accent_color, sort_order, day_slot, scheduled_time, weekly_target_days, default_execution_mode, steps_config, task_link, entity_ref, metric_binding)
+       SELECT u.id, u.board_id, u.kind, u.title, u.description, u.icon, u.accent_color, u.sort_order, u.day_slot, u.scheduled_time, u.weekly_target_days, u.default_execution_mode, u.steps_config, u.task_link, u.entity_ref, u.metric_binding
+       FROM unnest(
+         $1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::int[],
+         $9::text[], $10::text[], $11::int[], $12::text[], $13::jsonb[], $14::jsonb[], $15::jsonb[], $16::jsonb[]
+       ) AS u(
+         id, board_id, kind, title, description, icon, accent_color, sort_order,
+         day_slot, scheduled_time, weekly_target_days, default_execution_mode, steps_config, task_link, entity_ref, metric_binding
+       )
+       RETURNING *`,
+      [
+        ids,
+        boardIds,
+        kinds,
+        titles,
+        descriptions,
+        icons,
+        accentColors,
+        sortOrders,
+        daySlots,
+        scheduledTimes,
+        weeklyTargetDays,
+        defaultExecutionModes,
+        stepsConfigs,
+        taskLinks,
+        entityRefs,
+        metricBindings,
+      ],
+    );
+    return res.rows.map(mapTemplateRow);
+  }
+
   async updateTemplate(
     id: string,
     patch: {
@@ -259,70 +360,11 @@ export class QuestsRepository {
     return (res.rowCount ?? 0) > 0;
   }
 
-  /** Idempotently ensures daily run rows (and checklist step runs) exist for all active templates. */
-  async ensureDailyRuns(
+  async loadRunsAndSteps(
     boardId: string,
     dateKey: string,
-    templates: QuestTemplateView[],
   ): Promise<{ runs: RawQuestRunRow[]; stepsByRunId: Map<string, QuestStepRunView[]> }> {
     this.db.ensureAvailable();
-    if (templates.length === 0) {
-      return { runs: [], stepsByRunId: new Map() };
-    }
-
-    await this.db.withTransaction(async (client) => {
-      for (const tpl of templates) {
-        const runId = `qr-${crypto.createHash('sha1').update(`${tpl.id}:${dateKey}`).digest('hex').slice(0, 14)}`;
-        await client.query(
-          `INSERT INTO quest_daily_runs (id, board_id, template_id, date_key, status)
-           VALUES ($1,$2,$3,$4,'OPEN')
-           ON CONFLICT (template_id, date_key) DO NOTHING`,
-          [runId, boardId, tpl.id, dateKey],
-        );
-
-        if (tpl.kind === 'CHECKLIST' && tpl.stepsConfig.length > 0) {
-          const runRes = await client.query<{ id: string }>(
-            `SELECT id FROM quest_daily_runs WHERE template_id = $1 AND date_key = $2`,
-            [tpl.id, dateKey],
-          );
-          const actualRunId = runRes.rows[0]?.id;
-          if (!actualRunId) continue;
-
-          for (const step of tpl.stepsConfig) {
-            const stepRowId = `qs-${crypto.createHash('sha1').update(`${actualRunId}:${step.id}`).digest('hex').slice(0, 14)}`;
-            await client.query(
-              `INSERT INTO quest_step_runs
-               (id, run_id, step_id, title, emoji, schedule_label, sort_order, status, execution_mode, external_url, prompt_url, entity_ref, task_link)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,'OPEN',$8,$9,$10,$11::jsonb,$12::jsonb)
-               ON CONFLICT (run_id, step_id) DO UPDATE SET
-                 title = EXCLUDED.title,
-                 emoji = EXCLUDED.emoji,
-                 schedule_label = EXCLUDED.schedule_label,
-                 sort_order = EXCLUDED.sort_order,
-                 external_url = EXCLUDED.external_url,
-                 prompt_url = EXCLUDED.prompt_url,
-                 entity_ref = COALESCE(EXCLUDED.entity_ref, quest_step_runs.entity_ref),
-                 task_link = COALESCE(EXCLUDED.task_link, quest_step_runs.task_link)`,
-              [
-                stepRowId,
-                actualRunId,
-                step.id,
-                step.title,
-                step.emoji ?? null,
-                step.scheduleLabel ?? null,
-                step.sortOrder ?? 0,
-                step.executionMode || tpl.defaultExecutionMode || 'MANUAL',
-                step.externalUrl ?? null,
-                step.promptUrl ?? null,
-                step.entityRef ? JSON.stringify(step.entityRef) : null,
-                step.taskLink ? JSON.stringify(step.taskLink) : null,
-              ],
-            );
-          }
-        }
-      }
-    });
-
     const runsRes = await this.db.query<RawQuestRunRow>(
       `SELECT * FROM quest_daily_runs
        WHERE board_id = $1 AND date_key = $2`,
@@ -347,6 +389,198 @@ export class QuestsRepository {
     return { runs: runsRes.rows, stepsByRunId };
   }
 
+  /** Idempotently ensures daily run rows (and checklist step runs) exist for all active templates. */
+  async ensureDailyRuns(
+    boardId: string,
+    dateKey: string,
+    templates: QuestTemplateView[],
+  ): Promise<{ runs: RawQuestRunRow[]; stepsByRunId: Map<string, QuestStepRunView[]> }> {
+    this.db.ensureAvailable();
+    if (templates.length === 0) {
+      return { runs: [], stepsByRunId: new Map() };
+    }
+
+    // Fast path: read existing rows first so read-only GET /quests/day avoids write transactions when already hydrated.
+    const existing = await this.loadRunsAndSteps(boardId, dateKey);
+    const runByTplId = new Map(existing.runs.map((r) => [r.template_id, r]));
+    let needsWrite = false;
+    for (const tpl of templates) {
+      const run = runByTplId.get(tpl.id);
+      if (!run) {
+        needsWrite = true;
+        break;
+      }
+      if (tpl.kind === 'CHECKLIST' && tpl.stepsConfig.length > 0) {
+        const existingSteps = existing.stepsByRunId.get(run.id) ?? [];
+        const stepById = new Map(existingSteps.map((s) => [s.stepId, s]));
+        for (const step of tpl.stepsConfig) {
+          const cur = stepById.get(step.id);
+          if (
+            !cur ||
+            cur.title !== step.title ||
+            (cur.emoji ?? null) !== (step.emoji ?? null) ||
+            (cur.scheduleLabel ?? null) !== (step.scheduleLabel ?? null) ||
+            cur.sortOrder !== (step.sortOrder ?? 0) ||
+            (cur.externalUrl ?? null) !== (step.externalUrl ?? null) ||
+            (cur.promptUrl ?? null) !== (step.promptUrl ?? null)
+          ) {
+            needsWrite = true;
+            break;
+          }
+        }
+        if (needsWrite) break;
+      }
+    }
+
+    if (!needsWrite) {
+      return existing;
+    }
+
+    await this.db.withTransaction(async (client) => {
+      const actualRunByTpl = new Map<string, string>(
+        existing.runs.map((r) => [r.template_id, r.id]),
+      );
+      const missingRuns = templates.filter((tpl) => !actualRunByTpl.has(tpl.id));
+      if (missingRuns.length > 0) {
+        const ids = missingRuns.map(
+          (tpl) => `qr-${crypto.createHash('sha1').update(`${tpl.id}:${dateKey}`).digest('hex').slice(0, 14)}`,
+        );
+        const tplIds = missingRuns.map((tpl) => tpl.id);
+        const inserted = await client.query<{ id: string; template_id: string }>(
+          `INSERT INTO quest_daily_runs (id, board_id, template_id, date_key, status)
+           SELECT u.id, $1, u.template_id, $2, 'OPEN'
+           FROM unnest($3::text[], $4::text[]) AS u(id, template_id)
+           ON CONFLICT (template_id, date_key) DO NOTHING
+           RETURNING id, template_id`,
+          [boardId, dateKey, ids, tplIds],
+        );
+        for (const r of inserted.rows) {
+          actualRunByTpl.set(r.template_id, r.id);
+        }
+        // Only fall back to SELECT if a concurrent writer won the conflict race.
+        if (inserted.rows.length < missingRuns.length) {
+          const runRows = await client.query<{ id: string; template_id: string }>(
+            `SELECT id, template_id FROM quest_daily_runs WHERE board_id = $1 AND date_key = $2`,
+            [boardId, dateKey],
+          );
+          for (const r of runRows.rows) {
+            actualRunByTpl.set(r.template_id, r.id);
+          }
+        }
+      }
+
+      const checklistTemplates = templates.filter((tpl) => tpl.kind === 'CHECKLIST' && tpl.stepsConfig.length > 0);
+      if (checklistTemplates.length > 0) {
+        const stepRowIds: string[] = [];
+        const stepRunIds: string[] = [];
+        const stepIds: string[] = [];
+        const stepTitles: string[] = [];
+        const stepEmojis: Array<string | null> = [];
+        const stepSchedules: Array<string | null> = [];
+        const stepOrders: number[] = [];
+        const stepModes: string[] = [];
+        const stepExtUrls: Array<string | null> = [];
+        const stepPromptUrls: Array<string | null> = [];
+        const stepEntityRefs: Array<string | null> = [];
+        const stepTaskLinks: Array<string | null> = [];
+
+        for (const tpl of checklistTemplates) {
+          const actualRunId = actualRunByTpl.get(tpl.id);
+          if (!actualRunId) continue;
+
+          for (const step of tpl.stepsConfig) {
+            stepRowIds.push(
+              `qs-${crypto.createHash('sha1').update(`${actualRunId}:${step.id}`).digest('hex').slice(0, 14)}`,
+            );
+            stepRunIds.push(actualRunId);
+            stepIds.push(step.id);
+            stepTitles.push(step.title);
+            stepEmojis.push(step.emoji ?? null);
+            stepSchedules.push(step.scheduleLabel ?? null);
+            stepOrders.push(step.sortOrder ?? 0);
+            stepModes.push(step.executionMode || tpl.defaultExecutionMode || 'MANUAL');
+            stepExtUrls.push(step.externalUrl ?? null);
+            stepPromptUrls.push(step.promptUrl ?? null);
+            stepEntityRefs.push(step.entityRef ? JSON.stringify(step.entityRef) : null);
+            stepTaskLinks.push(step.taskLink ? JSON.stringify(step.taskLink) : null);
+          }
+        }
+
+        if (stepRowIds.length > 0) {
+          await client.query(
+            `INSERT INTO quest_step_runs
+             (id, run_id, step_id, title, emoji, schedule_label, sort_order, status, execution_mode, external_url, prompt_url, entity_ref, task_link)
+             SELECT u.id, u.run_id, u.step_id, u.title, u.emoji, u.schedule_label, u.sort_order, 'OPEN', u.execution_mode, u.external_url, u.prompt_url, u.entity_ref, u.task_link
+             FROM unnest(
+               $1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
+               $7::int[], $8::text[], $9::text[], $10::text[], $11::jsonb[], $12::jsonb[]
+             ) AS u(
+               id, run_id, step_id, title, emoji, schedule_label,
+               sort_order, execution_mode, external_url, prompt_url, entity_ref, task_link
+             )
+             ON CONFLICT (run_id, step_id) DO UPDATE SET
+               title = EXCLUDED.title,
+               emoji = EXCLUDED.emoji,
+               schedule_label = EXCLUDED.schedule_label,
+               sort_order = EXCLUDED.sort_order,
+               external_url = EXCLUDED.external_url,
+               prompt_url = EXCLUDED.prompt_url,
+               entity_ref = COALESCE(EXCLUDED.entity_ref, quest_step_runs.entity_ref),
+               task_link = COALESCE(EXCLUDED.task_link, quest_step_runs.task_link)
+             WHERE quest_step_runs.title IS DISTINCT FROM EXCLUDED.title
+                OR quest_step_runs.emoji IS DISTINCT FROM EXCLUDED.emoji
+                OR quest_step_runs.schedule_label IS DISTINCT FROM EXCLUDED.schedule_label
+                OR quest_step_runs.sort_order IS DISTINCT FROM EXCLUDED.sort_order
+                OR quest_step_runs.external_url IS DISTINCT FROM EXCLUDED.external_url
+                OR quest_step_runs.prompt_url IS DISTINCT FROM EXCLUDED.prompt_url
+                OR (EXCLUDED.entity_ref IS NOT NULL AND quest_step_runs.entity_ref IS DISTINCT FROM EXCLUDED.entity_ref)
+                OR (EXCLUDED.task_link IS NOT NULL AND quest_step_runs.task_link IS DISTINCT FROM EXCLUDED.task_link)`,
+            [
+              stepRowIds,
+              stepRunIds,
+              stepIds,
+              stepTitles,
+              stepEmojis,
+              stepSchedules,
+              stepOrders,
+              stepModes,
+              stepExtUrls,
+              stepPromptUrls,
+              stepEntityRefs,
+              stepTaskLinks,
+            ],
+          );
+        }
+      }
+    });
+
+    return this.loadRunsAndSteps(boardId, dateKey);
+  }
+
+  async findOrCreateSingleRun(
+    boardId: string,
+    templateId: string,
+    dateKey: string,
+  ): Promise<RawQuestRunRow | null> {
+    this.db.ensureAvailable();
+    const id = `qr-${crypto.createHash('sha1').update(`${templateId}:${dateKey}`).digest('hex').slice(0, 14)}`;
+    const res = await this.db.query<RawQuestRunRow>(
+      `WITH ins AS (
+         INSERT INTO quest_daily_runs (id, board_id, template_id, date_key, status)
+         VALUES ($1, $2, $3, $4, 'OPEN')
+         ON CONFLICT (template_id, date_key) DO NOTHING
+         RETURNING *
+       )
+       SELECT * FROM ins
+       UNION ALL
+       SELECT * FROM quest_daily_runs
+       WHERE template_id = $3 AND date_key = $4
+       LIMIT 1`,
+      [id, boardId, templateId, dateKey],
+    );
+    return res.rows[0] ?? null;
+  }
+
   async findRunById(runId: string): Promise<RawQuestRunRow | null> {
     this.db.ensureAvailable();
     const res = await this.db.query<RawQuestRunRow>(
@@ -367,9 +601,10 @@ export class QuestsRepository {
       taskSyncSnapshot?: Record<string, unknown> | null;
       projectedNoteId?: string | null;
     },
+    prefetchedExisting?: RawQuestRunRow,
   ): Promise<RawQuestRunRow | null> {
     this.db.ensureAvailable();
-    const existing = await this.findRunById(runId);
+    const existing = prefetchedExisting ?? (await this.findRunById(runId));
     if (!existing) return null;
     const res = await this.db.query<RawQuestRunRow>(
       `UPDATE quest_daily_runs SET
@@ -433,9 +668,10 @@ export class QuestsRepository {
       externalUrl?: string | null;
       taskLink?: QuestTaskLink | null;
     },
+    prefetchedExisting?: QuestStepRunView,
   ): Promise<QuestStepRunView | null> {
     this.db.ensureAvailable();
-    const existing = await this.findStepRun(runId, stepId);
+    const existing = prefetchedExisting ?? (await this.findStepRun(runId, stepId));
     if (!existing) return null;
     const res = await this.db.query(
       `UPDATE quest_step_runs SET
