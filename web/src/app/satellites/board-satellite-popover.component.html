@@ -1,0 +1,175 @@
+<section
+  class="sat-popover"
+  role="dialog"
+  aria-label="Настройки спутника погоды"
+  data-no-drag
+  (click)="$event.stopPropagation()"
+  (pointerdown)="$event.stopPropagation()"
+>
+  <header class="sat-popover__head">
+    <span class="text-lg" aria-hidden="true">{{ weather().icon }}</span>
+    <div class="min-w-0 flex-1">
+      <h4 class="font-display truncate text-[12px] font-bold leading-tight">{{ satellite().title }}</h4>
+      <p class="text-[10px] opacity-70">{{ weather().locationName }} · {{ sourceLabel() }}</p>
+    </div>
+    <button
+      type="button"
+      class="sat-popover__icon-btn"
+      (click)="refreshWeather.emit(satellite().weather?.location || 'Москва')"
+      [disabled]="weather().loading"
+      title="Обновить погоду"
+      aria-label="Обновить погоду"
+    >
+      ↻
+    </button>
+    <button
+      type="button"
+      class="sat-popover__icon-btn"
+      (click)="closed.emit()"
+      title="Закрыть"
+      aria-label="Закрыть"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="sat-popover__hero">
+    <span class="font-display text-[22px] font-extrabold leading-none">{{ tempLabel() }}</span>
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-[12px] font-semibold">{{ weather().label }}</p>
+      @if (weather().windKmh !== null || weather().humidityPct !== null) {
+        <p class="text-[10px] opacity-75">
+          @if (weather().apparentTempC !== null) {
+            <span>Ощущ. {{ weather().apparentTempC }}°</span>
+          }
+          @if (weather().windKmh !== null) {
+            <span> · 💨 {{ weather().windKmh }} км/ч</span>
+          }
+          @if (weather().humidityPct !== null) {
+            <span> · 💧 {{ weather().humidityPct }}%</span>
+          }
+        </p>
+      }
+    </div>
+  </div>
+
+  @if (canManage()) {
+    <div class="sat-popover__section">
+      <label class="sat-popover__label" for="sat-city-input">Город</label>
+      <div class="flex items-center gap-1.5">
+        <input
+          id="sat-city-input"
+          type="text"
+          class="sat-popover__input flex-1"
+          [value]="cityDraft()"
+          (input)="cityDraft.set($any($event.target).value)"
+          (keydown.enter)="applyCity()"
+          placeholder="Москва, СПб, Токио…"
+          maxlength="80"
+        />
+        <button type="button" class="sat-popover__btn sat-popover__btn--accent" (click)="applyCity()">
+          Ок
+        </button>
+      </div>
+      <div class="mt-1.5 flex flex-wrap gap-1">
+        @for (city of quickCities; track city) {
+          <button
+            type="button"
+            class="sat-popover__chip"
+            [class.is-active]="!isManual() && weather().locationName.toLowerCase() === city.toLowerCase()"
+            (click)="applyCity(city)"
+          >
+            {{ city }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="sat-popover__section">
+      <div class="flex items-center justify-between gap-2">
+        <span class="sat-popover__label">Сигнал спутника</span>
+        <div class="flex gap-1">
+          <button
+            type="button"
+            class="sat-popover__chip"
+            [class.is-active]="!isManual()"
+            (click)="setWeatherMode('live')"
+          >
+            📡 Живая
+          </button>
+          <button
+            type="button"
+            class="sat-popover__chip"
+            [class.is-active]="isManual()"
+            (click)="setWeatherMode('manual')"
+          >
+            🎨 Тест
+          </button>
+        </div>
+      </div>
+      @if (isManual()) {
+        <div class="mt-1.5 flex flex-wrap gap-1">
+          @for (preset of weatherPresets; track preset.kind) {
+            <button
+              type="button"
+              class="sat-popover__chip"
+              [class.is-active]="activeManualCondition() === preset.kind"
+              (click)="setWeatherMode('manual', preset.kind)"
+            >
+              {{ preset.icon }} {{ preset.label }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="sat-popover__section">
+      <span class="sat-popover__label">Движение вокруг оси</span>
+      <div class="mt-1 flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          class="sat-popover__chip"
+          [class.is-active]="satellite().motion === 'chaos'"
+          (click)="setMotion('chaos')"
+        >
+          🌀 Хаос
+        </button>
+        <button
+          type="button"
+          class="sat-popover__chip"
+          [class.is-active]="satellite().motion === 'orbit'"
+          (click)="setMotion('orbit')"
+        >
+          🪐 Орбита
+        </button>
+        <button
+          type="button"
+          class="sat-popover__chip"
+          [class.is-active]="satellite().motion === 'still'"
+          (click)="setMotion('still')"
+        >
+          ⏸️ Стоп
+        </button>
+        <button
+          type="button"
+          class="sat-popover__chip"
+          (click)="onRebuildPath()"
+          title="Построить новый хаотичный путь от текущей точки"
+        >
+          ✨ Новый путь
+        </button>
+      </div>
+    </div>
+
+    <footer class="sat-popover__foot">
+      <span class="text-[10px] opacity-60">Перетащите спутник — путь перестроится</span>
+      <button
+        type="button"
+        class="sat-popover__danger"
+        (click)="removeSatellite.emit(satellite().id)"
+      >
+        Убрать
+      </button>
+    </footer>
+  }
+</section>

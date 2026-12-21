@@ -5,6 +5,7 @@ import {
   BoardDesktopConfig,
   BoardDesktopWidget,
   BoardNoteView,
+  BoardSatellite,
   BoardStyleConfig,
   BoardView,
   CelestialOrbState,
@@ -108,6 +109,7 @@ export class BoardWorkspaceStageComponent {
   readonly dayTimeAction = output<HorizontalDayTimeAction>();
   readonly addHorizontalNote = output<HorizontalAddRequest>();
   readonly desktopConfigChange = output<Partial<BoardDesktopConfig>>();
+  readonly satellitesChange = output<BoardSatellite[]>();
   readonly desktopNoteMoved = output<{ note: BoardNoteView; x: number; y: number }>();
   readonly boardSizeChange = output<{ width: number; height: number }>();
   readonly createNoteInStack = output<StackCreateNoteRequest>();

@@ -19,6 +19,8 @@ import {
   BoardDesktopWidget,
   BoardDesktopWidgetKind,
   BoardNoteView,
+  BoardSatellite,
+  BoardSatelliteKind,
   BoardStyleConfig,
   BoardView,
   CelestialOrbState,
@@ -63,6 +65,9 @@ import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 import { CollectionPullPromptRequest } from './collection-pull-prompt-modal.component';
 import { ComposerPoint } from './quick-note-composer.component';
+import { BoardSatellitesLayerComponent } from '../satellites/board-satellites-layer.component';
+import { BoardSatellitesMenuComponent } from '../satellites/board-satellites-menu.component';
+import { toggleCanvasSatelliteKind } from '../satellites/satellite-canvas.utils';
 
 export interface SimpleBoardPositionedNote {
   note: BoardNoteView;
@@ -82,12 +87,14 @@ export interface SimpleBoardPositionedNote {
     BoardGuidesOverlayComponent,
     BoardCanvasNavigatorComponent,
     BoardGuidesMenuComponent,
+    BoardSatellitesLayerComponent,
+    BoardSatellitesMenuComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-canvas.component.html',
   host: {
-    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false)',
-    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false)',
+    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false); satellitesMenuOpen.set(false)',
+    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false); satellitesMenuOpen.set(false)',
   },
 })
 export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
@@ -104,6 +111,7 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly widgetsMenuOpen = signal(false);
   readonly sizeMenuOpen = signal(false);
   readonly guidesMenuOpen = signal(false);
+  readonly satellitesMenuOpen = signal(false);
   readonly isPanning = signal(false);
   readonly smartGuides = signal<SmartGuideLine[]>([]);
   readonly viewportState = signal<CanvasViewportState>({
@@ -176,6 +184,7 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   }>();
   readonly requestCollectionPullPrompt = output<CollectionPullPromptRequest>();
   readonly simpleBoardWidgetsChange = output<{ simpleBoardId: string; widgets: BoardDesktopWidget[] }>();
+  readonly satellitesChange = output<BoardSatellite[]>();
   readonly simpleBoardNotesReset = output<{
     simpleBoardId: string;
     pinnedNoteIds: string[];
@@ -204,6 +213,7 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly boardWidth = computed(() => this.board().width);
   readonly boardHeight = computed(() => this.board().height);
   readonly filterPresets = computed(() => this.board().filterPresets ?? []);
+  readonly satellites = computed(() => this.board().satellites ?? []);
 
   readonly activeTab = computed<SimpleBoardTab>(() => {
     const tabs = this.simpleBoards();
@@ -332,27 +342,16 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
     this.panController.setToolMode(mode);
   }
 
-  toggleWidgetsMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.sizeMenuOpen.set(false);
-    this.guidesMenuOpen.set(false);
-    this.widgetsMenuOpen.update((v) => !v);
+  toggleWidgetsMenu(event: MouseEvent): void { event.stopPropagation(); this.sizeMenuOpen.set(false); this.guidesMenuOpen.set(false); this.satellitesMenuOpen.set(false); this.widgetsMenuOpen.update((v) => !v); }
+  toggleSizeMenu(event: MouseEvent): void { event.stopPropagation(); this.widgetsMenuOpen.set(false); this.guidesMenuOpen.set(false); this.satellitesMenuOpen.set(false); this.sizeMenuOpen.update((v) => !v); }
+  onGuidesMenuOpenChange(open: boolean): void { this.guidesMenuOpen.set(open); if (open) { this.widgetsMenuOpen.set(false); this.sizeMenuOpen.set(false); this.satellitesMenuOpen.set(false); } }
+  onSatellitesMenuOpenChange(open: boolean): void { this.satellitesMenuOpen.set(open); if (open) { this.widgetsMenuOpen.set(false); this.sizeMenuOpen.set(false); this.guidesMenuOpen.set(false); } }
+  toggleSatelliteKind(kind: BoardSatelliteKind): void {
+    const { next, added } = toggleCanvasSatelliteKind({ satellites: this.satellites(), kind, viewport: this.panController.getViewportState(), boardWidth: this.boardWidth(), boardHeight: this.boardHeight(), weatherLocation: this.board().timelineAppearance?.weatherLocation ?? null });
+    this.satellitesChange.emit(next);
+    if (added) this.toast.success(`Спутник «${added.title}» запущен на орбиту`);
   }
-
-  toggleSizeMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.widgetsMenuOpen.set(false);
-    this.guidesMenuOpen.set(false);
-    this.sizeMenuOpen.update((v) => !v);
-  }
-
-  onGuidesMenuOpenChange(open: boolean): void {
-    this.guidesMenuOpen.set(open);
-    if (open) {
-      this.widgetsMenuOpen.set(false);
-      this.sizeMenuOpen.set(false);
-    }
-  }
+  focusSatellite(sat: BoardSatellite): void { this.panToBoardPoint({ x: sat.anchorX, y: sat.anchorY }); }
 
   pickBoardSize(width: number, height: number): void {
     this.sizeMenuOpen.set(false);
@@ -389,7 +388,7 @@ export class BoardCanvasComponent implements AfterViewInit, OnDestroy {
   onSurfaceDoubleClick(event: MouseEvent): void {
     if (!this.canPin()) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('[data-note-id], [data-desktop-widget-id], button, input, textarea, [data-no-drag]')) return;
+    if (target?.closest('[data-note-id], [data-desktop-widget-id], [data-satellite-id], button, input, textarea, [data-no-drag]')) return;
     const surface = this.surfaceRef()?.nativeElement;
     const rect = surface?.getBoundingClientRect();
     const scale = rect ? (rect.width / Math.max(1, this.boardWidth()) || 1) : 1;

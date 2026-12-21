@@ -10,6 +10,7 @@ import {
   BoardMemberInput,
   BoardNoteSort,
   BoardNoteView,
+  BoardSatellite,
   BoardView,
   CreateBoardAttachmentInput,
   CreateNoteInput,
@@ -30,6 +31,7 @@ import {
   defaultSimpleBoardTab,
   isSameTag,
   normalizeDesktopConfig,
+  normalizeSatellites,
   normalizeSimpleBoards,
 } from '@lemon/boards-sdk';
 import { arrangeGridPlacements, findSmartSlotForNewNote } from './board-columns.utils';
@@ -637,6 +639,17 @@ export class BoardWorkspaceStore implements OnDestroy {
     };
     this.board.update((b) => (b ? { ...b, desktopConfig: next } : b));
     return this.saveBoard({ desktopConfig: next }, { silent: opts?.silent ?? true });
+  }
+
+  async saveSatellites(
+    satellites: BoardSatellite[],
+    opts?: { silent?: boolean },
+  ): Promise<boolean> {
+    const board = this.board();
+    if (!board) return false;
+    const normalized = normalizeSatellites(satellites, board.width, board.height);
+    this.board.update((b) => (b ? { ...b, satellites: normalized } : b));
+    return this.saveBoard({ satellites: normalized }, { silent: opts?.silent ?? true });
   }
 
   private restoreActiveSimpleBoard(board: BoardView): void {

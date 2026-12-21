@@ -1,0 +1,112 @@
+<div
+  class="sat-wx"
+  [class]="signalClass()"
+  [class.is-active]="active()"
+  [class.is-dragging]="dragging()"
+  [title]="tooltip()"
+>
+  <div class="sat-wx__aura" aria-hidden="true"></div>
+
+  <div class="sat-wx__glyph" aria-hidden="true">
+    @switch (weather().condition) {
+      @case ('CLEAR') {
+        @if (weather().isDay) {
+          <svg viewBox="0 0 64 64" class="sat-wx__svg sat-wx__svg--sun">
+            <g class="sat-wx__rays">
+              <line x1="32" y1="5" x2="32" y2="12" />
+              <line x1="32" y1="52" x2="32" y2="59" />
+              <line x1="5" y1="32" x2="12" y2="32" />
+              <line x1="52" y1="32" x2="59" y2="32" />
+              <line x1="13" y1="13" x2="18" y2="18" />
+              <line x1="46" y1="46" x2="51" y2="51" />
+              <line x1="51" y1="13" x2="46" y2="18" />
+              <line x1="18" y1="46" x2="13" y2="51" />
+            </g>
+            <circle cx="32" cy="32" r="14" class="sat-wx__sun-core" />
+            <circle cx="28" cy="27" r="4" fill="rgba(255,255,255,0.45)" />
+          </svg>
+        } @else {
+          <svg viewBox="0 0 64 64" class="sat-wx__svg">
+            <path
+              d="M38 14A17 17 0 1 0 50 42A13.5 13.5 0 1 1 38 14Z"
+              class="sat-wx__moon-core"
+            />
+            <circle cx="46" cy="18" r="2" fill="#E0E7FF" />
+            <circle cx="51" cy="26" r="1.4" fill="#C7D2FE" />
+          </svg>
+        }
+      }
+      @case ('PARTLY_CLOUDY') {
+        <svg viewBox="0 0 64 64" class="sat-wx__svg">
+          <circle cx="23" cy="24" r="10" class="sat-wx__sun-core" />
+          <path
+            d="M22 47h24a10 10 0 0 0 1.4-19.9A13 13 0 0 0 23 25a11 11 0 0 0-1 22Z"
+            class="sat-wx__cloud-light"
+          />
+        </svg>
+      }
+      @case ('CLOUDY') {
+        <svg viewBox="0 0 64 64" class="sat-wx__svg">
+          <path
+            d="M16 41h28a9 9 0 0 0 1-17.9A11 11 0 0 0 24 21a9 9 0 0 0-8 20Z"
+            class="sat-wx__cloud-back"
+          />
+          <path
+            d="M18 48h28a10 10 0 0 0 1.2-19.9A13 13 0 0 0 22 26a11 11 0 0 0-4 22Z"
+            class="sat-wx__cloud-mid"
+          />
+        </svg>
+      }
+      @case ('FOG') {
+        <svg viewBox="0 0 64 64" class="sat-wx__svg">
+          <path
+            d="M18 37h28a9 9 0 0 0 1-17.9A12 12 0 0 0 24 18a10 10 0 0 0-6 19Z"
+            class="sat-wx__cloud-light"
+          />
+          <line x1="14" y1="43" x2="50" y2="43" class="sat-wx__fog-line" />
+          <line x1="19" y1="49" x2="45" y2="49" class="sat-wx__fog-line" />
+        </svg>
+      }
+      @case ('RAIN') {
+        <svg viewBox="0 0 64 64" class="sat-wx__svg">
+          <path
+            d="M17 39h29a9.5 9.5 0 0 0 1.2-18.9A12.5 12.5 0 0 0 23 18a10.5 10.5 0 0 0-6 21Z"
+            class="sat-wx__cloud-rain"
+          />
+          <g class="sat-wx__drops">
+            <line x1="23" y1="44" x2="20" y2="53" />
+            <line x1="33" y1="44" x2="30" y2="55" />
+            <line x1="43" y1="44" x2="40" y2="53" />
+          </g>
+        </svg>
+      }
+      @case ('STORM') {
+        <svg viewBox="0 0 64 64" class="sat-wx__svg">
+          <path
+            d="M16 38h30a9.5 9.5 0 0 0 1.2-18.9A12.5 12.5 0 0 0 23 17a10.5 10.5 0 0 0-7 21Z"
+            class="sat-wx__cloud-storm"
+          />
+          <polygon points="34,37 26,48 32,48 29,58 40,45 34,45" class="sat-wx__bolt" />
+        </svg>
+      }
+      @case ('SNOW') {
+        <svg viewBox="0 0 64 64" class="sat-wx__svg">
+          <path
+            d="M17 39h29a9.5 9.5 0 0 0 1.2-18.9A12.5 12.5 0 0 0 23 18a10.5 10.5 0 0 0-6 21Z"
+            class="sat-wx__cloud-snow"
+          />
+          <g class="sat-wx__flakes">
+            <circle cx="22" cy="48" r="2.3" />
+            <circle cx="32" cy="52" r="2.6" />
+            <circle cx="42" cy="47" r="2.2" />
+          </g>
+        </svg>
+      }
+    }
+  </div>
+
+  <div class="sat-wx__pill">
+    <span class="sat-wx__temp">{{ tempLabel() }}</span>
+    <span class="sat-wx__city">{{ weather().locationName }}</span>
+  </div>
+</div>

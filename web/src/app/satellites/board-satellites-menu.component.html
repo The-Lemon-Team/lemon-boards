@@ -1,0 +1,60 @@
+<div class="relative">
+  <button
+    type="button"
+    class="board-canvas-ctrl"
+    [class.is-active]="open() || activeCount() > 0"
+    (click)="onToggleButton($event)"
+    title="Спутники холста — живые компаньоны на орбите"
+  >
+    🛰️ Спутники
+    @if (activeCount() > 0) {
+      <span class="board-preset-chip__count">{{ activeCount() }}</span>
+    }
+  </button>
+
+  @if (open()) {
+    <div class="board-widgets-menu sat-menu" role="menu" (click)="$event.stopPropagation()">
+      <div class="sat-menu__header">
+        <span class="text-[10px] font-bold uppercase tracking-wider opacity-60">Орбита холста</span>
+      </div>
+
+      @for (entry of catalog; track entry.kind) {
+        @let activeSat = findByKind(entry.kind);
+        <div class="sat-menu__row">
+          <button
+            type="button"
+            class="note-sb-menu__item flex-1"
+            [disabled]="!entry.available || (!canManage() && !activeSat)"
+            (click)="onPickKind(entry.kind, entry.available)"
+            [title]="entry.description"
+          >
+            <span>{{ entry.icon }}</span>
+            <span class="min-w-0 flex-1 text-left">
+              <span class="block truncate font-semibold">{{ entry.label }}</span>
+              <span class="block truncate text-[10px] opacity-65">{{ entry.description }}</span>
+            </span>
+            @if (!entry.available) {
+              <span class="sat-menu__soon">Скоро</span>
+            } @else if (activeSat) {
+              <span class="sat-menu__active" title="Убрать спутник">✓</span>
+            } @else if (canManage()) {
+              <span class="text-[11px] font-bold opacity-75">＋</span>
+            }
+          </button>
+
+          @if (activeSat) {
+            <button
+              type="button"
+              class="sat-menu__focus"
+              (click)="onFocusClick($event, activeSat)"
+              title="Навести камеру на спутник"
+              aria-label="Навести на спутник"
+            >
+              ◎
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

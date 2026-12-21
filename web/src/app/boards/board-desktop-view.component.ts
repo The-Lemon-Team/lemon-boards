@@ -20,6 +20,8 @@ import {
   BoardDesktopWidget,
   BoardDesktopWidgetKind,
   BoardNoteView,
+  BoardSatellite,
+  BoardSatelliteKind,
   BoardStyleConfig,
   BoardView,
   CelestialOrbState,
@@ -58,6 +60,9 @@ import { BoardGuidesOverlayComponent } from './board-guides-overlay.component';
 import { TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 import { CollectionPullPromptRequest } from './collection-pull-prompt-modal.component';
+import { BoardSatellitesLayerComponent } from '../satellites/board-satellites-layer.component';
+import { BoardSatellitesMenuComponent } from '../satellites/board-satellites-menu.component';
+import { toggleCanvasSatelliteKind } from '../satellites/satellite-canvas.utils';
 
 const DESKTOP_CLEARANCE_X = 270;
 const DESKTOP_CLEARANCE_Y = 190;
@@ -74,12 +79,14 @@ const DESKTOP_CLEARANCE_Y = 190;
     BoardGuidesOverlayComponent,
     BoardCanvasNavigatorComponent,
     BoardGuidesMenuComponent,
+    BoardSatellitesLayerComponent,
+    BoardSatellitesMenuComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-desktop-view.component.html',
   host: {
-    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false)',
-    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false)',
+    '(document:click)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false); satellitesMenuOpen.set(false)',
+    '(document:keydown.escape)': 'widgetsMenuOpen.set(false); sizeMenuOpen.set(false); guidesMenuOpen.set(false); satellitesMenuOpen.set(false)',
   },
 })
 export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
@@ -114,6 +121,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly canUndoDelete = input(false);
 
   readonly desktopConfigChange = output<Partial<BoardDesktopConfig>>();
+  readonly satellitesChange = output<BoardSatellite[]>();
   readonly boardSizeChange = output<{ width: number; height: number }>();
   readonly createNoteInStack = output<StackCreateNoteRequest>();
   readonly addNoteAtCenter = output<void>();
@@ -164,6 +172,8 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly weatherLocation = computed(() => this.board().timelineAppearance?.weatherLocation ?? null);
   readonly hideNotes = computed(() => this.config().hideNotes);
   readonly widgets = computed(() => this.config().widgets);
+  readonly visibleWidgets = computed(() => this.widgets().filter((w) => w.kind !== 'WEATHER_SATELLITE'));
+  readonly satellites = computed(() => this.board().satellites ?? []);
   readonly dropTargetWidgetId = signal<string | null>(null);
   readonly activeWidgetId = signal<string | null>(null);
   readonly zoom = signal(1);
@@ -172,6 +182,7 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
   readonly widgetsMenuOpen = signal(false);
   readonly sizeMenuOpen = signal(false);
   readonly guidesMenuOpen = signal(false);
+  readonly satellitesMenuOpen = signal(false);
   readonly isPanning = signal(false);
   readonly isDraggingItem = signal(false);
   readonly smartGuides = signal<SmartGuideLine[]>([]);
@@ -189,7 +200,6 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
 
   readonly hasAllNotesStack = computed(() => this.widgets().some((w) => w.kind === 'ALL_NOTES_STACK'));
   readonly hasMediaGallery = computed(() => this.widgets().some((w) => w.kind === 'MEDIA_GALLERY'));
-  readonly hasWeatherSatellite = computed(() => this.widgets().some((w) => w.kind === 'WEATHER_SATELLITE'));
   readonly hasFilesWidget = computed(() => this.widgets().some((w) => w.kind === 'FILES_BOARD'));
   readonly hasTrashWidget = computed(() => this.widgets().some((w) => w.kind === 'TRASH'));
   readonly manualStackedNoteIds = computed(() => {
@@ -322,27 +332,16 @@ export class BoardDesktopViewComponent implements AfterViewInit, OnDestroy {
     this.pan.setToolMode(mode);
   }
 
-  toggleWidgetsMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.sizeMenuOpen.set(false);
-    this.guidesMenuOpen.set(false);
-    this.widgetsMenuOpen.update((v) => !v);
+  toggleWidgetsMenu(event: MouseEvent): void { event.stopPropagation(); this.sizeMenuOpen.set(false); this.guidesMenuOpen.set(false); this.satellitesMenuOpen.set(false); this.widgetsMenuOpen.update((v) => !v); }
+  toggleSizeMenu(event: MouseEvent): void { event.stopPropagation(); this.widgetsMenuOpen.set(false); this.guidesMenuOpen.set(false); this.satellitesMenuOpen.set(false); this.sizeMenuOpen.update((v) => !v); }
+  onGuidesMenuOpenChange(open: boolean): void { this.guidesMenuOpen.set(open); if (open) { this.widgetsMenuOpen.set(false); this.sizeMenuOpen.set(false); this.satellitesMenuOpen.set(false); } }
+  onSatellitesMenuOpenChange(open: boolean): void { this.satellitesMenuOpen.set(open); if (open) { this.widgetsMenuOpen.set(false); this.sizeMenuOpen.set(false); this.guidesMenuOpen.set(false); } }
+  toggleSatelliteKind(kind: BoardSatelliteKind): void {
+    const { next, added } = toggleCanvasSatelliteKind({ satellites: this.satellites(), kind, viewport: this.pan.getViewportState(), boardWidth: this.boardWidth(), boardHeight: this.boardHeight(), weatherLocation: this.weatherLocation() });
+    this.satellitesChange.emit(next);
+    if (added) this.toast.success(`Спутник «${added.title}» запущен на орбиту`);
   }
-
-  toggleSizeMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.widgetsMenuOpen.set(false);
-    this.guidesMenuOpen.set(false);
-    this.sizeMenuOpen.update((v) => !v);
-  }
-
-  onGuidesMenuOpenChange(open: boolean): void {
-    this.guidesMenuOpen.set(open);
-    if (open) {
-      this.widgetsMenuOpen.set(false);
-      this.sizeMenuOpen.set(false);
-    }
-  }
+  focusSatellite(sat: BoardSatellite): void { this.panToBoardPoint({ x: sat.anchorX, y: sat.anchorY }); }
 
   pickBoardSize(width: number, height: number): void {
     this.sizeMenuOpen.set(false);

@@ -95,6 +95,7 @@
         (dayTimeAction)="dayTime.dispatch($event)"
         (addHorizontalNote)="openHorizontalComposer($event)"
         (desktopConfigChange)="store.saveDesktopConfig($event)"
+        (satellitesChange)="store.saveSatellites($event)"
         (desktopNoteMoved)="store.moveNote($event.note, $event.x, $event.y)"
         (boardSizeChange)="onBoardSizeChange($event)"
         (createNoteInStack)="onCreateNoteInStack($event)"

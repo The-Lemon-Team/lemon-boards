@@ -41,6 +41,11 @@
           [active]="guidesActive()"
           [smartGuides]="smartGuides()"
         />
+        <app-board-satellites-layer
+          [satellites]="satellites()" [boardWidth]="boardWidth()" [boardHeight]="boardHeight()"
+          [isDark]="effectiveStyle().isDark" [canManage]="canManage()"
+          (satellitesChange)="satellitesChange.emit($event)" (draggingChange)="isDraggingCard.set($event)"
+        />
 
         @for (widget of activeTab().widgets; track widget.id; let idx = $index) {
           <div
@@ -384,7 +389,10 @@
           </div>
         }
       </div>
-
+      <app-board-satellites-menu
+        [satellites]="satellites()" [open]="satellitesMenuOpen()" [canManage]="canManage()"
+        (openChange)="onSatellitesMenuOpenChange($event)" (toggleSatellite)="toggleSatelliteKind($event)" (focusSatellite)="focusSatellite($event)"
+      />
       <div class="relative">
         <button
           type="button"

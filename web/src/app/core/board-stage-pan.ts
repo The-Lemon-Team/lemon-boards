@@ -13,9 +13,9 @@ const ZOOM_LERP_RATE = 22;
 const WHEEL_LINE_PX = 32;
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.0;
-const STAGE_NO_PAN_SELECTOR = 'button, a, input, textarea, select, video, audio, .note-anchor, [data-no-drag]';
+const STAGE_NO_PAN_SELECTOR = 'button, a, input, textarea, select, video, audio, .note-anchor, .sat-anchor, [data-no-drag]';
 const STAGE_NO_HAND_PAN_SELECTOR = 'button, a, input, textarea, select, [data-no-drag]';
-const STAGE_NO_CLICK_SELECTOR = '.note-anchor, button, a, input, textarea, select';
+const STAGE_NO_CLICK_SELECTOR = '.note-anchor, .sat-anchor, button, a, input, textarea, select';
 
 export type CanvasToolMode = 'select' | 'hand';
 

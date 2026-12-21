@@ -9991,3 +9991,526 @@ app-board-feed-view {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
 }
+
+
+/* ═══════════════════════ Canvas Satellites (GEN-59) ═══════════════════════ */
+
+.sat-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6200;
+}
+
+.sat-anchor {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.sat-anchor.is-open,
+.sat-anchor.is-dragging {
+  z-index: 20;
+}
+
+.sat-anchor__trail-svg {
+  position: absolute;
+  left: -110px;
+  top: -110px;
+  width: 220px;
+  height: 220px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.sat-anchor__orbit-ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--board-accent, #6d28d9) 28%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 5;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.sat-anchor__axis-dot {
+  fill: color-mix(in srgb, var(--board-accent, #6d28d9) 55%, transparent);
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.sat-anchor:hover .sat-anchor__orbit-ring,
+.sat-anchor.is-open .sat-anchor__orbit-ring,
+.sat-anchor.is-dragging .sat-anchor__orbit-ring {
+  opacity: 0.9;
+}
+
+.sat-anchor:hover .sat-anchor__axis-dot,
+.sat-anchor.is-open .sat-anchor__axis-dot,
+.sat-anchor.is-dragging .sat-anchor__axis-dot {
+  opacity: 0.85;
+}
+
+.sat-anchor__trail {
+  stroke: color-mix(in srgb, var(--board-accent, #6d28d9) 34%, transparent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 2 5;
+  opacity: 0.72;
+}
+
+[data-board-dark='true'] .sat-anchor__trail {
+  stroke: color-mix(in srgb, #a78bfa 45%, transparent);
+}
+
+.sat-body-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-left: -42px;
+  margin-top: -42px;
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  will-change: transform;
+}
+
+.sat-wx {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 84px;
+  padding: 4px 2px 2px;
+  transition: transform 180ms ease;
+}
+
+.sat-wx:hover {
+  transform: scale(1.07);
+}
+
+.sat-wx.is-dragging {
+  transform: scale(1.12);
+  cursor: grabbing;
+}
+
+.sat-wx__aura {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 62px;
+  height: 62px;
+  border-radius: 9999px;
+  transform: translateX(-50%);
+  filter: blur(14px);
+  opacity: 0.58;
+  pointer-events: none;
+  transition: background 320ms ease, opacity 220ms ease;
+}
+
+.sat-wx__glyph {
+  position: relative;
+  z-index: 1;
+  width: 58px;
+  height: 58px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background 320ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.sat-wx.is-active .sat-wx__glyph {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent, #6d28d9) 42%, transparent),
+    0 12px 28px rgba(15, 23, 42, 0.22);
+}
+
+.sat-wx__svg {
+  width: 44px;
+  height: 44px;
+  overflow: visible;
+}
+
+.sat-wx__rays {
+  stroke: #f59e0b;
+  stroke-width: 3;
+  stroke-linecap: round;
+  transform-origin: 32px 32px;
+  animation: sat-sun-spin 22s linear infinite;
+}
+
+.sat-wx__sun-core {
+  fill: #fbbf24;
+  stroke: #f59e0b;
+  stroke-width: 1.5;
+}
+
+.sat-wx__moon-core {
+  fill: #e0e7ff;
+  stroke: #818cf8;
+  stroke-width: 1.4;
+}
+
+.sat-wx__cloud-light {
+  fill: #ffffff;
+  stroke: #cbd5e1;
+  stroke-width: 1.5;
+}
+
+.sat-wx__cloud-back {
+  fill: #cbd5e1;
+  stroke: #94a3b8;
+  stroke-width: 1.2;
+}
+
+.sat-wx__cloud-mid {
+  fill: #e2e8f0;
+  stroke: #94a3b8;
+  stroke-width: 1.5;
+}
+
+.sat-wx__cloud-rain {
+  fill: #94a3b8;
+  stroke: #64748b;
+  stroke-width: 1.5;
+}
+
+.sat-wx__cloud-storm {
+  fill: #64748b;
+  stroke: #475569;
+  stroke-width: 1.5;
+}
+
+.sat-wx__cloud-snow {
+  fill: #e0f2fe;
+  stroke: #7dd3fc;
+  stroke-width: 1.5;
+}
+
+.sat-wx__fog-line {
+  stroke: #94a3b8;
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.sat-wx__drops line {
+  stroke: #38bdf8;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  animation: sat-rain-fall 1.3s ease-in-out infinite;
+}
+
+.sat-wx__drops line:nth-child(2) {
+  animation-delay: 0.35s;
+}
+
+.sat-wx__drops line:nth-child(3) {
+  animation-delay: 0.7s;
+}
+
+.sat-wx__bolt {
+  fill: #facc15;
+  stroke: #ca8a04;
+  stroke-width: 1;
+  animation: sat-bolt-pulse 2.2s ease-in-out infinite;
+}
+
+.sat-wx__flakes circle {
+  fill: #e0f2fe;
+  stroke: #38bdf8;
+  stroke-width: 1;
+  animation: sat-snow-drift 2.6s ease-in-out infinite;
+}
+
+.sat-wx__flakes circle:nth-child(2) {
+  animation-delay: 0.6s;
+}
+
+.sat-wx__flakes circle:nth-child(3) {
+  animation-delay: 1.2s;
+}
+
+/* Signal palettes per weather condition */
+.sat-wx--sunny .sat-wx__aura { background: radial-gradient(circle, #fde047, #f59e0b 70%, transparent); }
+.sat-wx--sunny .sat-wx__glyph { background: linear-gradient(145deg, rgba(254, 249, 195, 0.94), rgba(253, 224, 71, 0.78)); border-color: rgba(251, 191, 36, 0.85); }
+
+.sat-wx--moon .sat-wx__aura { background: radial-gradient(circle, #818cf8, #4f46e5 70%, transparent); }
+.sat-wx--moon .sat-wx__glyph { background: linear-gradient(145deg, rgba(49, 46, 129, 0.9), rgba(30, 27, 75, 0.88)); border-color: rgba(165, 180, 252, 0.7); }
+
+.sat-wx--partly .sat-wx__aura { background: radial-gradient(circle, #fde68a, #7dd3fc 70%, transparent); }
+.sat-wx--partly .sat-wx__glyph { background: linear-gradient(145deg, rgba(254, 249, 195, 0.88), rgba(224, 242, 254, 0.9)); border-color: rgba(125, 211, 252, 0.75); }
+
+.sat-wx--cloudy .sat-wx__aura { background: radial-gradient(circle, #cbd5e1, #94a3b8 70%, transparent); }
+.sat-wx--cloudy .sat-wx__glyph { background: linear-gradient(145deg, rgba(241, 245, 249, 0.92), rgba(203, 213, 225, 0.88)); border-color: rgba(148, 163, 184, 0.75); }
+
+.sat-wx--fog .sat-wx__aura { background: radial-gradient(circle, #e2e8f0, #94a3b8 70%, transparent); }
+.sat-wx--fog .sat-wx__glyph { background: linear-gradient(145deg, rgba(248, 250, 252, 0.9), rgba(226, 232, 240, 0.86)); border-color: rgba(148, 163, 184, 0.65); }
+
+.sat-wx--rain .sat-wx__aura { background: radial-gradient(circle, #38bdf8, #2563eb 70%, transparent); }
+.sat-wx--rain .sat-wx__glyph { background: linear-gradient(145deg, rgba(224, 242, 254, 0.92), rgba(147, 197, 253, 0.86)); border-color: rgba(56, 189, 248, 0.8); }
+
+.sat-wx--storm .sat-wx__aura { background: radial-gradient(circle, #a855f7, #4338ca 70%, transparent); }
+.sat-wx--storm .sat-wx__glyph { background: linear-gradient(145deg, rgba(76, 29, 149, 0.88), rgba(49, 46, 129, 0.9)); border-color: rgba(250, 204, 21, 0.78); }
+
+.sat-wx--snow .sat-wx__aura { background: radial-gradient(circle, #bae6fd, #38bdf8 70%, transparent); }
+.sat-wx--snow .sat-wx__glyph { background: linear-gradient(145deg, rgba(240, 249, 255, 0.95), rgba(186, 230, 253, 0.88)); border-color: rgba(125, 211, 252, 0.85); }
+
+.sat-wx__pill {
+  position: relative;
+  z-index: 2;
+  margin-top: -7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 112px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 92%, transparent);
+  color: var(--board-ink, #1d1a24);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  font-size: 10.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.sat-wx__temp {
+  font-weight: 800;
+}
+
+.sat-wx__city {
+  max-width: 58px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 9.5px;
+  opacity: 0.72;
+}
+
+/* Satellite interactive popover */
+.sat-anchor__pop {
+  position: absolute;
+  z-index: 30;
+  pointer-events: auto;
+}
+
+.sat-anchor__pop--right { left: 52px; }
+.sat-anchor__pop--left { right: 52px; }
+.sat-anchor__pop--bottom { top: -24px; }
+.sat-anchor__pop--top { bottom: -24px; }
+
+.sat-popover {
+  width: 286px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 95%, transparent);
+  color: var(--board-ink, #1d1a24);
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding: 12px;
+}
+
+.sat-popover__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 10%, transparent);
+}
+
+.sat-popover__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 12%, transparent);
+  font-size: 11px;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.sat-popover__icon-btn:hover:not(:disabled) {
+  border-color: var(--board-accent, #6d28d9);
+  background: color-mix(in srgb, var(--board-accent, #6d28d9) 12%, transparent);
+}
+
+.sat-popover__hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--board-accent, #6d28d9) 10%, transparent);
+}
+
+.sat-popover__section {
+  margin-top: 10px;
+}
+
+.sat-popover__label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.65;
+  margin-bottom: 4px;
+}
+
+.sat-popover__input {
+  min-width: 0;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 16%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 88%, transparent);
+  color: var(--board-ink, #1d1a24);
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.sat-popover__btn {
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sat-popover__btn--accent {
+  background: var(--board-accent, #6d28d9);
+  color: #ffffff;
+}
+
+[data-board-dark='true'] .sat-popover__btn--accent {
+  color: #0f172a;
+}
+
+.sat-popover__chip {
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 14%, transparent);
+  background: color-mix(in srgb, var(--board-card, #ffffff) 85%, transparent);
+  color: var(--board-ink, #1d1a24);
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.sat-popover__chip:hover {
+  border-color: var(--board-accent, #6d28d9);
+}
+
+.sat-popover__chip.is-active {
+  background: var(--board-accent, #6d28d9);
+  border-color: var(--board-accent, #6d28d9);
+  color: #ffffff;
+}
+
+[data-board-dark='true'] .sat-popover__chip.is-active {
+  color: #0f172a;
+}
+
+.sat-popover__foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 10%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sat-popover__danger {
+  border-radius: 9999px;
+  border: 1px solid rgba(225, 29, 72, 0.35);
+  color: #e11d48;
+  padding: 2px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.sat-popover__danger:hover {
+  background: rgba(225, 29, 72, 0.1);
+}
+
+/* Satellites dropdown menu */
+.sat-menu {
+  width: 268px;
+}
+
+.sat-menu__header {
+  padding: 4px 10px 6px;
+}
+
+.sat-menu__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sat-menu__soon {
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 16%, transparent);
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.65;
+}
+
+.sat-menu__active {
+  color: var(--board-accent, #6d28d9);
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.sat-menu__focus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--board-ink, #1d1a24) 12%, transparent);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.sat-menu__focus:hover {
+  border-color: var(--board-accent, #6d28d9);
+}
+
+@keyframes sat-sun-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sat-rain-fall {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(3px); }
+}
+
+@keyframes sat-bolt-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes sat-snow-drift {
+  0%, 100% { opacity: 0.55; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sat-wx__rays,
+  .sat-wx__drops line,
+  .sat-wx__bolt,
+  .sat-wx__flakes circle {
+    animation: none;
+  }
+}

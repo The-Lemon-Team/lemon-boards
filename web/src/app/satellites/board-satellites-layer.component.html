@@ -1,0 +1,62 @@
+<div #satLayer class="sat-layer" aria-label="Спутники холста">
+  @for (sat of visibleSatellites(); track sat.id) {
+    <div
+      class="sat-anchor"
+      [class.is-dragging]="draggingId() === sat.id"
+      [class.is-open]="openPopoverId() === sat.id"
+      [attr.data-satellite-id]="sat.id"
+      [style.left.px]="sat.anchorX"
+      [style.top.px]="sat.anchorY"
+      (click)="$event.stopPropagation()"
+    >
+      <svg class="sat-anchor__trail-svg" viewBox="0 0 220 220" aria-hidden="true">
+        <circle
+          cx="110"
+          cy="110"
+          [attr.r]="sat.orbitRadius"
+          class="sat-anchor__orbit-ring"
+        />
+        <circle cx="110" cy="110" r="2.5" class="sat-anchor__axis-dot" />
+        <polyline
+          [attr.data-satellite-trail]="sat.id"
+          class="sat-anchor__trail"
+          fill="none"
+          points=""
+        />
+      </svg>
+
+      <div
+        class="sat-body-wrap"
+        [attr.data-satellite-body]="sat.id"
+        [class.cursor-grab]="canManage()"
+        [class.cursor-pointer]="!canManage()"
+        (pointerdown)="onSatellitePointerDown($event, sat)"
+        (mouseenter)="onMouseEnter(sat.id)"
+        (mouseleave)="onMouseLeave(sat.id)"
+      >
+        @if (sat.kind === 'WEATHER' && weatherBySatId()[sat.id]; as weather) {
+          <app-board-satellite-weather-body
+            [weather]="weather"
+            [active]="openPopoverId() === sat.id"
+            [dragging]="draggingId() === sat.id"
+          />
+        }
+      </div>
+
+      @if (openPopoverId() === sat.id && sat.kind === 'WEATHER' && weatherBySatId()[sat.id]; as weather) {
+        <div class="sat-anchor__pop" [class]="popoverPlacementClass(sat)">
+          <app-board-satellite-popover
+            [satellite]="sat"
+            [weather]="weather"
+            [canManage]="canManage()"
+            (updateSatellite)="onUpdateSatellite($event)"
+            (removeSatellite)="onRemoveSatellite($event)"
+            (refreshWeather)="onRefreshWeather($event)"
+            (rebuildPath)="onRebuildPath($event)"
+            (closed)="openPopoverId.set(null)"
+          />
+        </div>
+      }
+    </div>
+  }
+</div>
