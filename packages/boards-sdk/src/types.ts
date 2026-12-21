@@ -19,7 +19,8 @@ export type BoardMode =
   | 'HORIZONTAL_TIMELINE'
   | 'DIARY'
   | 'DESKTOP'
-  | 'QUESTS';
+  | 'QUESTS'
+  | 'GLOBE';
 
 export type BoardDesktopWidgetKind =
   | 'ALL_NOTES_STACK'
@@ -250,6 +251,14 @@ export interface NoteWorldMomentSnapshot {
   hashtags?: string[];
   bestMomentRankLabel?: string;
   capturedAt?: string;
+}
+
+/** Geographic point attached to a note for Globe / map views. */
+export interface NoteGeoLocation {
+  lat: number;
+  lon: number;
+  label?: string | null;
+  country?: string | null;
 }
 
 export interface BoardCrossRefView {
@@ -667,6 +676,7 @@ export interface BoardNoteView {
   replyToTextSnippet: string | null;
   weather: NoteWeatherSnapshot | null;
   worldMoment: NoteWorldMomentSnapshot | null;
+  geo: NoteGeoLocation | null;
   sharedWithGroup: boolean;
   crossRefs: BoardCrossRefView[];
   externalRef: string | null;
@@ -819,6 +829,7 @@ export interface CreateNoteInput {
   replyToNoteId?: string | null;
   weather?: NoteWeatherSnapshot | null;
   worldMoment?: NoteWorldMomentSnapshot | null;
+  geo?: NoteGeoLocation | null;
   sharedWithGroup?: boolean;
   externalRef?: string | null;
   media?: CreateNoteMediaInput[];
@@ -847,6 +858,7 @@ export interface UpdateNoteInput {
   eventAt?: string | null;
   weather?: NoteWeatherSnapshot | null;
   worldMoment?: NoteWorldMomentSnapshot | null;
+  geo?: NoteGeoLocation | null;
   sharedWithGroup?: boolean;
   media?: CreateNoteMediaInput[];
   todoItems?: CreateTodoItemInput[];
