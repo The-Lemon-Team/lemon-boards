@@ -126,7 +126,7 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 `seasons_stream_slug`, `seasons_feed_slug`, `seasons_enabled`,
 `board_kind` (`CANVAS|TIMELINE`), `board_mode` (`SIMPLE|VERTICAL_TIMELINE|HORIZONTAL_TIMELINE|DIARY|DESKTOP`),
 `semantic_kind`, `hashtags[]`, `vibe_id`, `timeline_appearance JSONB`,
-`filter_presets JSONB` (глобальные пресеты фильтров), `desktop_config JSONB` (виджеты рабочего стола и флаг `hideDesktopNotes`), `flow_id`,
+`filter_presets JSONB` (глобальные пресеты фильтров), `desktop_config JSONB` (виджеты рабочего стола и флаг `hideDesktopNotes`), `satellites JSONB` (спутники холста, синхронизируемые между «Рабочим столом» и «Простой доской»), `flow_id`,
 `timelines_enabled`, `timelines_board_id`, `timelines_board_slug`, `timelines_board_url`,
 `timelines_link`, `timelines_synced_at`, `timelines_backfilled_at`, `timelines_sync_error`,
 `is_archived`, `is_default`, timestamps. Режим интеграции вычисляется как
@@ -198,6 +198,8 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 | `GET` | `/media/:id/file` | прокси бинарника Media Hub |
 | `GET` | `/media/local/:filename` | локальный/seed-файл |
 | `GET` | `/media/library` | библиотека Media Hub |
+| `GET` | `/satellites/catalog` | каталог доступных и планируемых спутников холста |
+| `GET` | `/satellites/weather` | кэшированный прокси живой погоды (Open-Meteo + офлайн fallback) |
 | `GET` | `/mcp/tools` | контракты MCP |
 | `POST` | `/mcp` | JSON-RPC 2.0 MCP |
 
@@ -287,8 +289,13 @@ Swagger: `http://localhost:3060/api/docs`.
     светилом, сменой дня/ночи (`HorizontalDayTimeService`) и дорожками заметок.
   - **Дневник (`diary` / `TimelineBoardView`):** структурированный режим чтения/ввода по дням.
   - **Рабочий стол (`desktop` / `BoardDesktopView`):** интерактивные виджеты
-    (`ALL_NOTES_STACK`, `FILTER_STACK`, `MEDIA_GALLERY`, `WEATHER_SATELLITE`), режим скрытия
+    (`ALL_NOTES_STACK`, `FILTER_STACK`, `MEDIA_GALLERY`, квесты и др.), режим скрытия
     свободных заметок (`hideDesktopNotes`) и возврат карточки в стопку.
+  - **Спутники холста (`BoardSatellitesLayer` + `BoardSatellitesMenu`):** единый слой
+    компаньонов на уровне доски для обоих свободных холстов (`Desktop` и `Simple Board`),
+    дрейфующих по хаотичной/орбитальной траектории вокруг якоря (rAF вне `NgZone`,
+    перестроение пути после DnD). Первый спутник — «Спутник погоды» (живая погода
+    Open-Meteo + тестовый режим сигналов); задел под `HASHTAGS_AGENT` и `EASY_AGENT`.
 - **Глобальные пресеты фильтров:** `BoardFilterPresetsBar` поверх всех режимов сохраняет
   пользовательские выборки в `board.filterPresets`.
 - **Оптимизация бандла:** `BoardWorkspacePage` делегирует сцену (`BoardWorkspaceStage`),
