@@ -52,6 +52,8 @@ import {
   DEFAULT_REACTION_EMOJI,
   BOARD_REACTION_PRESETS,
   normalizeReactionEmoji,
+  normalizeNoteGeo,
+  parseNoteGeoText,
 } from '../src';
 
 test('note anchors are clamped into the bounded canvas', () => {
@@ -507,4 +509,34 @@ test('resolveThemeVariant keeps preset and scenery across light/dark modes for a
     assert.equal(light.isDark, false);
     assert.equal(light.posterUrl, '/posters/custom.svg');
   }
+});
+
+test('note geo coordinates normalize, validate bounds, and parse inline markers', () => {
+  assert.equal(normalizeBoardMode('globe'), 'GLOBE');
+  assert.equal(normalizeBoardMode('earth'), 'GLOBE');
+
+  assert.deepEqual(normalizeNoteGeo({ lat: 55.7558123, lon: 37.6173, label: '  Москва  ', country: ' Россия ' }), {
+    lat: 55.75581,
+    lon: 37.6173,
+    label: 'Москва',
+    country: 'Россия',
+  });
+  assert.equal(normalizeNoteGeo({ lat: 95, lon: 10 }), null);
+  assert.equal(normalizeNoteGeo({ lat: 10, lon: -190 }), null);
+  assert.equal(normalizeNoteGeo({ lat: Number.NaN, lon: 0 }), null);
+  assert.equal(normalizeNoteGeo(null), null);
+
+  assert.deepEqual(parseNoteGeoText('Поездка @geo(35.6762, 139.6503, Токио) осенью'), {
+    lat: 35.6762,
+    lon: 139.6503,
+    label: 'Токио',
+    country: null,
+  });
+  assert.deepEqual(parseNoteGeoText('48.8566, 2.3522'), {
+    lat: 48.8566,
+    lon: 2.3522,
+    label: null,
+    country: null,
+  });
+  assert.equal(parseNoteGeoText('обычный текст без координат'), null);
 });
