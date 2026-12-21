@@ -71,3 +71,8 @@
 </main>
 
 <app-toast-host />
+@if (perf.enabled()) {
+  @defer (when perf.enabled()) {
+    <app-perf-hud />
+  }
+}
