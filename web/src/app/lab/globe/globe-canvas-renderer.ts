@@ -946,6 +946,29 @@ export class GlobeCanvasRenderer {
     ctx.restore();
   }
 
+  private resolveExpandedPinIds(
+    pins: readonly GlobePinItem[],
+    activePinId: string | null,
+    hoveredPinId: string | null,
+  ): Set<string> {
+    const expanded = new Set<string>();
+    if (activePinId) expanded.add(activePinId);
+    if (hoveredPinId) expanded.add(hoveredPinId);
+
+    const anchorPin =
+      (activePinId ? pins.find((p) => p.id === activePinId) : undefined) ?? pins[0];
+    const anchorMs = anchorPin?.occurredMs;
+    if (anchorMs == null) return expanded;
+
+    const windowMs = 3.5 * 86_400_000;
+    const nearby = pins
+      .filter((p) => p.id !== activePinId && p.occurredMs != null && Math.abs(p.occurredMs - anchorMs) <= windowMs)
+      .sort((a, b) => Math.abs((a.occurredMs ?? 0) - anchorMs) - Math.abs((b.occurredMs ?? 0) - anchorMs))
+      .slice(0, 6);
+    for (const pin of nearby) expanded.add(pin.id);
+    return expanded;
+  }
+
   private drawPins(
     ctx: CanvasRenderingContext2D,
     state: GlobeRenderState,
@@ -967,6 +990,9 @@ export class GlobeCanvasRenderer {
     }> = [];
 
     const compactMode = state.pins.length > 20 || theme.realisticShading;
+    const expandedIds = compactMode
+      ? this.resolveExpandedPinIds(state.pins, activePinId, hoveredPinId)
+      : null;
     const pulse = (now * 0.0018) % 1;
     for (const pin of state.pins) {
       const vec = this.getPinVec(pin);
@@ -975,8 +1001,7 @@ export class GlobeCanvasRenderer {
 
       const isActive = pin.id === activePinId;
       const isHovered = pin.id === hoveredPinId;
-      const hasPhotoIcon = Boolean(pin.pinIconUrl);
-      const expanded = !compactMode || isActive || isHovered || hasPhotoIcon;
+      const expanded = !compactMode || Boolean(expandedIds?.has(pin.id));
       const bounce = isActive ? Math.abs(Math.sin(now * 0.0045)) * 5 : isHovered ? 3 : 0;
       const baseStem = expanded ? (isActive ? 22 : isHovered ? 19 : 16) : 0;
       const stem = baseStem + bounce;
@@ -999,7 +1024,7 @@ export class GlobeCanvasRenderer {
     for (const item of rawVisible) {
       const { pin, base, headX, headY, steadyX, steadyY, isActive, isHovered } = item;
       const hasPhotoIcon = Boolean(pin.pinIconUrl);
-      const expanded = !compactMode || isActive || isHovered || hasPhotoIcon;
+      const expanded = !compactMode || Boolean(expandedIds?.has(pin.id));
       if (!expanded) {
         const dotR = 4.6;
         projected.push({

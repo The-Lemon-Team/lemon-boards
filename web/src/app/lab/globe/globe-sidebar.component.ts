@@ -25,6 +25,13 @@ export class GlobeSidebarComponent {
 
   readonly tab = signal<'placed' | 'unplaced'>('placed');
   readonly query = signal('');
+  readonly failedIconIds = signal<ReadonlySet<string>>(new Set());
+
+  onPinIconError(pinId: string): void {
+    const next = new Set(this.failedIconIds());
+    next.add(pinId);
+    this.failedIconIds.set(next);
+  }
 
   readonly filteredPins = computed(() => {
     const q = this.query().trim().toLowerCase();

@@ -63,12 +63,13 @@
             [style.background]="pin.accentBg"
             [style.borderColor]="pin.color"
           >
-            @if (pin.pinIconUrl; as iconUrl) {
+            @if (pin.pinIconUrl && !failedIconIds().has(pin.id); as _showIcon) {
               <img
-                [src]="iconUrl"
+                [src]="pin.pinIconUrl!"
                 [alt]="pin.placeLabel"
                 class="h-full w-full rounded-full object-cover object-top"
                 loading="lazy"
+                (error)="onPinIconError(pin.id)"
               />
             } @else {
               {{ pin.emoji }}

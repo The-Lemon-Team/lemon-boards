@@ -18,6 +18,7 @@ export interface GlobePinItem {
   accentBg: string;
   imageUrl?: string | null;
   pinIconUrl?: string | null;
+  occurredMs?: number | null;
   actorName: string;
   dateKey: string | null;
   sortKey: string;
@@ -84,6 +85,9 @@ export function noteToGlobePin(note: BoardNoteView): GlobePinItem | null {
   }
   const dateKey = note.dateKey?.trim() || null;
   const timePart = note.time ? note.time.slice(0, 5) : '00:00';
+  const rawTime = note.occurredAt || (dateKey ? `${dateKey}T${timePart}:00Z` : '');
+  const parsedMs = rawTime ? Date.parse(rawTime) : NaN;
+  const occurredMs = Number.isFinite(parsedMs) ? parsedMs : null;
   const dateLabel = dateKey ? `${dateKey}${note.time ? ` · ${timePart}` : ''}` : '';
   const { label: shortDateLabel, monthIndex } = formatShortDateRu(dateKey);
   const sortKey = dateKey ? `${dateKey}T${timePart}` : (note.occurredAt || note.createdAt || note.id);
@@ -114,6 +118,7 @@ export function noteToGlobePin(note: BoardNoteView): GlobePinItem | null {
     accentBg: topic.accentBg,
     imageUrl,
     pinIconUrl: imageUrl,
+    occurredMs,
     actorName: note.actorName,
     dateKey,
     sortKey,
