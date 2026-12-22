@@ -1,0 +1,37 @@
+<div class="globe-district-switch">
+  <button
+    type="button"
+    class="globe-pill"
+    [class.is-active]="activeDistrictId() === null"
+    (click)="choose(null)"
+    title="Вернуться к общему виду глобуса"
+  >
+    <span aria-hidden="true">🌍</span>
+    <span class="hidden sm:inline">Глобус</span>
+  </button>
+
+  @if (featuredDistrict(); as feat) {
+    <button
+      type="button"
+      class="globe-pill"
+      [class.is-active]="activeDistrictId() === feat.id"
+      (click)="choose(feat)"
+      [title]="'Детализированный район: ' + feat.name"
+    >
+      <span aria-hidden="true">{{ feat.emoji }}</span>
+      <span>{{ feat.name }}</span>
+    </button>
+  }
+
+  <button
+    type="button"
+    class="globe-pill"
+    [class.is-active]="menuOpen()"
+    (click)="menuOpen.set(!menuOpen())"
+    title="Все детализированные районы карты"
+    aria-label="Список районов карты"
+  >
+    <span>Районы</span>
+    <span aria-hidden="true">{{ menuOpen() ? '▴' : '▾' }}</span>
+  </button>
+</div>

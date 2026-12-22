@@ -1,0 +1,82 @@
+<section
+  class="globe-panel globe-chronicle"
+  [class.globe-panel--dark]="isDark()"
+  aria-label="Хронология событий по миру"
+>
+  <div class="globe-chronicle__top">
+    <div class="flex items-center gap-1.5">
+      <button
+        type="button"
+        class="globe-pill is-accent"
+        (click)="togglePlay.emit()"
+        [title]="playing() ? 'Пауза хронологии' : 'Запустить перелёт по хронологии'"
+      >
+        {{ playing() ? '⏸ Пауза' : '▶ Плей' }}
+      </button>
+      <button type="button" class="globe-icon-btn" (click)="step.emit(-1)" aria-label="Предыдущее событие" title="Назад">
+        ◀
+      </button>
+      <button type="button" class="globe-icon-btn" (click)="step.emit(1)" aria-label="Следующее событие" title="Вперёд">
+        ▶
+      </button>
+      <button
+        type="button"
+        class="globe-pill"
+        (click)="cycleSpeed.emit()"
+        title="Скорость воспроизведения"
+      >
+        {{ speed() }}×
+      </button>
+      <button
+        type="button"
+        class="globe-pill"
+        [class.is-active]="progressive()"
+        (click)="toggleProgressive.emit()"
+        title="Нарастанием (от января до выбранной даты) или все точки сразу"
+      >
+        {{ progressive() ? '📈 Нарастанием' : '🌐 Весь период' }}
+      </button>
+    </div>
+
+    @if (activePin(); as cur) {
+      <div class="globe-chronicle__meta">
+        <span class="globe-chip-mini">{{ cur.shortDateLabel || cur.dateKey || yearLabel() }}</span>
+        <span class="truncate text-[11px] font-bold">{{ cur.placeLabel }}</span>
+        <span class="hidden truncate text-[11px] opacity-75 md:inline">· {{ cur.title }}</span>
+        <span class="ml-auto shrink-0 font-mono text-[10px] opacity-70">
+          {{ currentIndex() + 1 }}/{{ pins().length }}
+        </span>
+      </div>
+    }
+  </div>
+
+  <div class="globe-chronicle__scrubber">
+    <input
+      type="range"
+      class="globe-chronicle__range"
+      [min]="0"
+      [max]="maxIndex()"
+      [value]="currentIndex()"
+      (input)="onRangeInput($event)"
+      aria-label="Перемотка хронологии"
+    />
+  </div>
+
+  <div class="globe-chronicle__months" role="group" aria-label="Месяцы хронологии">
+    @for (m of months(); track m.index) {
+      <button
+        type="button"
+        class="globe-month-btn"
+        [class.is-active]="activeMonthIndex() === m.index"
+        [disabled]="m.count === 0"
+        [title]="m.shortLabel + ': ' + m.count + ' событий'"
+        (click)="jumpToMonth(m)"
+      >
+        <span>{{ m.shortLabel }}</span>
+        @if (m.count > 0) {
+          <span class="globe-month-btn__count">{{ m.count }}</span>
+        }
+      </button>
+    }
+  </div>
+</section>

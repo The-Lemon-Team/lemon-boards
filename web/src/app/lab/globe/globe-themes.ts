@@ -1,10 +1,12 @@
-export type GlobeThemeId = 'cartoon' | 'pastel' | 'night';
+export type GlobeThemeId = 'realistic' | 'cartoon' | 'pastel' | 'night';
 
 export interface GlobeThemePalette {
   id: GlobeThemeId;
   label: string;
   icon: string;
   isDark: boolean;
+  /** Switches between realistic atmospheric Earth shading vs cel-shaded cartoon style. */
+  realisticShading: boolean;
   bgStops: readonly [string, string, string];
   starColor: string;
   haloInner: string;
@@ -46,11 +48,57 @@ export interface GlobeThemePalette {
 }
 
 export const GLOBE_THEMES: Record<GlobeThemeId, GlobeThemePalette> = {
+  realistic: {
+    id: 'realistic',
+    label: 'Реалистичный',
+    icon: '🌐',
+    isDark: true,
+    realisticShading: true,
+    bgStops: ['#050915', '#081226', '#040711'],
+    starColor: 'rgba(226, 238, 255, 0.85)',
+    haloInner: 'rgba(84, 178, 255, 0.44)',
+    haloOuter: 'rgba(37, 99, 235, 0)',
+    oceanStops: ['#1c6396', '#0f3d6e', '#061a36'],
+    oceanSpecular: 'rgba(186, 230, 253, 0.14)',
+    oceanShadow: 'rgba(2, 6, 18, 0.62)',
+    oceanRimStroke: 'rgba(125, 211, 252, 0.55)',
+    graticuleColor: 'rgba(148, 197, 255, 0.09)',
+    waveColor: 'rgba(186, 230, 253, 0.1)',
+    coastGlow: 'rgba(56, 189, 248, 0.2)',
+    coastStroke: 'rgba(148, 210, 235, 0.45)',
+    countryPalette: ['#3d6b4c', '#4c7550', '#587849', '#8a7a56', '#3e665a', '#d4e4f0'],
+    countryBorder: 'rgba(226, 242, 255, 0.34)',
+    countryNoteFill: 'rgba(56, 189, 248, 0.24)',
+    countryHoverFill: 'rgba(186, 230, 253, 0.28)',
+    countryActiveFill: 'rgba(250, 204, 21, 0.38)',
+    countryActiveBorder: '#fbbf24',
+    countryLabelInk: '#f8fafc',
+    countryLabelHalo: 'rgba(6, 14, 30, 0.88)',
+    biomes: {
+      meadow: '#426e4b',
+      tropical: '#2f5c41',
+      ice: '#dbeafe',
+      desert: '#9c865b',
+    },
+    mountainRock: '#64748b',
+    mountainSnow: '#e2e8f0',
+    treeCrown: '#2f5e42',
+    treeTrunk: '#5c4b3f',
+    cloudFill: 'rgba(241, 247, 255, 0.24)',
+    cloudShadow: 'rgba(2, 6, 23, 0.26)',
+    moonFill: '#e2e8f0',
+    moonCrater: '#cbd5e1',
+    arcFallback: '#38bdf8',
+    labelBg: 'rgba(8, 17, 36, 0.92)',
+    labelInk: '#f8fafc',
+    labelBorder: 'rgba(125, 211, 252, 0.42)',
+  },
   cartoon: {
     id: 'cartoon',
     label: 'Мультяшная',
     icon: '🌍',
     isDark: false,
+    realisticShading: false,
     bgStops: ['#dff4ff', '#eef8ff', '#fff7df'],
     starColor: 'rgba(245, 184, 46, 0.55)',
     haloInner: 'rgba(116, 215, 255, 0.42)',
@@ -64,7 +112,7 @@ export const GLOBE_THEMES: Record<GlobeThemeId, GlobeThemePalette> = {
     coastGlow: 'rgba(255, 245, 198, 0.55)',
     coastStroke: '#1e5b43',
     countryPalette: ['#80dc67', '#56c779', '#a5e16a', '#f6d67a', '#6dd3a8', '#f4fbff'],
-    countryBorder: 'rgba(24, 83, 60, 0.46)',
+    countryBorder: 'rgba(24, 83, 60, 0.48)',
     countryNoteFill: 'rgba(254, 240, 138, 0.42)',
     countryHoverFill: 'rgba(255, 255, 255, 0.34)',
     countryActiveFill: 'rgba(253, 224, 71, 0.55)',
@@ -95,6 +143,7 @@ export const GLOBE_THEMES: Record<GlobeThemeId, GlobeThemePalette> = {
     label: 'Пастель',
     icon: '🍋',
     isDark: false,
+    realisticShading: false,
     bgStops: ['#fff7e8', '#f6f2ff', '#eafaf4'],
     starColor: 'rgba(167, 139, 250, 0.45)',
     haloInner: 'rgba(167, 243, 208, 0.45)',
@@ -139,6 +188,7 @@ export const GLOBE_THEMES: Record<GlobeThemeId, GlobeThemePalette> = {
     label: 'Ночная',
     icon: '🌙',
     isDark: true,
+    realisticShading: false,
     bgStops: ['#121836', '#0c1127', '#1a1538'],
     starColor: 'rgba(254, 240, 138, 0.85)',
     haloInner: 'rgba(99, 214, 255, 0.3)',
@@ -181,6 +231,7 @@ export const GLOBE_THEMES: Record<GlobeThemeId, GlobeThemePalette> = {
 };
 
 export const GLOBE_THEME_LIST: readonly GlobeThemePalette[] = [
+  GLOBE_THEMES.realistic,
   GLOBE_THEMES.cartoon,
   GLOBE_THEMES.pastel,
   GLOBE_THEMES.night,

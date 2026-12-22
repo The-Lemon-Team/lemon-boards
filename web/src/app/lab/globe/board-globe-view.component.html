@@ -1,11 +1,44 @@
-<div class="globe-stage" [class.globe-stage--dark]="activeTheme().isDark">
+<div
+  class="globe-stage"
+  [class.globe-stage--dark]="activeTheme().isDark"
+  [class.globe-stage--sidebar]="sidebarOpen()"
+  [class.globe-stage--chronicle]="!activeDistrict() && chronicle.open() && chroniclePins().length >= 2"
+>
   <canvas #globeCanvas class="globe-stage__canvas"></canvas>
+
+  @if (activeDistrict(); as dist) {
+    <app-globe-district-view
+      [district]="dist"
+      [theme]="activeTheme()"
+      [boardTitle]="board().title"
+      [pins]="districtPins()"
+      [arcs]="districtArcs()"
+      [activePinId]="activePinId()"
+      [sidebarOpen]="sidebarOpen()"
+      [isPickMode]="isPickMode()"
+      [canPost]="canPost()"
+      [showSubwayCutaway]="districtStore.showSubwayCutaway()"
+      [showTraffic]="districtStore.showTraffic()"
+      [showLandmarkLabels]="districtStore.showLandmarkLabels()"
+      (selectPin)="selectPin($event)"
+      (pickGeo)="commitGlobePick($event)"
+      (activePinPosition)="positionPopup($event)"
+      (fpsChange)="fps.set($event)"
+    />
+  }
 
   <!-- Floating Lab Controls Bar -->
   <div class="globe-lab-bar" [class.globe-panel--dark]="activeTheme().isDark">
     <span class="globe-lab-badge" title="Экспериментальный Lab-режим глобуса">🧪 LAB</span>
 
-    <div class="globe-seg" role="group" aria-label="Стиль Земли">
+    <app-globe-district-switcher
+      [districts]="districtStore.districts"
+      [activeDistrictId]="districtStore.activeDistrictId()"
+      [(menuOpen)]="districtStore.menuOpen"
+      (selectDistrict)="selectDistrict($event)"
+    />
+
+    <div class="globe-seg" role="group" aria-label="Стиль карты">
       @for (t of themes; track t.id) {
         <button
           type="button"
@@ -20,80 +53,52 @@
       }
     </div>
 
-    <button
-      type="button"
-      class="globe-pill"
-      [class.is-active]="showCountries()"
-      (click)="showCountries.set(!showCountries())"
-      title="Выделение и границы стран"
-    >
-      🗺️ <span class="hidden xl:inline">Страны</span>
-    </button>
+    @if (!activeDistrict()) {
+      <button type="button" class="globe-pill" [class.is-active]="showCountries()" (click)="showCountries.set(!showCountries())" title="Выделение и границы стран">
+        🗺️ <span class="hidden xl:inline">Страны</span>
+      </button>
+      <button type="button" class="globe-pill" [class.is-active]="showClouds()" (click)="showClouds.set(!showClouds())" title="Облака">
+        ☁️ <span class="hidden xl:inline">Облака</span>
+      </button>
+      <button type="button" class="globe-pill" [class.is-active]="autoRotate()" (click)="autoRotate.set(!autoRotate())" title="Автовращение">
+        🔄 <span class="hidden xl:inline">{{ autoRotate() ? 'Вращение' : 'Пауза' }}</span>
+      </button>
+    } @else {
+      <button type="button" class="globe-pill" [class.is-active]="districtStore.showSubwayCutaway()" (click)="districtStore.showSubwayCutaway.set(!districtStore.showSubwayCutaway())" title="Показать/скрыть подземный срез метро">
+        🚇 <span class="hidden xl:inline">Разрез</span>
+      </button>
+      <button type="button" class="globe-pill" [class.is-active]="districtStore.showTraffic()" (click)="districtStore.showTraffic.set(!districtStore.showTraffic())" title="Показать/скрыть такси и пешеходов">
+        🚕 <span class="hidden xl:inline">Трафик</span>
+      </button>
+      <button type="button" class="globe-pill" [class.is-active]="districtStore.showLandmarkLabels()" (click)="districtStore.showLandmarkLabels.set(!districtStore.showLandmarkLabels())" title="Подписи ориентиров района">
+        🏷️ <span class="hidden xl:inline">Вывески</span>
+      </button>
+    }
 
-    <button
-      type="button"
-      class="globe-pill"
-      [class.is-active]="showClouds()"
-      (click)="showClouds.set(!showClouds())"
-      title="Облака"
-    >
-      ☁️ <span class="hidden xl:inline">Облака</span>
-    </button>
-
-    <button
-      type="button"
-      class="globe-pill"
-      [class.is-active]="autoRotate()"
-      (click)="autoRotate.set(!autoRotate())"
-      title="Автовращение"
-    >
-      🔄 <span class="hidden xl:inline">{{ autoRotate() ? 'Вращение' : 'Пауза' }}</span>
-    </button>
-
-    <button
-      type="button"
-      class="globe-pill"
-      [class.is-active]="arcsMode() !== 'off'"
-      (click)="cycleArcsMode()"
-      title="Переключить режим дуг: связи / маршрут / выкл"
-    >
+    <button type="button" class="globe-pill" [class.is-active]="arcsMode() !== 'off'" (click)="cycleArcsMode()" title="Режим дуг: связи / маршрут / выкл">
       ✈️ {{ arcsMode() === 'links' ? 'Связи' : arcsMode() === 'route' ? 'Маршрут' : 'Выкл' }}
     </button>
 
-    <button
-      type="button"
-      class="globe-pill"
-      [class.is-active]="demoMode()"
-      (click)="demoMode.set(!demoMode())"
-      title="Показать или скрыть тестовые демо-точки Lab"
-    >
+    @if (!activeDistrict() && chroniclePins().length >= 2) {
+      <button type="button" class="globe-pill" [class.is-active]="chronicle.open()" (click)="toggleChronicle()" title="Лента-хронология событий по всему миру">
+        🎞️ <span class="hidden xl:inline">Хронология</span>
+      </button>
+    }
+
+    <button type="button" class="globe-pill" [class.is-active]="demoMode()" (click)="demoMode.set(!demoMode())" title="Показать или скрыть тестовые демо-точки Lab">
       🧪 Демо
     </button>
 
     @if (canPost()) {
-      <button
-        type="button"
-        class="globe-pill"
-        [class.is-accent]="dropCreateMode()"
-        (click)="toggleDropCreate()"
-        title="Кликните на любую точку Земли, чтобы создать заметку с координатами"
-      >
-        📍 {{ dropCreateMode() ? 'Клик на Землю' : 'Точка' }}
+      <button type="button" class="globe-pill" [class.is-accent]="dropCreateMode()" (click)="toggleDropCreate()" title="Кликните на карту, чтобы создать заметку с координатами">
+        📍 {{ dropCreateMode() ? 'Клик на карту' : 'Точка' }}
       </button>
     }
 
-    <button type="button" class="globe-pill" (click)="resetView()" title="Сбросить камеру">
-      🎯
-    </button>
+    <button type="button" class="globe-pill" (click)="resetView()" title="Сбросить камеру">🎯</button>
 
-    <button
-      type="button"
-      class="globe-pill"
-      [class.is-active]="sidebarOpen()"
-      (click)="sidebarOpen.set(!sidebarOpen())"
-      title="Список заметок на глобусе"
-    >
-      📋 {{ realPins().length }}
+    <button type="button" class="globe-pill" [class.is-active]="sidebarOpen()" (click)="sidebarOpen.set(!sidebarOpen())" title="Список заметок">
+      📋 {{ activeDistrict() ? districtPins().length : realPins().length }}
     </button>
 
     <span class="globe-fps" title="Кадров в секунду (рендер вне NgZone)">
@@ -102,23 +107,68 @@
     </span>
   </div>
 
-  <!-- Active pick-mode banner -->
+  <!-- District switcher dropdown outside overflow-x bar -->
+  @if (districtStore.menuOpen()) {
+    <div class="globe-panel globe-district-menu" [class.globe-panel--dark]="activeTheme().isDark" role="menu" aria-label="Районы карты">
+      <div class="mb-1.5 flex items-center justify-between px-1">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider opacity-65">Районы на карте</span>
+        <button type="button" class="globe-icon-btn" (click)="districtStore.menuOpen.set(false)" aria-label="Закрыть список районов">✕</button>
+      </div>
+      <button type="button" class="globe-district-item" [class.is-active]="!activeDistrict()" (click)="selectDistrict(null)" role="menuitem">
+        <span class="text-base" aria-hidden="true">🌍</span>
+        <div class="min-w-0 flex-1 text-left">
+          <div class="text-xs font-bold">Весь глобус</div>
+          <div class="text-[10px] opacity-70">Общая 3D-карта планеты</div>
+        </div>
+      </button>
+      @for (d of districtStore.districts; track d.id) {
+        <button type="button" class="globe-district-item" [class.is-active]="activeDistrict()?.id === d.id" (click)="selectDistrict(d)" role="menuitem">
+          <span class="text-base" aria-hidden="true">{{ d.emoji }}</span>
+          <div class="min-w-0 flex-1 text-left">
+            <div class="flex items-center gap-1.5">
+              <span class="truncate text-xs font-bold">{{ d.name }}</span>
+              @if (d.status === 'ready') {
+                <span class="globe-chip-mini">2.5D</span>
+              } @else {
+                <span class="globe-chip-date">Эскиз</span>
+              }
+            </div>
+            <div class="truncate text-[10px] opacity-70">{{ d.kindLabel }} · {{ d.cityLabel }}</div>
+          </div>
+        </button>
+      }
+    </div>
+  }
+
+  <!-- Active pick-mode or planned-district banner -->
   @if (isPickMode()) {
     <div class="globe-pick-banner">
       @if (assigningNote(); as target) {
-        <span>📍 Кликните по глобусу, чтобы привязать «{{ target.title || target.actorName }}»</span>
+        <span>📍 Кликните по карте, чтобы привязать «{{ target.title || target.actorName }}»</span>
       } @else {
-        <span>📍 Кликните в любую точку мультяшной Земли, чтобы создать заметку с координатами</span>
+        @if (activeDistrict(); as dist) {
+          <span>📍 Кликните на улицу или площадь «{{ dist.name }}», чтобы поставить заметку</span>
+        } @else {
+          <span>📍 Кликните в любую точку мультяшной Земли, чтобы создать заметку с координатами</span>
+        }
       }
       <button type="button" class="globe-pill" (click)="cancelPickMode()">Отмена</button>
     </div>
+  } @else {
+    @if (districtStore.plannedHint(); as planned) {
+      <div class="globe-panel globe-planned-banner" [class.globe-panel--dark]="activeTheme().isDark">
+        <span>{{ planned.emoji }} <strong>{{ planned.name }}</strong> ({{ planned.kindLabel }}) — эскиз маяка. Сначала обкатываем мультяшный формат на Таймс-сквере!</span>
+        <button type="button" class="globe-pill is-accent" (click)="selectDistrict(districtStore.districts[0])">🗽 Таймс-сквер</button>
+        <button type="button" class="globe-icon-btn" (click)="districtStore.plannedHint.set(null)" aria-label="Скрыть подсказку">✕</button>
+      </div>
+    }
   }
 
   <!-- Left collapsible sidebar -->
   @if (sidebarOpen()) {
     <app-globe-sidebar
-      [pins]="visiblePins()"
-      [realGeoCount]="realPins().length"
+      [pins]="sidebarPins()"
+      [realGeoCount]="activeDistrict() ? districtPins().length : realPins().length"
       [unplacedNotes]="unplacedNotes()"
       [activePinId]="activePinId()"
       [assigningNoteId]="assigningNote()?.id ?? null"
@@ -134,31 +184,45 @@
     />
   }
 
-  <!-- Right selected note detail card -->
+  <!-- Pin-anchored news popup right next to the bouncing pin -->
   @if (selectedPin(); as active) {
-    <app-globe-note-detail
-      [pin]="active"
-      [totalPins]="visiblePins().length"
-      [canPost]="canPost()"
+    <div #pinPopup class="globe-pin-popup-anchor" data-side="right">
+      <app-globe-note-detail
+        [pin]="active"
+        [totalPins]="sidebarPins().length"
+        [canPost]="canPost()"
+        [isDark]="activeTheme().isDark"
+        (prev)="stepPin(-1)"
+        (next)="stepPin(1)"
+        (closed)="activePinId.set(null)"
+        (inspectNote)="inspectNote.emit($event)"
+        (editNote)="editNote.emit($event)"
+        (relocateNote)="startAssigning($event)"
+      />
+    </div>
+  }
+
+  <!-- World Chronicle Timeline Player -->
+  @if (!activeDistrict() && chronicle.open() && chroniclePins().length >= 2) {
+    <app-globe-chronicle-bar
+      [pins]="chroniclePins()"
+      [months]="chronicleMonths()"
+      [currentIndex]="chronicle.index()"
+      [playing]="chronicle.playing()"
+      [speed]="chronicle.speed()"
+      [progressive]="chronicle.progressive()"
       [isDark]="activeTheme().isDark"
-      (prev)="stepPin(-1)"
-      (next)="stepPin(1)"
-      (closed)="activePinId.set(null)"
-      (inspectNote)="inspectNote.emit($event)"
-      (editNote)="editNote.emit($event)"
-      (relocateNote)="startAssigning($event)"
-      (clearGeo)="onClearGeo($event)"
+      (togglePlay)="toggleChroniclePlay()"
+      (step)="chronicle.step($event)"
+      (seekIndex)="chronicle.seek($event)"
+      (cycleSpeed)="chronicle.cycleSpeed()"
+      (toggleProgressive)="chronicle.toggleProgressive()"
     />
   }
 
   <!-- Lightweight hover tooltip -->
   @if (hoveredTooltip(); as tip) {
-    <div
-      class="globe-tooltip"
-      [class.globe-panel--dark]="activeTheme().isDark"
-      [style.left.px]="tip.x"
-      [style.top.px]="tip.y - 18"
-    >
+    <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="tip.x" [style.top.px]="tip.y - 18">
       <div class="flex items-center gap-1.5 text-[10px] font-bold">
         <span>{{ tip.pin.emoji }}</span>
         <span class="truncate">{{ tip.pin.placeLabel }}</span>
@@ -166,30 +230,29 @@
       <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug opacity-90">{{ tip.pin.title }}</p>
     </div>
   } @else {
-    @if (hoveredCountry(); as ctip) {
-      <div
-        class="globe-tooltip"
-        [class.globe-panel--dark]="activeTheme().isDark"
-        [style.left.px]="ctip.x"
-        [style.top.px]="ctip.y - 14"
-      >
+    @if (districtStore.hoveredDistrict(); as dtip) {
+      <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="dtip.x" [style.top.px]="dtip.y - 18">
         <div class="flex items-center gap-1.5 text-[11px] font-bold">
-          <span>{{ ctip.country.flag }}</span>
-          <span>{{ ctip.country.name }}</span>
-          @if (ctip.notesCount > 0) {
-            <span class="globe-chip-mini">{{ ctip.notesCount }}</span>
-          }
+          <span>{{ dtip.district.emoji }}</span>
+          <span>{{ dtip.district.name }}</span>
+          <span class="globe-chip-mini">{{ dtip.district.status === 'ready' ? '2.5D' : 'Эскиз' }}</span>
         </div>
+        <p class="mt-0.5 text-[10px] opacity-80">
+          {{ dtip.district.status === 'ready' ? 'Кликните, чтобы открыть детализацию' : dtip.district.cityLabel }}
+        </p>
       </div>
+    } @else {
+      @if (hoveredCountry(); as ctip) {
+        <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="ctip.x" [style.top.px]="ctip.y - 14">
+          <div class="flex items-center gap-1.5 text-[11px] font-bold">
+            <span>{{ ctip.country.flag }}</span>
+            <span>{{ ctip.country.name }}</span>
+            @if (ctip.notesCount > 0) {
+              <span class="globe-chip-mini">{{ ctip.notesCount }}</span>
+            }
+          </div>
+        </div>
+      }
     }
   }
-
-  <!-- Bottom hint pill -->
-  <div class="globe-hint" [class.globe-panel--dark]="activeTheme().isDark">
-    <span>ЛКМ / Свайп — вращение</span>
-    <span aria-hidden="true">•</span>
-    <span>Колесо — масштаб</span>
-    <span aria-hidden="true">•</span>
-    <span>Клик по пину — заметка</span>
-  </div>
 </div>

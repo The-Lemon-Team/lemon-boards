@@ -1,5 +1,6 @@
 import { GlobeCanvasRenderer, ProjectedGlobePin } from './globe-canvas-renderer';
 import { CartoonCountry, findCountryAt } from './globe-countries-data';
+import { GlobeDistrictDef, findDistrictBeaconAt } from './globe-districts-data';
 import { clampNum, screenToLatLon, shortestAngleDelta } from './globe-math.utils';
 import { GlobeArcPair, GlobePinItem } from './globe-notes.utils';
 import { GlobeThemePalette } from './globe-themes';
@@ -17,13 +18,68 @@ export interface GlobeViewportSnapshot {
   activePinId: string | null;
   activeCountryId: string | null;
   noteCountryIds: ReadonlySet<string>;
+  districts: readonly GlobeDistrictDef[];
+}
+
+export interface GlobePinAnchorPos {
+  x: number;
+  y: number;
+  baseX: number;
+  baseY: number;
+  stageWidth: number;
+  stageHeight: number;
+}
+
+/** Positions the pin-anchored news popup beside the bouncing pin without touching NgZone. */
+export function positionPinPopupElement(
+  el: HTMLElement | null | undefined,
+  hostEl: HTMLElement,
+  pos: GlobePinAnchorPos | null,
+  sidebarOpen: boolean,
+  chronicleVisible: boolean,
+): void {
+  if (!el) return;
+  if (!pos) {
+    el.style.opacity = '0';
+    el.style.pointerEvents = 'none';
+    return;
+  }
+  const boxW = el.offsetWidth || 308;
+  const boxH = el.offsetHeight || 180;
+  const minLeft = sidebarOpen && pos.stageWidth >= 900 ? 332 : 14;
+  const maxLeft = Math.max(minLeft, pos.stageWidth - boxW - 14);
+  const gap = 26;
+
+  let side: 'right' | 'left' = 'right';
+  let left = pos.x + gap;
+  if (left + boxW > pos.stageWidth - 14 && pos.x - gap - boxW >= minLeft) {
+    side = 'left';
+    left = pos.x - gap - boxW;
+  }
+  left = Math.max(minLeft, Math.min(maxLeft, left));
+
+  const headerTop = Number.parseFloat(getComputedStyle(hostEl).getPropertyValue('--board-top-clear')) || 176;
+  const minTop = headerTop + 56;
+  const bottomReserve = chronicleVisible ? 186 : 86;
+  const maxTop = Math.max(minTop, pos.stageHeight - bottomReserve - boxH);
+  const top = Math.max(minTop, Math.min(maxTop, pos.y - boxH * 0.42));
+  const arrowY = Math.max(18, Math.min(boxH - 22, pos.y - top));
+
+  el.dataset['side'] = side;
+  el.style.setProperty('--pin-arrow-y', `${Math.round(arrowY)}px`);
+  el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+  el.style.opacity = '1';
+  el.style.pointerEvents = 'auto';
 }
 
 export interface GlobeViewportCallbacks {
   getSnapshot: () => GlobeViewportSnapshot;
   onHoverPin: (payload: { pin: GlobePinItem; x: number; y: number } | null) => void;
   onHoverCountry: (payload: { country: CartoonCountry; x: number; y: number } | null) => void;
+  onHoverDistrict?: (payload: { district: GlobeDistrictDef; x: number; y: number } | null) => void;
+  onActivePinPosition?: (pos: GlobePinAnchorPos | null) => void;
   onSelectPin: (pin: GlobePinItem) => void;
+  onSelectDistrict?: (district: GlobeDistrictDef) => void;
   onPickGeo: (payload: { lat: number; lon: number; clientX: number; clientY: number }) => void;
   onFps: (fps: number) => void;
 }
@@ -55,10 +111,12 @@ export class GlobeViewportController {
   private lastPointerY = 0;
   private hoveredId: string | null = null;
   private hoveredCountryId: string | null = null;
+  private hoveredDistrictId: string | null = null;
   private pickHover: { sx: number; sy: number; lat: number; lon: number } | null = null;
   private projectedPins: ProjectedGlobePin[] = [];
   private frameCount = 0;
   private lastFpsUpdate = performance.now();
+  private paused = false;
 
   constructor(
     private readonly host: HTMLElement,
@@ -89,9 +147,12 @@ export class GlobeViewportController {
     this.canvas.removeEventListener('wheel', this.onWheel);
   }
 
-  flyTo(lat: number, lon: number): void {
+  flyTo(lat: number, lon: number, zoomTarget?: number): void {
     this.targetLon = (-lon * Math.PI) / 180;
     this.targetLat = (lat * Math.PI) / 180;
+    if (typeof zoomTarget === 'number') {
+      this.targetZoom = clampNum(zoomTarget, 0.65, 2.25);
+    }
     this.flyActive = true;
     this.velLon = 0;
     this.velLat = 0;
@@ -105,6 +166,20 @@ export class GlobeViewportController {
 
   clearPickHover(): void {
     this.pickHover = null;
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    } else if (this.ctx) {
+      this.lastFpsUpdate = performance.now();
+      this.frameCount = 0;
+      this.handleResize();
+      this.rafId = requestAnimationFrame(this.renderLoop);
+    }
   }
 
   private sphereLayout(sidebarOpen: boolean): { cx: number; cy: number; radius: number } {
@@ -182,6 +257,7 @@ export class GlobeViewportController {
     const hit = this.findPinAt(pt.x, pt.y);
     if (hit) {
       this.canvas.style.cursor = 'pointer';
+      this.syncHoveredDistrict(null, e.clientX, e.clientY);
       if (this.hoveredCountryId !== null) {
         this.hoveredCountryId = null;
         this.callbacks.onHoverCountry(null);
@@ -197,8 +273,20 @@ export class GlobeViewportController {
       this.canvas.style.cursor = 'grab';
       this.callbacks.onHoverPin(null);
     }
+    const geo = screenToLatLon(pt.x, pt.y, cx, cy, radius, this.rotLon, this.rotLat);
+    const hoveredD = geo ? findDistrictBeaconAt(geo.lat, geo.lon, 5.2 / this.zoom) : null;
+    if (hoveredD) {
+      this.canvas.style.cursor = 'pointer';
+      this.syncHoveredDistrict(hoveredD, e.clientX, e.clientY);
+      if (this.hoveredCountryId !== null) {
+        this.hoveredCountryId = null;
+        this.callbacks.onHoverCountry(null);
+      }
+      return;
+    }
+    this.syncHoveredDistrict(null, e.clientX, e.clientY);
+    this.canvas.style.cursor = 'grab';
     if (snap.showCountries) {
-      const geo = screenToLatLon(pt.x, pt.y, cx, cy, radius, this.rotLon, this.rotLat);
       const hoveredC = geo ? findCountryAt(geo.lat, geo.lon) : null;
       this.syncHoveredCountry(hoveredC, e.clientX, e.clientY);
     } else if (this.hoveredCountryId !== null) {
@@ -206,6 +294,13 @@ export class GlobeViewportController {
       this.callbacks.onHoverCountry(null);
     }
   };
+
+  private syncHoveredDistrict(district: GlobeDistrictDef | null, clientX: number, clientY: number): void {
+    const nextId = district?.id ?? null;
+    if (nextId === this.hoveredDistrictId && !district) return;
+    this.hoveredDistrictId = nextId;
+    this.callbacks.onHoverDistrict?.(district ? { district, x: clientX, y: clientY } : null);
+  }
 
   private syncHoveredCountry(country: CartoonCountry | null, clientX: number, clientY: number): void {
     const nextId = country?.id ?? null;
@@ -231,7 +326,16 @@ export class GlobeViewportController {
     }
 
     const hit = this.findPinAt(pt.x, pt.y);
-    if (hit) this.callbacks.onSelectPin(hit.pin);
+    if (hit) {
+      this.callbacks.onSelectPin(hit.pin);
+      return;
+    }
+    const { cx, cy, radius } = this.sphereLayout(snap.sidebarOpen);
+    const geo = screenToLatLon(pt.x, pt.y, cx, cy, radius, this.rotLon, this.rotLat);
+    const hitDistrict = geo ? findDistrictBeaconAt(geo.lat, geo.lon, 5.2 / this.zoom) : null;
+    if (hitDistrict) {
+      this.callbacks.onSelectDistrict?.(hitDistrict);
+    }
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
@@ -275,11 +379,33 @@ export class GlobeViewportController {
       hoveredCountryId: this.hoveredCountryId,
       activeCountryId: snap.activeCountryId,
       noteCountryIds: snap.noteCountryIds,
+      districts: snap.districts,
+      hoveredDistrictId: this.hoveredDistrictId,
+      suppressActiveLabel: Boolean(this.callbacks.onActivePinPosition),
       pickHover: this.pickHover,
     });
+
+    if (this.callbacks.onActivePinPosition) {
+      const active = snap.activePinId
+        ? this.projectedPins.find((p) => p.pin.id === snap.activePinId) ?? null
+        : null;
+      this.callbacks.onActivePinPosition(
+        active
+          ? {
+              x: active.steadyX,
+              y: active.steadyY,
+              baseX: active.baseX,
+              baseY: active.baseY,
+              stageWidth: this.width,
+              stageHeight: this.height,
+            }
+          : null,
+      );
+    }
   }
 
   private readonly renderLoop = (now: number): void => {
+    if (this.paused) return;
     const snap = this.callbacks.getSnapshot();
     this.updatePhysics(snap);
     this.drawCurrentFrame(now);

@@ -15,11 +15,14 @@ import {
   CARTOON_LANDMARKS,
 } from './globe-world-data';
 import { CARTOON_COUNTRIES } from './globe-countries-data';
+import { GlobeDistrictDef } from './globe-districts-data';
 
 export interface ProjectedGlobePin {
   pin: GlobePinItem;
   x: number;
   y: number;
+  steadyX: number;
+  steadyY: number;
   baseX: number;
   baseY: number;
   z: number;
@@ -33,6 +36,7 @@ interface ArcPolyline {
 interface PreparedArc {
   color: string;
   dashed: boolean;
+  weight: number;
   backPolylines: ArcPolyline[];
   frontPolylines: ArcPolyline[];
   pulsePoint: { x: number; y: number; layer: 'back' | 'front' } | null;
@@ -59,12 +63,61 @@ export interface GlobeRenderState {
   hoveredCountryId: string | null;
   activeCountryId: string | null;
   noteCountryIds: ReadonlySet<string>;
+  districts?: readonly GlobeDistrictDef[];
+  hoveredDistrictId?: string | null;
+  suppressActiveLabel?: boolean;
   pickHover: { sx: number; sy: number; lat: number; lon: number } | null;
 }
 
 /** Pure Canvas2D 60 FPS cartoon Earth renderer (runs outside Angular NgZone). */
 export class GlobeCanvasRenderer {
   private readonly pinVecCache = new Map<string, Vec3>();
+  private readonly pinImageCache = new Map<string, HTMLImageElement | 'loading' | 'error'>();
+
+  private getLoadedPinImage(url: string): HTMLImageElement | null {
+    const cached = this.pinImageCache.get(url);
+    if (cached === 'loading' || cached === 'error') return null;
+    if (cached) {
+      return cached.complete && cached.naturalWidth > 0 ? cached : null;
+    }
+    if (typeof Image === 'undefined') return null;
+    this.pinImageCache.set(url, 'loading');
+    const img = new Image();
+    img.onload = () => {
+      if (img.naturalWidth > 0) {
+        this.pinImageCache.set(url, img);
+      } else {
+        this.pinImageCache.set(url, 'error');
+      }
+    };
+    img.onerror = () => {
+      this.pinImageCache.set(url, 'error');
+    };
+    img.src = url;
+    return null;
+  }
+
+  private drawCircularPinPhoto(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    cx: number,
+    cy: number,
+    r: number,
+  ): void {
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    if (!iw || !ih) return;
+    const sSize = Math.min(iw, ih);
+    const sx = iw > sSize ? (iw - sSize) * 0.5 : 0;
+    // Upper-biased crop keeps portraits (faces/heads) centered in circular badges.
+    const sy = ih > sSize ? (ih - sSize) * 0.16 : 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(img, sx, sy, sSize, sSize, cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+  }
 
   draw(ctx: CanvasRenderingContext2D, state: GlobeRenderState): ProjectedGlobePin[] {
     const { width, height, dpr, cx, cy, radius, rotLon, rotLat, now, theme } = state;
@@ -96,19 +149,21 @@ export class GlobeCanvasRenderer {
       this.drawGraticule(ctx, cx, cy, radius, cosY, sinY, cosX, sinX, theme);
     }
     this.drawContinentsAndCountries(ctx, state, cosY, sinY, cosX, sinX);
-    this.drawLandmarks(ctx, cx, cy, radius, cosY, sinY, cosX, sinX, now, theme);
+    if (!theme.realisticShading) {
+      this.drawLandmarks(ctx, cx, cy, radius, cosY, sinY, cosX, sinX, now, theme);
+    }
     if (state.showCountries) {
       this.drawCountryLabels(ctx, state, cosY, sinY, cosX, sinX);
     }
     if (state.showClouds) {
       this.drawClouds(ctx, cx, cy, radius, cosY, sinY, cosX, sinX, now, theme);
     }
-    this.drawCelShading(ctx, cx, cy, radius, theme);
+    this.drawSphereShading(ctx, cx, cy, radius, theme);
     ctx.restore();
 
-    // Crisp cartoon outline around the globe
+    // Crisp rim outline (thin atmospheric edge in realistic mode, bold ink in cartoon mode)
     ctx.strokeStyle = theme.oceanRimStroke;
-    ctx.lineWidth = Math.max(2.2, radius * 0.012);
+    ctx.lineWidth = theme.realisticShading ? 1.4 : Math.max(2.2, radius * 0.012);
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.stroke();
@@ -121,6 +176,11 @@ export class GlobeCanvasRenderer {
     // Pin-drop crosshair preview when placing/creating a note on the globe
     if (state.pickHover) {
       this.drawPickPreview(ctx, state.pickHover, theme, now);
+    }
+
+    // Detailed district portal beacons on the globe surface
+    if (state.districts && state.districts.length > 0) {
+      this.drawDistrictBeacons(ctx, state, cosY, sinY, cosX, sinX);
     }
 
     // Cartoon map pins for board notes
@@ -184,7 +244,9 @@ export class GlobeCanvasRenderer {
     }
     ctx.globalAlpha = 1;
 
-    // Playful tiny orbiting lemon-moon outside the Earth
+    if (theme.realisticShading) return;
+
+    // Playful tiny orbiting lemon-moon outside the Earth in cartoon/pastel/night modes
     const orbitAngle = now * 0.00022 - 0.6;
     const moonX = cx + Math.cos(orbitAngle) * r * 1.32;
     const moonY = cy + Math.sin(orbitAngle) * r * 0.52 - r * 0.28;
@@ -238,15 +300,46 @@ export class GlobeCanvasRenderer {
     ctx.fill();
   }
 
-  private drawCelShading(
+  private drawSphereShading(
     ctx: CanvasRenderingContext2D,
     cx: number,
     cy: number,
     r: number,
     theme: GlobeThemePalette,
   ): void {
-    // Bottom-right curved cartoon shadow crescent
     ctx.save();
+    if (theme.realisticShading) {
+      // Smooth spherical 3D limb darkening & subtle sunlit atmospheric specular
+      const shade = ctx.createRadialGradient(
+        cx - r * 0.34,
+        cy - r * 0.3,
+        r * 0.18,
+        cx + r * 0.06,
+        cy + r * 0.06,
+        r * 1.06,
+      );
+      shade.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+      shade.addColorStop(0.55, 'rgba(15, 23, 42, 0)');
+      shade.addColorStop(0.84, 'rgba(3, 10, 28, 0.32)');
+      shade.addColorStop(1, theme.oceanShadow);
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Inner Rayleigh blue atmospheric rim
+      const innerRim = ctx.createRadialGradient(cx, cy, r * 0.84, cx, cy, r);
+      innerRim.addColorStop(0, 'rgba(96, 185, 255, 0)');
+      innerRim.addColorStop(1, 'rgba(125, 211, 252, 0.28)');
+      ctx.fillStyle = innerRim;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Bottom-right curved cartoon shadow crescent
     ctx.fillStyle = theme.oceanShadow;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -394,15 +487,18 @@ export class GlobeCanvasRenderer {
 
       if (state.showCountries) {
         this.drawCountriesInsideLand(ctx, state, cosY, sinY, cosX, sinX);
+        if (theme.realisticShading) {
+          this.drawBiomePatches(ctx, cx, cy, r, cosY, sinY, cosX, sinX, theme, 0.28);
+        }
       } else {
-        this.drawBiomePatches(ctx, cx, cy, r, cosY, sinY, cosX, sinX, theme);
+        this.drawBiomePatches(ctx, cx, cy, r, cosY, sinY, cosX, sinX, theme, 0.72);
       }
       ctx.restore();
     }
 
-    // 3. Crisp cartoon outer coastline on top of country fills
+    // 3. Outer coastline on top of country fills
     ctx.strokeStyle = theme.coastStroke;
-    ctx.lineWidth = Math.max(1.5, r * 0.0085);
+    ctx.lineWidth = theme.realisticShading ? 1.05 : Math.max(1.5, r * 0.0085);
     for (const { pts } of visibleContinents) {
       ctx.beginPath();
       let started = false;
@@ -459,11 +555,11 @@ export class GlobeCanvasRenderer {
         ctx.fill();
       }
 
-      // Internal cartoon border
+      // Internal border (fine solid geopolitical border in realistic mode, dashed in cartoon mode)
       ctx.save();
       ctx.strokeStyle = isActive || isHovered ? theme.countryActiveBorder : theme.countryBorder;
-      ctx.lineWidth = isActive ? 2.1 : isHovered ? 1.7 : 1.05;
-      ctx.setLineDash(isActive || isHovered ? [] : [4, 3]);
+      ctx.lineWidth = isActive ? 2.0 : isHovered ? 1.6 : theme.realisticShading ? 0.85 : 1.05;
+      ctx.setLineDash(isActive || isHovered || theme.realisticShading ? [] : [4, 3]);
       ctx.stroke();
       ctx.restore();
     }
@@ -514,9 +610,10 @@ export class GlobeCanvasRenderer {
     cosX: number,
     sinX: number,
     theme: GlobeThemePalette,
+    alpha = 0.72,
   ): void {
     ctx.save();
-    ctx.globalAlpha = 0.72;
+    ctx.globalAlpha = alpha;
     for (const patch of CARTOON_BIOME_PATCHES) {
       ctx.beginPath();
       const pts = this.appendSpherePolygonSubpath(ctx, patch.vectors, cx, cy, r, cosY, sinY, cosX, sinX);
@@ -729,6 +826,7 @@ export class GlobeCanvasRenderer {
       out.push({
         color: arc.color || theme.arcFallback,
         dashed: arc.dashed,
+        weight: arc.weight ?? 1,
         backPolylines,
         frontPolylines,
         pulsePoint: { x: pPulse.x, y: pPulse.y, layer: pPulse.z >= 0 ? 'front' : 'back' },
@@ -749,8 +847,8 @@ export class GlobeCanvasRenderer {
       const polylines = layer === 'front' ? arc.frontPolylines : arc.backPolylines;
       if (polylines.length > 0) {
         ctx.strokeStyle = arc.color;
-        ctx.globalAlpha = layer === 'front' ? 0.7 : 0.44;
-        ctx.lineWidth = arc.dashed ? 2 : 1.85;
+        ctx.globalAlpha = (layer === 'front' ? 0.76 : 0.44) * arc.weight;
+        ctx.lineWidth = (arc.dashed ? 2 : 1.85) * (0.75 + 0.35 * arc.weight);
         ctx.setLineDash(arc.dashed ? [6, 5] : []);
         ctx.beginPath();
         for (const poly of polylines) {
@@ -762,9 +860,9 @@ export class GlobeCanvasRenderer {
         ctx.stroke();
       }
 
-      if (arc.pulsePoint && arc.pulsePoint.layer === layer) {
+      if (arc.pulsePoint && arc.pulsePoint.layer === layer && arc.weight >= 0.65) {
         ctx.setLineDash([]);
-        ctx.globalAlpha = layer === 'front' ? 1 : 0.72;
+        ctx.globalAlpha = (layer === 'front' ? 1 : 0.72) * arc.weight;
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = arc.color;
         ctx.lineWidth = 2;
@@ -815,10 +913,13 @@ export class GlobeCanvasRenderer {
       base: ProjectedPoint;
       headX: number;
       headY: number;
+      steadyX: number;
+      steadyY: number;
       isActive: boolean;
       isHovered: boolean;
     }> = [];
 
+    const compactMode = state.pins.length > 20 || theme.realisticShading;
     const pulse = (now * 0.0018) % 1;
     for (const pin of state.pins) {
       const vec = this.getPinVec(pin);
@@ -827,12 +928,16 @@ export class GlobeCanvasRenderer {
 
       const isActive = pin.id === activePinId;
       const isHovered = pin.id === hoveredPinId;
+      const hasPhotoIcon = Boolean(pin.pinIconUrl);
+      const expanded = !compactMode || isActive || isHovered || hasPhotoIcon;
       const bounce = isActive ? Math.abs(Math.sin(now * 0.0045)) * 5 : isHovered ? 3 : 0;
-      // Cartoon pin rises radially outward from the globe + slightly upward
-      const stem = (isActive ? 22 : isHovered ? 19 : 16) + bounce;
+      const baseStem = expanded ? (isActive ? 22 : isHovered ? 19 : 16) : 0;
+      const stem = baseStem + bounce;
+      const steadyX = base.x + base.nx * baseStem * 0.55;
+      const steadyY = base.y + base.ny * baseStem * 0.55 - baseStem * 0.62;
       const headX = base.x + base.nx * stem * 0.55;
       const headY = base.y + base.ny * stem * 0.55 - stem * 0.62;
-      rawVisible.push({ pin, base, headX, headY, isActive, isHovered });
+      rawVisible.push({ pin, base, headX, headY, steadyX, steadyY, isActive, isHovered });
     }
 
     // Painter's sort: back-to-front, with hovered & active always on top
@@ -845,13 +950,50 @@ export class GlobeCanvasRenderer {
     const projected: ProjectedGlobePin[] = [];
     ctx.save();
     for (const item of rawVisible) {
-      const { pin, base, headX, headY, isActive, isHovered } = item;
-      const headR = isActive ? 15 : isHovered ? 13.5 : 11.5;
+      const { pin, base, headX, headY, steadyX, steadyY, isActive, isHovered } = item;
+      const hasPhotoIcon = Boolean(pin.pinIconUrl);
+      const expanded = !compactMode || isActive || isHovered || hasPhotoIcon;
+      if (!expanded) {
+        const dotR = 4.6;
+        projected.push({
+          pin,
+          x: base.x,
+          y: base.y,
+          steadyX: base.x,
+          steadyY: base.y,
+          baseX: base.x,
+          baseY: base.y,
+          z: base.z,
+          radius: 11,
+        });
+        ctx.fillStyle = pin.color;
+        ctx.globalAlpha = 0.28;
+        ctx.beginPath();
+        ctx.arc(base.x, base.y, dotR * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.94;
+        ctx.fillStyle = pin.color;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(base.x, base.y, dotR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        continue;
+      }
+
+      const pinPhoto = pin.pinIconUrl ? this.getLoadedPinImage(pin.pinIconUrl) : null;
+      const headR = hasPhotoIcon
+        ? (isActive ? 21 : isHovered ? 18 : 14.5)
+        : (isActive ? 15 : isHovered ? 13.5 : 11.5);
 
       projected.push({
         pin,
         x: headX,
         y: headY,
+        steadyX,
+        steadyY,
         baseX: base.x,
         baseY: base.y,
         z: base.z,
@@ -900,14 +1042,34 @@ export class GlobeCanvasRenderer {
       ctx.arc(headX, headY, headR + 1.4, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Emoji / icon inside pin head
-      ctx.font = `${isActive ? 14 : 12}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(pin.emoji, headX, headY + 0.5);
+      if (pinPhoto) {
+        this.drawCircularPinPhoto(ctx, pinPhoto, headX, headY, headR - 1.5);
+        if (isActive || isHovered) {
+          const badgeR = 7.5;
+          const bx = headX + headR * 0.68;
+          const by = headY + headR * 0.68;
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = pin.color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = '10px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pin.emoji, bx, by + 0.5);
+        }
+      } else {
+        // Emoji / icon inside pin head
+        ctx.font = `${isActive ? 14 : 12}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pin.emoji, headX, headY + 0.5);
+      }
 
-      // Pill badge for active or hovered pin
-      if (isActive || isHovered) {
+      // Pill badge for hovered pin (or active pin when no anchored popup is attached)
+      if (isHovered || (isActive && !state.suppressActiveLabel)) {
         this.drawPinLabel(ctx, headX, headY - headR - 14, pin.placeLabel, theme);
       }
     }
@@ -944,6 +1106,70 @@ export class GlobeCanvasRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
+  }
+
+  private drawDistrictBeacons(
+    ctx: CanvasRenderingContext2D,
+    state: GlobeRenderState,
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+  ): void {
+    const { cx, cy, radius, now, theme, districts = [], hoveredDistrictId } = state;
+    const pulse = (now * 0.0016) % 1;
+    ctx.save();
+
+    for (const d of districts) {
+      const vec = latLonToVec3(d.center.lat, d.center.lon);
+      const p = projectVec3(vec, cx, cy, radius, cosY, sinY, cosX, sinX);
+      if (p.z <= 0.08) continue;
+
+      const isReady = d.status === 'ready';
+      const isHovered = d.id === hoveredDistrictId;
+      const alpha = Math.min(1, (p.z - 0.08) / 0.25);
+      const size = isHovered ? 13 : isReady ? 10.5 : 8;
+
+      ctx.globalAlpha = isReady ? alpha : alpha * 0.72;
+
+      // Pulsing ring for ready districts
+      if (isReady) {
+        ctx.strokeStyle = d.accentColor;
+        ctx.lineWidth = isHovered ? 2.2 : 1.6;
+        ctx.globalAlpha = alpha * (1 - pulse) * 0.85;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, size + 2 + pulse * 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = alpha;
+      }
+
+      // Isometric diamond beacon
+      ctx.fillStyle = isReady ? '#fef9c3' : 'rgba(255, 255, 255, 0.82)';
+      ctx.strokeStyle = isReady ? d.accentColor : theme.oceanRimStroke;
+      ctx.lineWidth = isHovered ? 2.6 : 1.8;
+      ctx.setLineDash(isReady ? [] : [3, 2]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - size);
+      ctx.lineTo(p.x + size * 1.15, p.y);
+      ctx.lineTo(p.x, p.y + size);
+      ctx.lineTo(p.x - size * 1.15, p.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = `${isReady ? 11 : 9.5}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(d.emoji, p.x, p.y + 0.5);
+
+      if (isHovered || (isReady && p.z > 0.72)) {
+        const tag = isReady ? `${d.name} · 2.5D` : `${d.name} · эскиз`;
+        this.drawPinLabel(ctx, p.x, p.y - size - 13, tag, theme);
+      }
+    }
+
     ctx.restore();
   }
 }

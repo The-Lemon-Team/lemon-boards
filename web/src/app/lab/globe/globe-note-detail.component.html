@@ -1,45 +1,54 @@
 <section
-  class="globe-panel globe-detail"
+  class="globe-panel globe-pin-popup"
   [class.globe-panel--dark]="isDark()"
-  aria-label="Выбранная заметка на глобусе"
+  [style.borderColor]="pin().color + '66'"
+  aria-label="Новость у выбранного пина"
 >
+  <span class="globe-pin-popup__arrow" aria-hidden="true"></span>
+
   <div class="flex items-start justify-between gap-2">
     <div class="flex min-w-0 items-center gap-2">
-      @if (pin().note; as note) {
-        <app-actor-avatar
-          [avatar]="note.actorAvatar || 'alexey'"
-          [title]="note.actorName"
-          [accent]="note.actorAccent || 'violet'"
-          [size]="30"
-        />
-      } @else {
-        <span
-          class="globe-note-row__badge"
-          [style.background]="pin().accentBg"
-          [style.borderColor]="pin().color"
-        >
+      <span
+        class="globe-pin-popup__icon overflow-hidden"
+        [style.background]="pin().accentBg"
+        [style.borderColor]="pin().color"
+        aria-hidden="true"
+      >
+        @if (pin().pinIconUrl && !imageFailed(); as _hasIcon) {
+          <img
+            [src]="pin().pinIconUrl!"
+            [alt]="pin().placeLabel"
+            class="h-full w-full rounded-full object-cover object-top"
+            (error)="imageFailed.set(true)"
+          />
+        } @else {
           {{ pin().emoji }}
-        </span>
-      }
+        }
+      </span>
       <div class="min-w-0">
-        <div class="flex items-center gap-1.5">
-          <span class="truncate text-xs font-bold">{{ pin().placeLabel }}</span>
+        <div class="flex flex-wrap items-center gap-1">
+          <span class="truncate text-[11px] font-bold">{{ pin().placeLabel }}</span>
           @if (pin().country) {
-            <span class="truncate text-[11px] opacity-65">· {{ pin().country }}</span>
+            <span class="truncate text-[10px] opacity-65">· {{ pin().country }}</span>
           }
+          @if (pin().shortDateLabel) {
+            <span class="globe-chip-date">{{ pin().shortDateLabel }}</span>
+          }
+        </div>
+        <div class="flex items-center gap-1.5 text-[10px] opacity-70">
+          <span class="font-semibold">{{ pin().category }}</span>
+          <span>·</span>
+          <span class="truncate">{{ pin().actorName }}</span>
           @if (pin().isDemo) {
             <span class="globe-chip-mini">DEMO</span>
           }
         </div>
-        <p class="truncate text-[10px] opacity-70">
-          {{ pin().actorName }}@if (pin().dateLabel) { · {{ pin().dateLabel }}}
-        </p>
       </div>
     </div>
 
     <button
       type="button"
-      class="globe-icon-btn"
+      class="globe-icon-btn shrink-0"
       (click)="closed.emit()"
       aria-label="Закрыть карточку"
     >
@@ -47,53 +56,44 @@
     </button>
   </div>
 
-  <h3 class="mt-2.5 text-sm font-bold leading-snug">{{ pin().title }}</h3>
+  <h3 class="mt-2 flex items-start gap-1.5 text-[13px] font-bold leading-snug">
+    <span class="shrink-0 text-[13px]" aria-hidden="true">{{ pin().emoji }}</span>
+    <span class="line-clamp-2">{{ pin().title }}</span>
+  </h3>
 
   @if (pin().snippet) {
-    <p class="mt-1.5 line-clamp-4 text-xs leading-relaxed opacity-85">{{ pin().snippet }}</p>
+    <p class="mt-1.5 line-clamp-3 text-[11px] leading-relaxed opacity-85">{{ pin().snippet }}</p>
   }
 
   @if (previewImage(); as imgUrl) {
-    <img [src]="imgUrl" [alt]="pin().title" class="mt-2.5 max-h-36 w-full rounded-xl object-cover" loading="lazy" />
+    <img
+      [src]="imgUrl"
+      [alt]="pin().title"
+      class="mt-2 max-h-36 w-full rounded-xl object-cover object-[50%_18%]"
+      loading="lazy"
+      (error)="imageFailed.set(true)"
+    />
   }
 
-  @if (pin().tags.length) {
-    <div class="mt-2.5 flex flex-wrap gap-1">
-      @for (tag of pin().tags; track tag) {
-        <span class="globe-tag">#{{ tag }}</span>
-      }
-    </div>
-  }
-
-  <div class="mt-3 flex items-center justify-between border-t border-black/10 pt-2 text-[10px] font-mono opacity-75 dark:border-white/10">
-    <span>📍 {{ coordsText() }}</span>
-    @if (pin().note?.likesCount) {
-      <span>❤️ {{ pin().note?.likesCount }}</span>
-    }
-  </div>
-
-  <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+  <div class="mt-2.5 flex items-center gap-1 border-t border-black/10 pt-2 dark:border-white/10">
     @if (pin().note; as note) {
       <button type="button" class="globe-pill is-accent" (click)="inspectNote.emit(note)">
-        🔍 Открыть
+        🔍 Подробнее
       </button>
       @if (canPost() && note.isEditable) {
-        <button type="button" class="globe-pill" (click)="editNote.emit(note)">
-          ✎ Изменить
+        <button type="button" class="globe-icon-btn" (click)="editNote.emit(note)" title="Изменить заметку" aria-label="Изменить заметку">
+          ✎
         </button>
-        <button type="button" class="globe-pill" (click)="relocateNote.emit(note)" title="Переставить точку кликом по глобусу">
-          📍 Переставить
-        </button>
-        <button type="button" class="globe-pill" (click)="clearGeo.emit(note)" title="Убрать координаты с заметки">
-          Убрать с карты
+        <button type="button" class="globe-icon-btn" (click)="relocateNote.emit(note)" title="Переставить точку на глобусе" aria-label="Переставить точку">
+          📍
         </button>
       }
     }
 
     @if (totalPins() > 1) {
       <div class="ml-auto flex items-center gap-1">
-        <button type="button" class="globe-icon-btn" (click)="prev.emit()" aria-label="Предыдущая точка" title="Предыдущая">←</button>
-        <button type="button" class="globe-icon-btn" (click)="next.emit()" aria-label="Следующая точка" title="Следующая">→</button>
+        <button type="button" class="globe-icon-btn" (click)="prev.emit()" aria-label="Предыдущая новость" title="Назад">←</button>
+        <button type="button" class="globe-icon-btn" (click)="next.emit()" aria-label="Следующая новость" title="Вперёд">→</button>
       </div>
     }
   </div>

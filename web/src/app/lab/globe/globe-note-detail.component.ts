@@ -1,13 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { BoardNoteView } from '@lemon/boards-sdk';
-import { ActorAvatarComponent } from '../../shared/actor-avatar.component';
 import { GlobePinItem } from './globe-notes.utils';
-import { formatGeoCoords } from './globe-presets';
 
 @Component({
   selector: 'app-globe-note-detail',
   standalone: true,
-  imports: [ActorAvatarComponent],
+  imports: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './globe-note-detail.component.html',
 })
@@ -23,17 +21,24 @@ export class GlobeNoteDetailComponent {
   readonly inspectNote = output<BoardNoteView>();
   readonly editNote = output<BoardNoteView>();
   readonly relocateNote = output<BoardNoteView>();
-  readonly clearGeo = output<BoardNoteView>();
 
-  readonly coordsText = computed(() => {
-    const p = this.pin();
-    return formatGeoCoords({ lat: p.lat, lon: p.lon });
-  });
+  readonly imageFailed = signal(false);
 
   readonly previewImage = computed(() => {
+    if (this.imageFailed()) return null;
     const note = this.pin().note;
     if (!note) return null;
     const img = note.media.find((m) => m.kind === 'IMAGE');
     return img ? (img.thumbnailUrl || img.url) : null;
   });
+
+  constructor() {
+    effect(
+      () => {
+        this.pin();
+        this.imageFailed.set(false);
+      },
+      { allowSignalWrites: true },
+    );
+  }
 }
