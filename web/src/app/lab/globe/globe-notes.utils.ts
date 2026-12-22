@@ -5,8 +5,7 @@ export type GlobeArcsMode = 'links' | 'route' | 'off';
 
 export interface GlobePinItem {
   id: string;
-  note: BoardNoteView | null;
-  isDemo: boolean;
+  note: BoardNoteView;
   lat: number;
   lon: number;
   placeLabel: string;
@@ -78,10 +77,6 @@ export function noteToGlobePin(note: BoardNoteView): GlobePinItem | null {
   const topic = inferGlobeTopic(note);
   const firstImage = note.media?.find((item) => item.kind === 'IMAGE');
   const imageUrl = firstImage ? firstImage.thumbnailUrl || firstImage.url : null;
-  const isWeek1Pilot =
-    Boolean(imageUrl) &&
-    note.dateKey >= '2026-01-01' &&
-    note.dateKey <= '2026-01-07';
   const linkedIds: string[] = [];
   if (note.replyToNoteId) linkedIds.push(note.replyToNoteId);
   for (const ref of note.crossRefs ?? []) {
@@ -107,7 +102,6 @@ export function noteToGlobePin(note: BoardNoteView): GlobePinItem | null {
   return {
     id: note.id,
     note,
-    isDemo: false,
     lat: geo.lat,
     lon: geo.lon,
     placeLabel: geo.label?.trim() || `${geo.lat.toFixed(1)}°, ${geo.lon.toFixed(1)}°`,
@@ -119,7 +113,7 @@ export function noteToGlobePin(note: BoardNoteView): GlobePinItem | null {
     color: topic.color,
     accentBg: topic.accentBg,
     imageUrl,
-    pinIconUrl: isWeek1Pilot ? imageUrl : null,
+    pinIconUrl: imageUrl,
     actorName: note.actorName,
     dateKey,
     sortKey,
@@ -150,148 +144,6 @@ export function buildChronicleMonths(chronologicalPins: readonly GlobePinItem[])
   }
   return buckets;
 }
-
-/** Optional in-memory Lab demo pins so users can test the globe before geo-tagging notes. */
-export const LAB_DEMO_PINS: readonly GlobePinItem[] = [
-  {
-    id: 'demo-moscow',
-    note: null,
-    isDemo: true,
-    lat: 55.7558,
-    lon: 37.6173,
-    placeLabel: 'Москва',
-    country: 'Россия',
-    title: 'Штаб LemonStack · старт Lab-глобуса',
-    snippet: 'Демо-точка лаборатории. Нажмите «📍 Точка» или привяжите реальную заметку слева, чтобы увидеть свои Notes на Земле!',
-    emoji: '🍋',
-    category: 'Lab',
-    color: '#d97706',
-    accentBg: '#fef9c3',
-    actorName: 'Lemon Lab',
-    dateKey: null,
-    sortKey: '0001',
-    shortDateLabel: '',
-    monthIndex: null,
-    dateLabel: 'Демо-слой',
-    tags: ['lab', 'globe', 'демо'],
-    linkedIds: ['demo-tokyo', 'demo-paris'],
-  },
-  {
-    id: 'demo-tokyo',
-    note: null,
-    isDemo: true,
-    lat: 35.6762,
-    lon: 139.6503,
-    placeLabel: 'Токио',
-    country: 'Япония',
-    title: 'Идея маршрута: весенний блокнот по Токио',
-    snippet: 'Пример заметки с координатами — кликните по любому пину, и камера плавно перелетит к нему на 60 FPS.',
-    emoji: '🌸',
-    category: 'Путешествия',
-    color: '#e11d48',
-    accentBg: '#ffe4e6',
-    actorName: 'Lemon Lab',
-    dateKey: null,
-    sortKey: '0002',
-    shortDateLabel: '',
-    monthIndex: null,
-    dateLabel: 'Демо-слой',
-    tags: ['путешествия', 'идея'],
-    linkedIds: ['demo-sydney'],
-  },
-  {
-    id: 'demo-paris',
-    note: null,
-    isDemo: true,
-    lat: 48.8566,
-    lon: 2.3522,
-    placeLabel: 'Париж',
-    country: 'Франция',
-    title: 'Скетчбук и фото-заметки на карте',
-    snippet: 'Заметки с cross-links или ответами автоматически соединяются анимированными дугами над поверхностью планеты.',
-    emoji: '🥐',
-    category: 'Арт',
-    color: '#7c3aed',
-    accentBg: '#f3e8ff',
-    actorName: 'Lemon Lab',
-    dateKey: null,
-    sortKey: '0003',
-    shortDateLabel: '',
-    monthIndex: null,
-    dateLabel: 'Демо-слой',
-    tags: ['арт', 'фото'],
-    linkedIds: ['demo-sf'],
-  },
-  {
-    id: 'demo-sf',
-    note: null,
-    isDemo: true,
-    lat: 37.7749,
-    lon: -122.4194,
-    placeLabel: 'Сан-Франциско',
-    country: 'США',
-    title: 'Эксперименты с 3D-холстом и визуализацией',
-    snippet: 'Переключайте стили вверху: «Реалистичный», «Мультяшная», «Пастель» и «Ночная», а также страны и хронологию.',
-    emoji: '🌉',
-    category: 'Lab',
-    color: '#0284c7',
-    accentBg: '#e0f2fe',
-    actorName: 'Lemon Lab',
-    dateKey: null,
-    sortKey: '0004',
-    shortDateLabel: '',
-    monthIndex: null,
-    dateLabel: 'Демо-слой',
-    tags: ['lab', 'визуализация'],
-    linkedIds: ['demo-rio'],
-  },
-  {
-    id: 'demo-rio',
-    note: null,
-    isDemo: true,
-    lat: -22.9068,
-    lon: -43.1729,
-    placeLabel: 'Рио-де-Жанейро',
-    country: 'Бразилия',
-    title: 'Музыкальный плейлист и заметки у океана',
-    snippet: 'Любая заметка Lemon Boards может получить координаты в редакторе или прямым кликом на глобус.',
-    emoji: '🎧',
-    category: 'Музыка',
-    color: '#059669',
-    accentBg: '#d1fae5',
-    actorName: 'Lemon Lab',
-    dateKey: null,
-    sortKey: '0005',
-    shortDateLabel: '',
-    monthIndex: null,
-    dateLabel: 'Демо-слой',
-    tags: ['музыка'],
-    linkedIds: ['demo-moscow'],
-  },
-  {
-    id: 'demo-sydney',
-    note: null,
-    isDemo: true,
-    lat: -33.8688,
-    lon: 151.2093,
-    placeLabel: 'Сидней',
-    country: 'Австралия',
-    title: 'Южное полушарие · тест вращения',
-    snippet: 'Потяните Землю мышью или тачем, покрутите колесо для зума — весь цикл рендера идёт вне NgZone.',
-    emoji: '🦘',
-    category: 'Тест',
-    color: '#ea580c',
-    accentBg: '#ffedd5',
-    actorName: 'Lemon Lab',
-    dateKey: null,
-    sortKey: '0006',
-    shortDateLabel: '',
-    monthIndex: null,
-    dateLabel: 'Демо-слой',
-    tags: ['тест'],
-    linkedIds: [],
-  },
-];
 
 export function buildGlobeArcs(
   pins: readonly GlobePinItem[],

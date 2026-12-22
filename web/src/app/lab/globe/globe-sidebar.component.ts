@@ -11,18 +11,15 @@ import { formatGeoCoords } from './globe-presets';
 })
 export class GlobeSidebarComponent {
   readonly pins = input.required<readonly GlobePinItem[]>();
-  readonly realGeoCount = input(0);
   readonly unplacedNotes = input.required<readonly BoardNoteView[]>();
   readonly activePinId = input<string | null>(null);
   readonly assigningNoteId = input<string | null>(null);
-  readonly demoMode = input(false);
   readonly canPost = input(false);
   readonly isDark = input(false);
 
   readonly selectPin = output<GlobePinItem>();
   readonly startAssign = output<BoardNoteView>();
   readonly cancelAssign = output<void>();
-  readonly toggleDemo = output<void>();
   readonly startCreateOnGlobe = output<void>();
   readonly closeSidebar = output<void>();
 

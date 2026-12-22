@@ -16,7 +16,6 @@ export const GLOBE_CITY_PRESETS: readonly GlobeCityPreset[] = [
   { id: 'london', label: 'Лондон', country: 'Великобритания', lat: 51.5074, lon: -0.1278, emoji: '🎡' },
   { id: 'sf', label: 'Сан-Франциско', country: 'США', lat: 37.7749, lon: -122.4194, emoji: '🌉' },
   { id: 'ny', label: 'Нью-Йорк', country: 'США', lat: 40.7128, lon: -74.006, emoji: '🗽' },
-  { id: 'times-square', label: 'Таймс-сквер', country: 'США', lat: 40.7577, lon: -73.9857, emoji: '🪩' },
   { id: 'seoul', label: 'Сеул', country: 'Южная Корея', lat: 37.5665, lon: 126.978, emoji: '🌸' },
   { id: 'dubai', label: 'Дубай', country: 'ОАЭ', lat: 25.2048, lon: 55.2708, emoji: '🌴' },
   { id: 'sydney', label: 'Сидней', country: 'Австралия', lat: -33.8688, lon: 151.2093, emoji: '🦘' },

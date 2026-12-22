@@ -1,6 +1,5 @@
 import { GlobeCanvasRenderer, ProjectedGlobePin } from './globe-canvas-renderer';
 import { CartoonCountry, findCountryAt } from './globe-countries-data';
-import { GlobeDistrictDef, findDistrictBeaconAt } from './globe-districts-data';
 import { clampNum, screenToLatLon, shortestAngleDelta } from './globe-math.utils';
 import { GlobeArcPair, GlobePinItem } from './globe-notes.utils';
 import { GlobeThemePalette } from './globe-themes';
@@ -18,7 +17,6 @@ export interface GlobeViewportSnapshot {
   activePinId: string | null;
   activeCountryId: string | null;
   noteCountryIds: ReadonlySet<string>;
-  districts: readonly GlobeDistrictDef[];
 }
 
 export interface GlobePinAnchorPos {
@@ -76,10 +74,8 @@ export interface GlobeViewportCallbacks {
   getSnapshot: () => GlobeViewportSnapshot;
   onHoverPin: (payload: { pin: GlobePinItem; x: number; y: number } | null) => void;
   onHoverCountry: (payload: { country: CartoonCountry; x: number; y: number } | null) => void;
-  onHoverDistrict?: (payload: { district: GlobeDistrictDef; x: number; y: number } | null) => void;
   onActivePinPosition?: (pos: GlobePinAnchorPos | null) => void;
   onSelectPin: (pin: GlobePinItem) => void;
-  onSelectDistrict?: (district: GlobeDistrictDef) => void;
   onPickGeo: (payload: { lat: number; lon: number; clientX: number; clientY: number }) => void;
   onCameraGeo?: (geo: { lat: number; lon: number }) => void;
   onFps: (fps: number) => void;
@@ -112,7 +108,6 @@ export class GlobeViewportController {
   private lastPointerY = 0;
   private hoveredId: string | null = null;
   private hoveredCountryId: string | null = null;
-  private hoveredDistrictId: string | null = null;
   private pickHover: { sx: number; sy: number; lat: number; lon: number } | null = null;
   private projectedPins: ProjectedGlobePin[] = [];
   private frameCount = 0;
@@ -259,7 +254,6 @@ export class GlobeViewportController {
     const hit = this.findPinAt(pt.x, pt.y);
     if (hit) {
       this.canvas.style.cursor = 'pointer';
-      this.syncHoveredDistrict(null, e.clientX, e.clientY);
       if (this.hoveredCountryId !== null) {
         this.hoveredCountryId = null;
         this.callbacks.onHoverCountry(null);
@@ -275,20 +269,9 @@ export class GlobeViewportController {
       this.canvas.style.cursor = 'grab';
       this.callbacks.onHoverPin(null);
     }
-    const geo = screenToLatLon(pt.x, pt.y, cx, cy, radius, this.rotLon, this.rotLat);
-    const hoveredD = geo ? findDistrictBeaconAt(geo.lat, geo.lon, 5.2 / this.zoom) : null;
-    if (hoveredD) {
-      this.canvas.style.cursor = 'pointer';
-      this.syncHoveredDistrict(hoveredD, e.clientX, e.clientY);
-      if (this.hoveredCountryId !== null) {
-        this.hoveredCountryId = null;
-        this.callbacks.onHoverCountry(null);
-      }
-      return;
-    }
-    this.syncHoveredDistrict(null, e.clientX, e.clientY);
     this.canvas.style.cursor = 'grab';
     if (snap.showCountries) {
+      const geo = screenToLatLon(pt.x, pt.y, cx, cy, radius, this.rotLon, this.rotLat);
       const hoveredC = geo ? findCountryAt(geo.lat, geo.lon) : null;
       this.syncHoveredCountry(hoveredC, e.clientX, e.clientY);
     } else if (this.hoveredCountryId !== null) {
@@ -296,13 +279,6 @@ export class GlobeViewportController {
       this.callbacks.onHoverCountry(null);
     }
   };
-
-  private syncHoveredDistrict(district: GlobeDistrictDef | null, clientX: number, clientY: number): void {
-    const nextId = district?.id ?? null;
-    if (nextId === this.hoveredDistrictId && !district) return;
-    this.hoveredDistrictId = nextId;
-    this.callbacks.onHoverDistrict?.(district ? { district, x: clientX, y: clientY } : null);
-  }
 
   private syncHoveredCountry(country: CartoonCountry | null, clientX: number, clientY: number): void {
     const nextId = country?.id ?? null;
@@ -330,13 +306,6 @@ export class GlobeViewportController {
     const hit = this.findPinAt(pt.x, pt.y);
     if (hit) {
       this.callbacks.onSelectPin(hit.pin);
-      return;
-    }
-    const { cx, cy, radius } = this.sphereLayout(snap.sidebarOpen);
-    const geo = screenToLatLon(pt.x, pt.y, cx, cy, radius, this.rotLon, this.rotLat);
-    const hitDistrict = geo ? findDistrictBeaconAt(geo.lat, geo.lon, 5.2 / this.zoom) : null;
-    if (hitDistrict) {
-      this.callbacks.onSelectDistrict?.(hitDistrict);
     }
   };
 
@@ -381,8 +350,6 @@ export class GlobeViewportController {
       hoveredCountryId: this.hoveredCountryId,
       activeCountryId: snap.activeCountryId,
       noteCountryIds: snap.noteCountryIds,
-      districts: snap.districts,
-      hoveredDistrictId: this.hoveredDistrictId,
       suppressActiveLabel: Boolean(this.callbacks.onActivePinPosition),
       pickHover: this.pickHover,
     });

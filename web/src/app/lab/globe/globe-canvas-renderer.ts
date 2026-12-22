@@ -17,7 +17,6 @@ import {
   CARTOON_LANDMARKS,
 } from './globe-world-data';
 import { CARTOON_COUNTRIES } from './globe-countries-data';
-import { GlobeDistrictDef } from './globe-districts-data';
 
 export interface ProjectedGlobePin {
   pin: GlobePinItem;
@@ -65,8 +64,6 @@ export interface GlobeRenderState {
   hoveredCountryId: string | null;
   activeCountryId: string | null;
   noteCountryIds: ReadonlySet<string>;
-  districts?: readonly GlobeDistrictDef[];
-  hoveredDistrictId?: string | null;
   suppressActiveLabel?: boolean;
   pickHover: { sx: number; sy: number; lat: number; lon: number } | null;
 }
@@ -178,11 +175,6 @@ export class GlobeCanvasRenderer {
     // Pin-drop crosshair preview when placing/creating a note on the globe
     if (state.pickHover) {
       this.drawPickPreview(ctx, state.pickHover, theme, now);
-    }
-
-    // Detailed district portal beacons on the globe surface
-    if (state.districts && state.districts.length > 0) {
-      this.drawDistrictBeacons(ctx, state, cosY, sinY, cosX, sinX);
     }
 
     // Cartoon map pins for board notes
@@ -1161,70 +1153,6 @@ export class GlobeCanvasRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, x, y + 0.5);
-    ctx.restore();
-  }
-
-  private drawDistrictBeacons(
-    ctx: CanvasRenderingContext2D,
-    state: GlobeRenderState,
-    cosY: number,
-    sinY: number,
-    cosX: number,
-    sinX: number,
-  ): void {
-    const { cx, cy, radius, now, theme, districts = [], hoveredDistrictId } = state;
-    const pulse = (now * 0.0016) % 1;
-    ctx.save();
-
-    for (const d of districts) {
-      const vec = latLonToVec3(d.center.lat, d.center.lon);
-      const p = projectVec3(vec, cx, cy, radius, cosY, sinY, cosX, sinX);
-      if (p.z <= 0.08) continue;
-
-      const isReady = d.status === 'ready';
-      const isHovered = d.id === hoveredDistrictId;
-      const alpha = Math.min(1, (p.z - 0.08) / 0.25);
-      const size = isHovered ? 13 : isReady ? 10.5 : 8;
-
-      ctx.globalAlpha = isReady ? alpha : alpha * 0.72;
-
-      // Pulsing ring for ready districts
-      if (isReady) {
-        ctx.strokeStyle = d.accentColor;
-        ctx.lineWidth = isHovered ? 2.2 : 1.6;
-        ctx.globalAlpha = alpha * (1 - pulse) * 0.85;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, size + 2 + pulse * 14, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = alpha;
-      }
-
-      // Isometric diamond beacon
-      ctx.fillStyle = isReady ? '#fef9c3' : 'rgba(255, 255, 255, 0.82)';
-      ctx.strokeStyle = isReady ? d.accentColor : theme.oceanRimStroke;
-      ctx.lineWidth = isHovered ? 2.6 : 1.8;
-      ctx.setLineDash(isReady ? [] : [3, 2]);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - size);
-      ctx.lineTo(p.x + size * 1.15, p.y);
-      ctx.lineTo(p.x, p.y + size);
-      ctx.lineTo(p.x - size * 1.15, p.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.font = `${isReady ? 11 : 9.5}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(d.emoji, p.x, p.y + 0.5);
-
-      if (isHovered || (isReady && p.z > 0.72)) {
-        const tag = isReady ? `${d.name} · 2.5D` : `${d.name} · эскиз`;
-        this.drawPinLabel(ctx, p.x, p.y - size - 13, tag, theme);
-      }
-    }
-
     ctx.restore();
   }
 }

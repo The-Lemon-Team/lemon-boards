@@ -1,23 +1,33 @@
 import {
-  AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef,
-  NgZone, computed, effect, inject, input, output, signal, viewChild,
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  NgZone,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
 } from '@angular/core';
 import { BoardNoteView, BoardView, NoteGeoLocation } from '@lemon/boards-sdk';
 import { GlobeChronicleBarComponent } from './globe-chronicle-bar.component';
 import { GlobeChronicleStore } from './globe-chronicle.store';
-import { GlobeCityViewComponent } from './globe-city-view.component';
 import { CartoonCountry, findCountryAt } from './globe-countries-data';
-import { GlobeDistrictStore } from './globe-district.store';
-import { GlobeDistrictSwitcherComponent } from './globe-district-switcher.component';
-import { GlobeDistrictViewComponent } from './globe-district-view.component';
-import { GlobeDistrictDef, buildPickedNoteGeo } from './globe-districts-data';
 import { GlobeNoteDetailComponent } from './globe-note-detail.component';
 import {
-  GlobeArcsMode, GlobePinItem, LAB_DEMO_PINS,
-  buildChronicleMonths, buildGlobeArcs, noteToGlobePin, sortPinsChronologically,
+  GlobeArcsMode,
+  GlobePinItem,
+  buildChronicleMonths,
+  buildGlobeArcs,
+  noteToGlobePin,
+  sortPinsChronologically,
 } from './globe-notes.utils';
-import { GlobeSidebarComponent } from './globe-sidebar.component';
 import { formatGeoCoords } from './globe-presets';
+import { GlobeSidebarComponent } from './globe-sidebar.component';
 import { GLOBE_THEMES, GLOBE_THEME_LIST, GlobeThemeId } from './globe-themes';
 import { GlobeViewportController, positionPinPopupElement } from './globe-viewport-controller';
 
@@ -48,8 +58,8 @@ interface CountryHoverTooltip {
 @Component({
   selector: 'app-board-globe-view',
   standalone: true,
-  imports: [GlobeSidebarComponent, GlobeNoteDetailComponent, GlobeChronicleBarComponent, GlobeDistrictSwitcherComponent, GlobeDistrictViewComponent, GlobeCityViewComponent],
-  providers: [GlobeChronicleStore, GlobeDistrictStore],
+  imports: [GlobeSidebarComponent, GlobeNoteDetailComponent, GlobeChronicleBarComponent],
+  providers: [GlobeChronicleStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-globe-view.component.html',
   styleUrl: './board-globe-view.component.css',
@@ -57,13 +67,10 @@ interface CountryHoverTooltip {
 export class BoardGlobeViewComponent implements AfterViewInit {
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('globeCanvas');
   private readonly pinPopupRef = viewChild<ElementRef<HTMLElement>>('pinPopup');
-  private readonly districtViewRef = viewChild(GlobeDistrictViewComponent);
-  private readonly cityViewRef = viewChild(GlobeCityViewComponent);
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
   readonly chronicle = inject(GlobeChronicleStore);
-  readonly districtStore = inject(GlobeDistrictStore);
 
   private viewport: GlobeViewportController | null = null;
   private userPickedTheme = false;
@@ -86,7 +93,6 @@ export class BoardGlobeViewComponent implements AfterViewInit {
   readonly showCountries = signal(true);
   readonly arcsMode = signal<GlobeArcsMode>('links');
   readonly sidebarOpen = signal(true);
-  readonly demoMode = signal(false);
   readonly dropCreateMode = signal(false);
   readonly assigningNote = signal<BoardNoteView | null>(null);
   readonly activePinId = signal<string | null>(null);
@@ -96,8 +102,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
   readonly fps = signal(60);
 
   readonly activeTheme = computed(() => GLOBE_THEMES[this.themeId()]);
-  readonly activeDistrict = this.districtStore.activeDistrict;
-  readonly realPins = computed<GlobePinItem[]>(() =>
+  readonly placedPins = computed<GlobePinItem[]>(() =>
     sortPinsChronologically(
       this.notes()
         .map((n) => noteToGlobePin(n))
@@ -105,11 +110,8 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     ),
   );
   readonly unplacedNotes = computed(() => this.notes().filter((n) => !n.geo));
-  readonly allPins = computed<readonly GlobePinItem[]>(() =>
-    this.demoMode() ? [...this.realPins(), ...LAB_DEMO_PINS] : this.realPins(),
-  );
   readonly chroniclePins = computed<readonly GlobePinItem[]>(() =>
-    this.realPins().filter((p) => Boolean(p.dateKey)),
+    this.placedPins().filter((p) => Boolean(p.dateKey)),
   );
   readonly chronicleMonths = computed(() => buildChronicleMonths(this.chroniclePins()));
   readonly visiblePins = computed<readonly GlobePinItem[]>(() => {
@@ -117,13 +119,13 @@ export class BoardGlobeViewComponent implements AfterViewInit {
       const limit = Math.max(1, Math.min(this.chroniclePins().length, this.chronicle.index() + 1));
       return this.chroniclePins().slice(0, limit);
     }
-    return this.allPins();
+    return this.placedPins();
   });
   readonly arcs = computed(() => buildGlobeArcs(this.visiblePins(), this.arcsMode(), this.activePinId()));
-  readonly districtPins = computed(() => this.districtStore.filterDistrictPins(this.realPins(), this.demoMode()));
-  readonly districtArcs = computed(() => buildGlobeArcs(this.districtPins(), this.arcsMode(), this.activePinId()));
-  readonly sidebarPins = computed(() => this.districtStore.computeSidebarPins(this.allPins(), this.realPins(), this.demoMode()));
-  readonly selectedPin = computed(() => this.districtStore.resolvePin(this.allPins(), this.activePinId()));
+  readonly selectedPin = computed(() => {
+    const id = this.activePinId();
+    return id ? (this.placedPins().find((p) => p.id === id) ?? null) : null;
+  });
   readonly countryCounts = computed(() => {
     const counts = new Map<string, number>();
     for (const pin of this.visiblePins()) {
@@ -148,12 +150,6 @@ export class BoardGlobeViewComponent implements AfterViewInit {
       if (!this.userPickedTheme) this.themeId.set(this.isDarkBoard() ? 'realistic' : 'cartoon');
     }, { allowSignalWrites: true });
     effect(() => {
-      const real = this.realPins();
-      if (real.length === 0 && !this.demoMode() && this.activePinId() === null) {
-        this.demoMode.set(true);
-        return;
-      }
-      if (real.length > 0 && this.demoMode()) this.demoMode.set(false);
       const dated = this.chroniclePins();
       if (this.chronicle.autoInitIfReady(dated)) {
         this.arcsMode.set('route');
@@ -181,26 +177,24 @@ export class BoardGlobeViewComponent implements AfterViewInit {
           activePinId: this.activePinId(),
           activeCountryId: this.activeCountryId(),
           noteCountryIds: this.noteCountryIds(),
-          districts: this.districtStore.districts,
         }),
         onHoverPin: (tip) => this.ngZone.run(() => this.hoveredTooltip.set(tip)),
-        onHoverDistrict: (tip) => this.ngZone.run(() => this.districtStore.hoveredDistrict.set(tip)),
-        onHoverCountry: (tip) => this.ngZone.run(() =>
-          this.hoveredCountry.set(
-            tip ? { country: tip.country, notesCount: this.countryCounts().get(tip.country.id) ?? 0, x: tip.x, y: tip.y } : null,
+        onHoverCountry: (tip) =>
+          this.ngZone.run(() =>
+            this.hoveredCountry.set(
+              tip ? { country: tip.country, notesCount: this.countryCounts().get(tip.country.id) ?? 0, x: tip.x, y: tip.y } : null,
+            ),
           ),
-        ),
         onSelectPin: (pin) => this.ngZone.run(() => this.selectPin(pin)),
-        onSelectDistrict: (district) => this.ngZone.run(() => this.selectDistrict(district)),
-        onActivePinPosition: (pos) => { if (!this.activeDistrict()) this.positionPopup(pos); },
+        onActivePinPosition: (pos) => this.positionPopup(pos),
         onPickGeo: (payload) => this.ngZone.run(() => this.commitGlobePick(payload)),
-        onCameraGeo: (geo) => this.ngZone.run(() => this.updateCameraGeo(geo)),
+        onCameraGeo: (geo) => this.ngZone.run(() => this.cameraGeoLabel.set(formatGeoCoords(geo))),
         onFps: (value) => this.ngZone.run(() => this.fps.set(value)),
       },
     );
     this.viewport = controller;
     this.ngZone.runOutsideAngular(() => controller.start());
-    const initial = this.selectedPin();
+    const initial = this.selectedPin() ?? this.placedPins()[0] ?? null;
     if (initial) controller.flyTo(initial.lat, initial.lon);
     this.destroyRef.onDestroy(() => {
       controller.destroy();
@@ -213,39 +207,13 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     this.themeId.set(id);
   }
 
-  updateCameraGeo(geo: { lat: number; lon: number }): void {
-    this.cameraGeoLabel.set(formatGeoCoords(geo));
-  }
-
-  selectDistrict(district: GlobeDistrictDef | null): void {
-    this.districtStore.hoveredDistrict.set(null);
-    this.hoveredTooltip.set(null);
-    this.hoveredCountry.set(null);
-    if (this.activePinId()?.startsWith('demo-')) this.activePinId.set(null);
-    const mode = this.districtStore.openDistrict(district);
-    if (mode === 'globe') {
-      this.viewport?.setPaused(false);
-      return;
-    }
-    this.autoRotate.set(false);
-    if (mode === 'planned' && district) {
-      this.viewport?.setPaused(false);
-      this.viewport?.flyTo(district.center.lat, district.center.lon, 1.35);
-      return;
-    }
-    if (!district) return;
-    this.chronicle.stop();
-    this.viewport?.flyTo(district.center.lat, district.center.lon, 1.45);
-    this.viewport?.setPaused(true);
-  }
-
   positionPopup(pos: Parameters<typeof positionPinPopupElement>[2]): void {
     positionPinPopupElement(
       this.pinPopupRef()?.nativeElement,
       this.hostRef.nativeElement,
       pos,
       this.sidebarOpen(),
-      !this.activeDistrict() && this.chronicle.open() && this.chroniclePins().length >= 2,
+      this.chronicle.open() && this.chroniclePins().length >= 2,
     );
   }
 
@@ -255,15 +223,11 @@ export class BoardGlobeViewComponent implements AfterViewInit {
   }
 
   toggleChronicle(): void {
-    if (this.chronicle.toggleOpen()) {
-      this.arcsMode.set('route');
-    }
+    if (this.chronicle.toggleOpen()) this.arcsMode.set('route');
   }
 
   toggleChroniclePlay(): void {
-    if (this.chronicle.togglePlay()) {
-      this.autoRotate.set(false);
-    }
+    if (this.chronicle.togglePlay()) this.autoRotate.set(false);
   }
 
   toggleDropCreate(): void {
@@ -282,15 +246,13 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     this.dropCreateMode.set(false);
     this.assigningNote.set(null);
     this.viewport?.clearPickHover();
-    this.districtViewRef()?.clearPickHover();
-    this.cityViewRef()?.clearPickHover();
   }
 
   selectPin(pin: GlobePinItem): void {
     this.chronicle.stop();
     this.activePinId.set(pin.id);
     this.chronicle.syncIndexById(pin.id);
-    if (!this.activeDistrict()) this.viewport?.flyTo(pin.lat, pin.lon);
+    this.viewport?.flyTo(pin.lat, pin.lon);
   }
 
   flyToNote(note: BoardNoteView): void {
@@ -305,7 +267,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
       this.chronicle.step(delta);
       return;
     }
-    const list = this.sidebarPins();
+    const list = this.placedPins();
     if (!list.length) return;
     const idx = list.findIndex((p) => p.id === this.activePinId());
     this.selectPin(list[(idx + delta + list.length) % list.length]);
@@ -315,25 +277,24 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     this.chronicle.stop();
     this.activePinId.set(null);
     this.cancelPickMode();
-    if (this.activeDistrict()) {
-      this.districtViewRef()?.resetCamera();
-      this.cityViewRef()?.resetCamera();
-      return;
-    }
     this.viewport?.resetCamera();
     this.autoRotate.set(true);
   }
 
   commitGlobePick(payload: { lat: number; lon: number; clientX: number; clientY: number }): void {
     const target = this.assigningNote();
-    const dist = this.activeDistrict();
     const detected = findCountryAt(payload.lat, payload.lon, false);
-    const geo = buildPickedNoteGeo(payload.lat, payload.lon, target?.geo, dist, detected?.name ?? null);
+    const geo: NoteGeoLocation = {
+      lat: payload.lat,
+      lon: payload.lon,
+      label: target?.geo?.label ?? detected?.name ?? `${payload.lat.toFixed(1)}°, ${payload.lon.toFixed(1)}°`,
+      country: target?.geo?.country ?? detected?.name ?? null,
+    };
     this.cancelPickMode();
     if (target) {
       this.assignNoteGeo.emit({ note: target, geo });
       this.activePinId.set(target.id);
-      if (!dist) this.viewport?.flyTo(geo.lat, geo.lon);
+      this.viewport?.flyTo(geo.lat, geo.lon);
     } else {
       this.createNoteAtGeo.emit({ geo, clientX: payload.clientX, clientY: payload.clientY });
     }

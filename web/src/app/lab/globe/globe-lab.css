@@ -1,5 +1,4 @@
 /* Lab Globe view styles — isolated experimental styling */
-@import 'maplibre-gl/dist/maplibre-gl.css';
 
 .globe-stage {
   position: relative;
@@ -450,14 +449,6 @@
   background: rgba(56, 189, 248, 0.14);
 }
 
-.globe-banner--demo {
-  padding: 7px 9px;
-  border-radius: 12px;
-  background: rgba(253, 224, 71, 0.26);
-  font-size: 11px;
-  line-height: 1.35;
-}
-
 .globe-empty {
   padding: 24px 12px;
   text-align: center;
@@ -474,105 +465,6 @@
   color: #163042;
 }
 
-.globe-district-stage {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  animation: globeDistrictEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes globeDistrictEnter {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.globe-district-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding-right: 4px;
-  border-right: 1px solid rgba(100, 116, 139, 0.24);
-}
-
-.globe-district-menu {
-  position: absolute;
-  top: calc(var(--board-top-clear, 176px) + 48px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 28;
-  width: min(320px, calc(100vw - 28px));
-  padding: 8px;
-  border-radius: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.globe-district-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 7px 9px;
-  border-radius: 12px;
-  border: 1px solid rgba(100, 116, 139, 0.14);
-  background: rgba(255, 255, 255, 0.55);
-  color: inherit;
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
-
-.globe-panel--dark .globe-district-item {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.globe-district-item:hover {
-  background: rgba(56, 189, 248, 0.14);
-}
-
-.globe-district-item.is-active {
-  border-color: #0ea5e9;
-  background: rgba(56, 189, 248, 0.2);
-}
-
-.globe-planned-banner {
-  position: absolute;
-  top: calc(var(--board-top-clear, 176px) + 50px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 24;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  max-width: min(560px, calc(100vw - 32px));
-  padding: 7px 12px;
-  border-radius: 16px;
-  font-size: 11px;
-}
-
-@media (min-width: 900px) {
-  .globe-stage--sidebar .globe-planned-banner {
-    left: calc(336px + (100vw - 352px) * 0.5);
-    max-width: min(560px, calc(100vw - 368px));
-  }
-}
-
-.globe-landmark-card {
-  position: absolute;
-  right: 18px;
-  bottom: 78px;
-  z-index: 23;
-  width: min(300px, calc(100vw - 32px));
-  padding: 12px;
-  border-radius: 18px;
-}
-
 .globe-coords-pill {
   position: absolute;
   right: 18px;
@@ -586,84 +478,4 @@
   font-size: 11px;
   font-weight: 700;
   pointer-events: none;
-}
-
-.globe-city-maplibre-wrap {
-  position: absolute;
-  inset: 0;
-}
-
-.globe-city-maplibre-canvas {
-  width: 100%;
-  height: 100%;
-}
-
-.globe-city-status-pill {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
-  z-index: 19;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.globe-ml-zone-badge {
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 2px solid #d97706;
-  background: rgba(255, 255, 255, 0.94);
-  color: #1e293b;
-  font-size: 10px;
-  font-weight: 800;
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.22);
-  cursor: pointer;
-}
-
-.globe-ml-zone-badge.is-selected {
-  border-color: #0ea5e9;
-  background: #fef3c7;
-}
-
-.globe-ml-landmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 6px;
-  border-radius: 999px;
-  border: 2px solid #0ea5e9;
-  background: rgba(255, 255, 255, 0.95);
-  color: #0f172a;
-  font-size: 12px;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
-  cursor: pointer;
-}
-
-.globe-ml-landmark.is-active {
-  transform: scale(1.14);
-}
-
-.globe-ml-landmark__lbl {
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.globe-ml-pin {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  border: 2.5px solid #0ea5e9;
-  font-size: 13px;
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.28);
-  cursor: pointer;
-}
-
-.globe-ml-pin.is-active {
-  transform: scale(1.18);
 }

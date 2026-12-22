@@ -51,12 +51,6 @@
 
   <div class="globe-sidebar__list board-scroll">
     @if (tab() === 'placed') {
-      @if (realGeoCount() === 0 && demoMode()) {
-        <div class="globe-banner globe-banner--demo">
-          <span>🧪 Показаны демо-точки Lab. Привяжите свои заметки или кликните по Земле!</span>
-        </div>
-      }
-
       @for (pin of filteredPins(); track pin.id) {
         <button
           type="button"
@@ -85,8 +79,6 @@
               <span class="truncate text-[11px] font-bold">{{ pin.placeLabel }}</span>
               @if (pin.shortDateLabel) {
                 <span class="globe-chip-date">{{ pin.shortDateLabel }}</span>
-              } @else if (pin.isDemo) {
-                <span class="globe-chip-mini">LAB</span>
               }
             </div>
             <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug opacity-85">
@@ -111,9 +103,11 @@
                 📍 Поставить на карту
               </button>
             }
-            <button type="button" class="globe-pill" (click)="toggleDemo.emit()">
-              🧪 {{ demoMode() ? 'Скрыть демо' : 'Демо-точки' }}
-            </button>
+            @if (unplacedNotes().length > 0) {
+              <button type="button" class="globe-pill" (click)="tab.set('unplaced')">
+                📌 Без точки ({{ unplacedNotes().length }})
+              </button>
+            }
           </div>
         </div>
       }
