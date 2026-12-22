@@ -7,6 +7,7 @@ import {
   BoardStyleConfig,
   CreateBoardInput,
   CreateNoteInput,
+  NoteGeoLocation,
   NoteLikeCadence,
   NoteStyle,
   NoteWeatherSnapshot,
@@ -18,6 +19,7 @@ import {
   TowerElement,
   UpdateBoardInput,
   UpdateNoteInput,
+  normalizeNoteGeo,
   normalizeWorkstationUser,
 } from '@lemon/boards-sdk';
 import { ActorsService } from '../actors/actors.service';
@@ -71,6 +73,18 @@ const WORLD_MOMENT_SNAPSHOT_SCHEMA = {
     capturedAt: { type: 'string' },
   },
   required: ['id', 'title'],
+};
+
+const NOTE_GEO_SCHEMA = {
+  type: ['object', 'null'],
+  description: 'Geographic coordinates attached to a note for Globe view (pass null in patch to clear).',
+  properties: {
+    lat: { type: 'number', minimum: -90, maximum: 90 },
+    lon: { type: 'number', minimum: -180, maximum: 180 },
+    label: { type: ['string', 'null'] },
+    country: { type: ['string', 'null'] },
+  },
+  required: ['lat', 'lon'],
 };
 
 function optionalStringOrNull(value: unknown): string | null | undefined {
@@ -137,6 +151,16 @@ function parseWorldMomentSnapshot(value: unknown): NoteWorldMomentSnapshot | nul
   };
 }
 
+function parseNoteGeo(value: unknown): NoteGeoLocation | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const parsed = normalizeNoteGeo(value);
+  if (!parsed) {
+    throw new BadRequestException('geo requires finite lat (-90..90) and lon (-180..180)');
+  }
+  return parsed;
+}
+
 export const BOARDS_MCP_TOOLS = [
   {
     name: 'boards_list_boards',
@@ -167,7 +191,7 @@ export const BOARDS_MCP_TOOLS = [
         description: { type: 'string' },
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
-        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS'] },
+        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS', 'GLOBE'] },
         semanticKind: { type: 'string', enum: SEMANTIC_KIND_ENUM },
         hashtags: { type: 'array', items: { type: 'string' } },
         vibeId: { type: 'string' },
@@ -195,7 +219,7 @@ export const BOARDS_MCP_TOOLS = [
         description: { type: 'string' },
         privacy: { type: 'string', enum: ['PUBLIC', 'PRIVATE'] },
         allowAgents: { type: 'boolean' },
-        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS'] },
+        boardMode: { type: 'string', enum: ['SIMPLE', 'VERTICAL_TIMELINE', 'HORIZONTAL_TIMELINE', 'DIARY', 'DESKTOP', 'QUESTS', 'GLOBE'] },
         semanticKind: { type: 'string', enum: SEMANTIC_KIND_ENUM },
         hashtags: { type: 'array', items: { type: 'string' } },
         vibeId: { type: 'string' },
@@ -324,6 +348,7 @@ export const BOARDS_MCP_TOOLS = [
         replyToNoteId: { type: 'string' },
         weather: WEATHER_SNAPSHOT_SCHEMA,
         worldMoment: WORLD_MOMENT_SNAPSHOT_SCHEMA,
+        geo: NOTE_GEO_SCHEMA,
         sharedWithGroup: { type: 'boolean' },
         externalRef: { type: 'string', description: 'Idempotency key per board; existing note with same key is returned.' },
         media: { type: 'array', items: { type: 'object' } },
@@ -360,6 +385,7 @@ export const BOARDS_MCP_TOOLS = [
         eventAt: { type: ['string', 'null'] },
         weather: WEATHER_SNAPSHOT_SCHEMA,
         worldMoment: WORLD_MOMENT_SNAPSHOT_SCHEMA,
+        geo: NOTE_GEO_SCHEMA,
         sharedWithGroup: { type: 'boolean' },
         actorId: { type: ['string', 'null'] },
         subActorId: { type: ['string', 'null'] },
@@ -907,6 +933,7 @@ export class BoardsMcpExecutor {
           replyToNoteId: args.replyToNoteId ? String(args.replyToNoteId) : undefined,
           weather: parseWeatherSnapshot(args.weather),
           worldMoment: parseWorldMomentSnapshot(args.worldMoment),
+          geo: parseNoteGeo(args.geo),
           sharedWithGroup: args.sharedWithGroup === undefined ? undefined : Boolean(args.sharedWithGroup),
           externalRef: args.externalRef ? String(args.externalRef) : undefined,
           media: Array.isArray(args.media) ? (args.media as never) : undefined,
@@ -936,6 +963,7 @@ export class BoardsMcpExecutor {
           eventAt: optionalStringOrNull(args.eventAt),
           weather: parseWeatherSnapshot(args.weather),
           worldMoment: parseWorldMomentSnapshot(args.worldMoment),
+          geo: parseNoteGeo(args.geo),
           sharedWithGroup: args.sharedWithGroup === undefined ? undefined : Boolean(args.sharedWithGroup),
           actorId: optionalStringOrNull(args.actorId),
           subActorId: optionalStringOrNull(args.subActorId),
