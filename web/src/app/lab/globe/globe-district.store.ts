@@ -20,6 +20,8 @@ export class GlobeDistrictStore {
   readonly cityEngine = signal<'canvas' | 'maplibre'>('canvas');
   readonly showCityWaterways = signal(true);
   readonly showCityDistrict = signal(true);
+  readonly showVillageZones = signal(true);
+  readonly showVillageArchetypes = signal(true);
   readonly hoveredDistrict = signal<{ district: GlobeDistrictDef; x: number; y: number } | null>(null);
 
   readonly activeDistrict = computed(() => getDistrictById(this.activeDistrictId()));

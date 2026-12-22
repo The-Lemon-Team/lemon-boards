@@ -1,0 +1,19 @@
+<div class="globe-city-maplibre-wrap">
+  <div #mapHost class="globe-city-maplibre-canvas"></div>
+  <canvas #weatherFxCanvas class="globe-weather-fx-overlay" aria-hidden="true"></canvas>
+
+  @if (webglUnavailable()) {
+    <div class="globe-panel globe-city-status-pill" [class.globe-panel--dark]="theme().isDark">
+      <span>⚠️ WebGL2 недоступен для MapLibre OSM в этом браузере.</span>
+      <button type="button" class="globe-pill is-accent" (click)="fallbackToCanvas.emit()">🎨 Canvas 2D</button>
+    </div>
+  } @else if (mapLoading()) {
+    <div class="globe-panel globe-city-status-pill" [class.globe-panel--dark]="theme().isDark">
+      🗺️ Загружаем векторную карту OSM (ст. Алексеевская)…
+    </div>
+  } @else if (offlineNotice()) {
+    <div class="globe-panel globe-city-status-pill" [class.globe-panel--dark]="theme().isDark">
+      ⚠️ Внешние тайлы OSM недоступны — показаны наши GeoJSON-зоны станицы.
+    </div>
+  }
+</div>

@@ -17,6 +17,17 @@
         (selectPin)="selectPin($event)" (pickGeo)="commitGlobePick($event)"
         (activePinPosition)="positionPopup($event)" (cameraGeo)="updateCameraGeo($event)" (fpsChange)="fps.set($event)"
       />
+    } @else if (dist.kind === 'village') {
+      <app-globe-village-view
+        [district]="dist" [theme]="activeTheme()" [engine]="districtStore.cityEngine()"
+        [pins]="districtPins()" [arcs]="districtArcs()" [activePinId]="activePinId()"
+        [sidebarOpen]="sidebarOpen()" [isPickMode]="isPickMode()" [canPost]="canPost()"
+        [showZones]="districtStore.showVillageZones()" [showArchetypes]="districtStore.showVillageArchetypes()"
+        [showLandmarkLabels]="districtStore.showLandmarkLabels()"
+        (selectPin)="selectPin($event)" (pickGeo)="commitGlobePick($event)"
+        (activePinPosition)="positionPopup($event)" (cameraGeo)="updateCameraGeo($event)" (fpsChange)="fps.set($event)"
+        (switchEngine)="districtStore.cityEngine.set($event)"
+      />
     } @else {
       <app-globe-district-view
         [district]="dist" [theme]="activeTheme()" [boardTitle]="board().title"
@@ -66,26 +77,25 @@
       <button type="button" class="globe-pill" [class.is-active]="autoRotate()" (click)="autoRotate.set(!autoRotate())" title="Автовращение">
         🔄 <span class="hidden xl:inline">{{ autoRotate() ? 'Вращение' : 'Пауза' }}</span>
       </button>
-    } @else if (activeDistrict()?.kind === 'city') {
-      <div class="globe-seg" role="group" aria-label="Сравнение подхода карты города">
-        <button type="button" class="globe-pill" [class.is-active]="districtStore.cityEngine() === 'canvas'" (click)="districtStore.cityEngine.set('canvas')" title="Путь А: собственный Canvas2D (упрощённый контур + Нева)">
-          🎨 <span class="hidden lg:inline">Путь А · Canvas</span>
+    } @else if (activeDistrict()?.kind === 'city' || activeDistrict()?.kind === 'village') {
+      <div class="globe-seg" role="group" aria-label="Сравнение подхода карты">
+        <button type="button" class="globe-pill" [class.is-active]="districtStore.cityEngine() === 'canvas'" (click)="districtStore.cityEngine.set('canvas')" title="Путь А: мультяшный Canvas2D">
+          🎨 <span class="hidden lg:inline">Canvas 2D</span>
         </button>
-        <button type="button" class="globe-pill" [class.is-active]="districtStore.cityEngine() === 'maplibre'" (click)="districtStore.cityEngine.set('maplibre')" title="Путь В: MapLibre OSM + GeoJSON-контуры">
-          🗺️ <span class="hidden lg:inline">Путь В · MapLibre</span>
+        <button type="button" class="globe-pill" [class.is-active]="districtStore.cityEngine() === 'maplibre'" (click)="districtStore.cityEngine.set('maplibre')" title="Путь В: MapLibre OSM">
+          🗺️ <span class="hidden lg:inline">MapLibre OSM</span>
         </button>
       </div>
-      @if (districtStore.cityEngine() === 'canvas') {
-        <button type="button" class="globe-pill" [class.is-active]="districtStore.showCityWaterways()" (click)="districtStore.showCityWaterways.set(!districtStore.showCityWaterways())" title="Нева, каналы и мосты">
-          🌊 <span class="hidden xl:inline">Нева</span>
-        </button>
+      @if (activeDistrict()?.kind === 'city') {
+        @if (districtStore.cityEngine() === 'canvas') {
+          <button type="button" class="globe-pill" [class.is-active]="districtStore.showCityWaterways()" (click)="districtStore.showCityWaterways.set(!districtStore.showCityWaterways())" title="Нева, каналы и мосты">🌊 <span class="hidden xl:inline">Нева</span></button>
+        }
+        <button type="button" class="globe-pill" [class.is-active]="districtStore.showCityDistrict()" (click)="districtStore.showCityDistrict.set(!districtStore.showCityDistrict())" title="Выделение Центрального района">🏛️ <span class="hidden xl:inline">Район</span></button>
+      } @else {
+        <button type="button" class="globe-pill" [class.is-active]="districtStore.showVillageZones()" (click)="districtStore.showVillageZones.set(!districtStore.showVillageZones())" title="Озёра, леса, пляжи, степь и районы станицы">🗺️ <span class="hidden xl:inline">Зоны</span></button>
+        <button type="button" class="globe-pill" [class.is-active]="districtStore.showVillageArchetypes()" (click)="districtStore.showVillageArchetypes.set(!districtStore.showVillageArchetypes())" title="Архетипы станицы">🧭 <span class="hidden xl:inline">Архетипы</span></button>
       }
-      <button type="button" class="globe-pill" [class.is-active]="districtStore.showCityDistrict()" (click)="districtStore.showCityDistrict.set(!districtStore.showCityDistrict())" title="Выделение Центрального района">
-        🏛️ <span class="hidden xl:inline">Район</span>
-      </button>
-      <button type="button" class="globe-pill" [class.is-active]="districtStore.showLandmarkLabels()" (click)="districtStore.showLandmarkLabels.set(!districtStore.showLandmarkLabels())" title="Подписи ориентиров города">
-        🏷️ <span class="hidden xl:inline">Места</span>
-      </button>
+      <button type="button" class="globe-pill" [class.is-active]="districtStore.showLandmarkLabels()" (click)="districtStore.showLandmarkLabels.set(!districtStore.showLandmarkLabels())" title="Подписи всех ориентиров">🏷️ <span class="hidden xl:inline">Места</span></button>
     } @else {
       <button type="button" class="globe-pill" [class.is-active]="districtStore.showSubwayCutaway()" (click)="districtStore.showSubwayCutaway.set(!districtStore.showSubwayCutaway())" title="Показать/скрыть подземный срез метро">
         🚇 <span class="hidden xl:inline">Разрез</span>
@@ -151,7 +161,7 @@
             <div class="flex items-center gap-1.5">
               <span class="truncate text-xs font-bold">{{ d.name }}</span>
               @if (d.status === 'ready') {
-                <span class="globe-chip-mini">{{ d.kind === 'city' ? 'Город A/B' : '2.5D' }}</span>
+                <span class="globe-chip-mini">{{ d.kind === 'city' ? 'Город A/B' : d.kind === 'village' ? '2D + Погода' : '2.5D' }}</span>
               } @else {
                 <span class="globe-chip-date">Эскиз</span>
               }
@@ -279,7 +289,7 @@
     }
   }
 
-  @if (!activeDistrict() || activeDistrict()?.kind === 'city') {
+  @if (!activeDistrict() || activeDistrict()?.kind === 'city' || activeDistrict()?.kind === 'village') {
     <div class="globe-panel globe-coords-pill" [class.globe-panel--dark]="activeTheme().isDark" title="Координаты центра камеры">
       <span aria-hidden="true">🧭</span>
       <span class="font-mono">{{ cameraGeoLabel() }}</span>

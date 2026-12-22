@@ -6,6 +6,7 @@ import { BoardNoteView, BoardView, NoteGeoLocation } from '@lemon/boards-sdk';
 import { GlobeChronicleBarComponent } from './globe-chronicle-bar.component';
 import { GlobeChronicleStore } from './globe-chronicle.store';
 import { GlobeCityViewComponent } from './globe-city-view.component';
+import { GlobeVillageViewComponent } from './globe-village-view.component';
 import { CartoonCountry, findCountryAt } from './globe-countries-data';
 import { GlobeDistrictStore } from './globe-district.store';
 import { GlobeDistrictSwitcherComponent } from './globe-district-switcher.component';
@@ -48,7 +49,7 @@ interface CountryHoverTooltip {
 @Component({
   selector: 'app-board-globe-view',
   standalone: true,
-  imports: [GlobeSidebarComponent, GlobeNoteDetailComponent, GlobeChronicleBarComponent, GlobeDistrictSwitcherComponent, GlobeDistrictViewComponent, GlobeCityViewComponent],
+  imports: [GlobeSidebarComponent, GlobeNoteDetailComponent, GlobeChronicleBarComponent, GlobeDistrictSwitcherComponent, GlobeDistrictViewComponent, GlobeCityViewComponent, GlobeVillageViewComponent],
   providers: [GlobeChronicleStore, GlobeDistrictStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-globe-view.component.html',
@@ -59,6 +60,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
   private readonly pinPopupRef = viewChild<ElementRef<HTMLElement>>('pinPopup');
   private readonly districtViewRef = viewChild(GlobeDistrictViewComponent);
   private readonly cityViewRef = viewChild(GlobeCityViewComponent);
+  private readonly villageViewRef = viewChild(GlobeVillageViewComponent);
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
@@ -284,6 +286,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     this.viewport?.clearPickHover();
     this.districtViewRef()?.clearPickHover();
     this.cityViewRef()?.clearPickHover();
+    this.villageViewRef()?.clearPickHover();
   }
 
   selectPin(pin: GlobePinItem): void {
@@ -318,6 +321,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     if (this.activeDistrict()) {
       this.districtViewRef()?.resetCamera();
       this.cityViewRef()?.resetCamera();
+      this.villageViewRef()?.resetCamera();
       return;
     }
     this.viewport?.resetCamera();

@@ -1,3 +1,4 @@
+import { ALEXEYEVSKAYA_VILLAGE_DEF } from './globe-alexeyevskaya-data';
 import { NoteGeoLocation } from '@lemon/boards-sdk';
 import { GlobePinItem } from './globe-notes.utils';
 import { SPB_CITY_DEF } from './globe-spb-data';
@@ -211,6 +212,7 @@ export const GLOBE_DISTRICTS: readonly GlobeDistrictDef[] = [
     demoPins: TIMES_SQUARE_DEMO_PINS,
   },
   SPB_CITY_DEF,
+  ALEXEYEVSKAYA_VILLAGE_DEF,
   {
     id: 'quiet-street',
     name: 'Тихая улочка',
@@ -222,20 +224,6 @@ export const GLOBE_DISTRICTS: readonly GlobeDistrictDef[] = [
     accentColor: '#10b981',
     center: { lat: 52.3676, lon: 4.9041 },
     bounds: { minLat: 52.365, maxLat: 52.37, minLon: 4.901, maxLon: 4.907 },
-    landmarks: [],
-    demoPins: [],
-  },
-  {
-    id: 'distant-village',
-    name: 'Далёкий посёлок',
-    cityLabel: 'Северная глубинка · Скоро',
-    kind: 'village',
-    kindLabel: 'Далёкий посёлок',
-    status: 'planned',
-    emoji: '🏡',
-    accentColor: '#8b5cf6',
-    center: { lat: 61.7849, lon: 34.3469 },
-    bounds: { minLat: 61.782, maxLat: 61.788, minLon: 34.342, maxLon: 34.352 },
     landmarks: [],
     demoPins: [],
   },
