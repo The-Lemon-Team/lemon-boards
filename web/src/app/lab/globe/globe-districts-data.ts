@@ -1,7 +1,8 @@
 import { NoteGeoLocation } from '@lemon/boards-sdk';
 import { GlobePinItem } from './globe-notes.utils';
+import { SPB_CITY_DEF } from './globe-spb-data';
 
-export type GlobeDistrictKind = 'landmark' | 'street' | 'village';
+export type GlobeDistrictKind = 'landmark' | 'street' | 'village' | 'city';
 export type GlobeDistrictStatus = 'ready' | 'planned';
 
 export interface DistrictGeoBounds {
@@ -31,6 +32,7 @@ export interface GlobeDistrictDef {
   kindLabel: string;
   status: GlobeDistrictStatus;
   emoji: string;
+  countryName?: string;
   accentColor: string;
   center: { lat: number; lon: number };
   bounds: DistrictGeoBounds;
@@ -202,11 +204,13 @@ export const GLOBE_DISTRICTS: readonly GlobeDistrictDef[] = [
     status: 'ready',
     emoji: '🗽',
     accentColor: '#f59e0b',
+    countryName: 'США',
     center: { lat: 40.7577, lon: -73.9857 },
     bounds: TIMES_SQUARE_BOUNDS,
     landmarks: TIMES_SQUARE_LANDMARKS,
     demoPins: TIMES_SQUARE_DEMO_PINS,
   },
+  SPB_CITY_DEF,
   {
     id: 'quiet-street',
     name: 'Тихая улочка',
@@ -303,6 +307,6 @@ export function buildPickedNoteGeo(
     lat,
     lon,
     label: existingGeo?.label ?? district?.name ?? detectedCountryName ?? `${lat.toFixed(1)}°, ${lon.toFixed(1)}°`,
-    country: existingGeo?.country ?? (district ? 'США' : detectedCountryName),
+    country: existingGeo?.country ?? (district ? (district.countryName ?? 'США') : detectedCountryName),
   };
 }

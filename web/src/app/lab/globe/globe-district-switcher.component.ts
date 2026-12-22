@@ -14,8 +14,8 @@ export class GlobeDistrictSwitcherComponent {
 
   readonly selectDistrict = output<GlobeDistrictDef | null>();
 
-  readonly featuredDistrict = computed(
-    () => this.districts().find((d) => d.status === 'ready') ?? this.districts()[0] ?? null,
+  readonly readyDistricts = computed(() =>
+    this.districts().filter((d) => d.status === 'ready'),
   );
 
   choose(district: GlobeDistrictDef | null): void {

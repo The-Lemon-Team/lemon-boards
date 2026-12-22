@@ -10,16 +10,16 @@
     <span class="hidden sm:inline">Глобус</span>
   </button>
 
-  @if (featuredDistrict(); as feat) {
+  @for (feat of readyDistricts(); track feat.id) {
     <button
       type="button"
       class="globe-pill"
       [class.is-active]="activeDistrictId() === feat.id"
       (click)="choose(feat)"
-      [title]="'Детализированный район: ' + feat.name"
+      [title]="'Открыть: ' + feat.name"
     >
       <span aria-hidden="true">{{ feat.emoji }}</span>
-      <span>{{ feat.name }}</span>
+      <span class="hidden md:inline">{{ feat.name }}</span>
     </button>
   }
 

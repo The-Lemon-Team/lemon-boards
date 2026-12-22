@@ -5,6 +5,7 @@ import {
 import { BoardNoteView, BoardView, NoteGeoLocation } from '@lemon/boards-sdk';
 import { GlobeChronicleBarComponent } from './globe-chronicle-bar.component';
 import { GlobeChronicleStore } from './globe-chronicle.store';
+import { GlobeCityViewComponent } from './globe-city-view.component';
 import { CartoonCountry, findCountryAt } from './globe-countries-data';
 import { GlobeDistrictStore } from './globe-district.store';
 import { GlobeDistrictSwitcherComponent } from './globe-district-switcher.component';
@@ -47,7 +48,7 @@ interface CountryHoverTooltip {
 @Component({
   selector: 'app-board-globe-view',
   standalone: true,
-  imports: [GlobeSidebarComponent, GlobeNoteDetailComponent, GlobeChronicleBarComponent, GlobeDistrictSwitcherComponent, GlobeDistrictViewComponent],
+  imports: [GlobeSidebarComponent, GlobeNoteDetailComponent, GlobeChronicleBarComponent, GlobeDistrictSwitcherComponent, GlobeDistrictViewComponent, GlobeCityViewComponent],
   providers: [GlobeChronicleStore, GlobeDistrictStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-globe-view.component.html',
@@ -57,6 +58,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('globeCanvas');
   private readonly pinPopupRef = viewChild<ElementRef<HTMLElement>>('pinPopup');
   private readonly districtViewRef = viewChild(GlobeDistrictViewComponent);
+  private readonly cityViewRef = viewChild(GlobeCityViewComponent);
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
@@ -192,7 +194,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
         onSelectDistrict: (district) => this.ngZone.run(() => this.selectDistrict(district)),
         onActivePinPosition: (pos) => { if (!this.activeDistrict()) this.positionPopup(pos); },
         onPickGeo: (payload) => this.ngZone.run(() => this.commitGlobePick(payload)),
-        onCameraGeo: (geo) => this.ngZone.run(() => this.cameraGeoLabel.set(formatGeoCoords(geo))),
+        onCameraGeo: (geo) => this.ngZone.run(() => this.updateCameraGeo(geo)),
         onFps: (value) => this.ngZone.run(() => this.fps.set(value)),
       },
     );
@@ -211,13 +213,17 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     this.themeId.set(id);
   }
 
+  updateCameraGeo(geo: { lat: number; lon: number }): void {
+    this.cameraGeoLabel.set(formatGeoCoords(geo));
+  }
+
   selectDistrict(district: GlobeDistrictDef | null): void {
     this.districtStore.hoveredDistrict.set(null);
     this.hoveredTooltip.set(null);
     this.hoveredCountry.set(null);
+    if (this.activePinId()?.startsWith('demo-')) this.activePinId.set(null);
     const mode = this.districtStore.openDistrict(district);
     if (mode === 'globe') {
-      if (this.activePinId()?.startsWith('demo-tsq-')) this.activePinId.set(null);
       this.viewport?.setPaused(false);
       return;
     }
@@ -229,9 +235,6 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     }
     if (!district) return;
     this.chronicle.stop();
-    if (this.activePinId()?.startsWith('demo-') && !this.activePinId()?.startsWith('demo-tsq-')) {
-      this.activePinId.set(null);
-    }
     this.viewport?.flyTo(district.center.lat, district.center.lon, 1.45);
     this.viewport?.setPaused(true);
   }
@@ -280,6 +283,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     this.assigningNote.set(null);
     this.viewport?.clearPickHover();
     this.districtViewRef()?.clearPickHover();
+    this.cityViewRef()?.clearPickHover();
   }
 
   selectPin(pin: GlobePinItem): void {
@@ -313,6 +317,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
     this.cancelPickMode();
     if (this.activeDistrict()) {
       this.districtViewRef()?.resetCamera();
+      this.cityViewRef()?.resetCamera();
       return;
     }
     this.viewport?.resetCamera();
