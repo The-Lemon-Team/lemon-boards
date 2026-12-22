@@ -1,0 +1,154 @@
+<header class="hline-toolbar board-scroll--compact">
+  <div class="hline-toolbar__group">
+    <div class="hline-horizon-switch" role="tablist" aria-label="Масштаб времени">
+      @for (opt of horizonOptions; track opt.id) {
+        <button
+          type="button"
+          role="tab"
+          class="hline-horizon-btn"
+          [class.is-active]="horizon() === opt.id"
+          [attr.aria-selected]="horizon() === opt.id"
+          (click)="horizonChange.emit(opt.id)"
+        >
+          {{ opt.label }}
+        </button>
+      }
+    </div>
+
+    <button type="button" class="hline-btn" (click)="shiftPeriod.emit(-1)" title="Предыдущий период">←</button>
+    @if (horizon() === 'day') {
+      <input
+        type="date"
+        class="hline-date-input"
+        [value]="selectedDay()"
+        (input)="onDateInput($event)"
+        aria-label="Дата дороги"
+      />
+    } @else {
+      <button
+        type="button"
+        class="hline-btn hline-period-pill"
+        (click)="jumpCurrent.emit()"
+        title="Перейти к текущему периоду"
+      >
+        {{ periodBadge() }}
+      </button>
+    }
+    <button type="button" class="hline-btn" (click)="shiftPeriod.emit(1)" title="Следующий период">→</button>
+
+    @if (horizon() === 'day') {
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="!showAllDays() && selectedDay() === todayKey()"
+        (click)="pickDate.emit(todayKey())"
+      >
+        Сегодня
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="!showAllDays() && selectedDay() === yesterdayKey()"
+        (click)="pickDate.emit(yesterdayKey())"
+      >
+        Вчера
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="showAllDays()"
+        (click)="toggleAllDays.emit()"
+      >
+        Все дни ({{ totalNotesCount() }})
+      </button>
+    } @else {
+      <button type="button" class="hline-btn" (click)="jumpCurrent.emit()">Текущий</button>
+      @if (milestoneCount() > 0) {
+        <button
+          type="button"
+          class="hline-btn hline-btn--milestone"
+          [class.is-active]="milestonesOnly()"
+          (click)="toggleMilestonesOnly.emit()"
+          title="Показать только особые вехи, релизы и закреплённые записи"
+        >
+          🏆 Вехи ({{ milestoneCount() }})
+        </button>
+      }
+    }
+  </div>
+
+  <div class="hline-toolbar__title">
+    <span aria-hidden="true">{{ horizon() === 'day' ? '🌍' : '🕰️' }}</span>
+    <strong>{{ activeTitle() }}</strong>
+    <span class="hline-toolbar__count">
+      {{ visibleNotesCount() }} {{ horizon() === 'day' && !showAllDays() ? 'за день' : 'записей' }}
+    </span>
+    @if (horizon() !== 'day' && peakCount() > 0) {
+      <span class="hline-toolbar__peak" title="Обнаружены пики активности">🔥 {{ peakCount() }} пик.</span>
+    }
+  </div>
+
+  <div class="hline-toolbar__group">
+    @if (horizon() === 'day') {
+      <div class="hline-hours-jump" aria-label="Быстрый переход ко времени">
+        @for (h of quickHours(); track h) {
+          <button type="button" class="hline-hour-pill" (click)="jumpHour.emit(h)">{{ h }}:00</button>
+        }
+      </div>
+    } @else {
+      <div class="hline-hours-jump" aria-label="Быстрый переход по периоду">
+        @for (jmp of quickJumps(); track jmp.key) {
+          <button
+            type="button"
+            class="hline-hour-pill"
+            [class.is-peak]="jmp.isPeak"
+            [class.is-empty]="jmp.count === 0"
+            (click)="jumpRetro.emit(jmp)"
+            [title]="jmp.count ? jmp.label + ': ' + jmp.count + ' записей' : jmp.label"
+          >
+            {{ jmp.label }}
+            @if (jmp.count > 0) {
+              <span class="hline-jump-count">{{ jmp.count }}</span>
+            }
+          </button>
+        }
+      </div>
+    }
+
+    <button
+      type="button"
+      class="hline-btn"
+      [class.is-active]="displayStyle() !== 'cards'"
+      (click)="cycleDisplayStyle.emit()"
+      title="Переключить вид: карточки / компактные / маяки"
+    >
+      {{ displayStyleLabel() }}
+    </button>
+    <button type="button" class="hline-btn" (click)="cycleScale.emit()">
+      {{ scaleLabel() }}
+    </button>
+    @if (horizon() === 'day') {
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="adaptTheme()"
+        (click)="toggleAdaptTheme.emit()"
+        title="Автоматическая тема по времени суток"
+      >
+        ☀️День / 🌙Ночь
+      </button>
+      <button
+        type="button"
+        class="hline-btn"
+        [class.is-active]="showRays()"
+        (click)="toggleRays.emit()"
+        title="Анимации и лучи светила"
+      >
+        Анимации
+      </button>
+    }
+    <button type="button" class="hline-btn" (click)="toggleFullscreen.emit()" [class.is-active]="isFullscreen()">
+      {{ isFullscreen() ? '⤡ Выход' : '⛶ Экран' }}
+    </button>
+  </div>
+</header>

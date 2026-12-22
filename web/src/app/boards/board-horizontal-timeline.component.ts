@@ -13,9 +13,20 @@ import {
   BoardCrossRefView,
   BoardNoteView,
   BoardView,
-  CelestialOrbState,
+  HorizontalAxisTick,
+  HorizontalDisplayStyle,
+  HorizontalDrillTarget,
+  HorizontalHorizon,
+  HorizontalJumpPill,
+  HorizontalRoadScale,
   SimpleBoardTab,
+  axisDateKeyAtRatio,
+  buildHorizontalRetroLayout,
   computeCelestialOrb,
+  getHorizontalRoadScaleLabel,
+  getHorizontalRoadWidthPx,
+  getNoteDateKey,
+  shiftAnchorDateByHorizon,
 } from '@lemon/boards-sdk';
 import {
   HorizontalDayTimeAction,
@@ -27,44 +38,29 @@ import {
   diaryDayKey,
   diaryDayLabel,
   diaryMinutesOfDay,
-  diaryTimeLabel,
   shiftDateKey,
   sortDiaryNotes,
   todayMoscowKey,
 } from '../core/timeline-diary.utils';
 import { BoardCelestialOrbComponent } from './board-celestial-orb.component';
 import { BoardHorizontalDaytimeBarComponent } from './board-horizontal-daytime-bar.component';
+import {
+  HorizontalAddRequest,
+  RenderHorizontalCluster,
+  TimelineInspectRequest,
+  buildDayClusters,
+  persistHorizon,
+  readStoredHorizon,
+} from './board-horizontal-timeline.utils';
+import { BoardHorizontalToolbarComponent } from './board-horizontal-toolbar.component';
 import { BoardNoteCardComponent } from './board-note-card.component';
 
-export interface HorizontalCluster {
-  key: string;
-  bucketMinutes: number;
-  timeLabel: string;
-  leftPct: number;
-  stemHeightPx: number;
-  notes: BoardNoteView[];
-}
-
-export interface HorizontalAddRequest {
-  dateKey: string;
-  time: string;
-  clientX: number;
-  clientY: number;
-}
-
-export interface TimelineInspectRequest {
-  notes: BoardNoteView[];
-  initialIndex: number;
-  title: string;
-  subtitle: string;
-}
-
-type RoadScale = 'fit' | 'wide' | 'ultra';
+export type { HorizontalAddRequest, RenderHorizontalCluster, TimelineInspectRequest };
 
 /**
- * Earth path (Horizontal Timeline): bottom day axis (08:00-24:00, auto-expanding
- * back to 00:00 if needed), 30-min clustered bubbles with candlestick stems,
- * parabolic celestial orb and click-on-road quick note creation.
+ * Horizontal Timeline supporting both the classic 24h Day road (with celestial orb)
+ * and retrospective Month / Season / Year panoramas with milestones, beacons,
+ * seasonal bands, activity-peak sparklines and drill-down navigation.
  */
 @Component({
   selector: 'app-board-horizontal-timeline',
@@ -74,6 +70,7 @@ type RoadScale = 'fit' | 'wide' | 'ultra';
     BoardNoteCardComponent,
     BoardCelestialOrbComponent,
     BoardHorizontalDaytimeBarComponent,
+    BoardHorizontalToolbarComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board-horizontal-timeline.component.html',
@@ -84,13 +81,13 @@ type RoadScale = 'fit' | 'wide' | 'ultra';
 export class BoardHorizontalTimelineComponent {
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('roadScroller');
   private readonly track = viewChild<ElementRef<HTMLElement>>('roadTrack');
-  private initializedDay = false;
+  private initializedSlug: string | null = null;
+  private displayStyleManuallySet = false;
 
   readonly board = input.required<BoardView>();
   readonly notes = input.required<BoardNoteView[]>();
   readonly simpleBoards = input<SimpleBoardTab[]>([]);
   readonly dayTime = input<HorizontalDayTimeSnapshot | null>(null);
-  /** Enables the full manual day-time testing bar (slider/presets/cycle) when needed. */
   readonly showDayTimeTestingBar = input(false);
   readonly canPost = input(true);
   readonly canPin = input(true);
@@ -113,170 +110,133 @@ export class BoardHorizontalTimelineComponent {
   readonly todayKey = todayMoscowKey();
   readonly yesterdayKey = shiftDateKey(this.todayKey, -1);
 
+  readonly horizon = signal<HorizontalHorizon>('day');
   readonly selectedDay = signal<string>(this.todayKey);
   readonly showAllDays = signal(false);
-  readonly compact = signal(false);
-  readonly scale = signal<RoadScale>('wide');
+  readonly displayStyle = signal<HorizontalDisplayStyle>('cards');
+  readonly milestonesOnly = signal(false);
+  readonly scale = signal<HorizontalRoadScale>('wide');
   readonly isFullscreen = signal(false);
   readonly clusterIndices = signal<Record<string, number>>({});
 
-  readonly activeDayTime = computed<HorizontalDayTimeSnapshot>(
-    () => this.dayTime() ?? createDefaultDayTimeSnapshot(),
-  );
-
+  readonly isRetro = computed(() => this.horizon() !== 'day');
+  readonly activeDayTime = computed(() => this.dayTime() ?? createDefaultDayTimeSnapshot());
   readonly availableDays = computed(() => {
     const counts = new Map<string, number>();
-    for (const note of this.notes()) {
-      const key = diaryDayKey(note);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return [...counts.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, count]) => ({ key, count, label: diaryDayLabel(key) }));
+    for (const note of this.notes()) counts.set(diaryDayKey(note), (counts.get(diaryDayKey(note)) ?? 0) + 1);
+    return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, count]) => ({ key, count, label: diaryDayLabel(key) }));
   });
-
-  readonly dayNotes = computed(() => {
-    const notes = this.showAllDays()
-      ? this.notes()
-      : this.notes().filter((note) => diaryDayKey(note) === this.selectedDay());
-    return sortDiaryNotes(notes);
-  });
-
-  readonly startHour = computed(() => {
-    const earliest = this.dayNotes().reduce(
-      (min, note) => Math.min(min, diaryMinutesOfDay(note)),
-      8 * 60,
-    );
-    return earliest < 8 * 60 ? 0 : 8;
-  });
-
+  readonly dayNotes = computed(() =>
+    sortDiaryNotes(this.showAllDays() ? this.notes() : this.notes().filter((n) => diaryDayKey(n) === this.selectedDay())),
+  );
+  readonly startHour = computed(() => (this.dayNotes().some((n) => diaryMinutesOfDay(n) < 8 * 60) ? 0 : 8));
   readonly endHour = 24;
-
   readonly totalMinutesSpan = computed(() => Math.max(60, (this.endHour - this.startHour()) * 60));
-
   readonly hours = computed(() => {
     const start = this.startHour();
-    const list: Array<{ hour: number; label: string; leftPct: number }> = [];
     const span = this.endHour - start;
-    for (let h = start; h <= this.endHour; h++) {
-      list.push({
-        hour: h,
-        label: `${String(h).padStart(2, '0')}:00`,
-        leftPct: ((h - start) / span) * 100,
-      });
-    }
-    return list;
+    return Array.from({ length: span + 1 }, (_, i) => ({
+      hour: start + i,
+      label: `${String(start + i).padStart(2, '0')}:00`,
+      leftPct: (i / span) * 100,
+    }));
   });
-
   readonly quickHours = computed(() => [8, 12, 15, 18, 21, 23].filter((h) => h >= this.startHour()));
 
-  readonly clusters = computed<HorizontalCluster[]>(() => {
-    const buckets = new Map<number, BoardNoteView[]>();
-    for (const note of this.dayNotes()) {
-      const mins = diaryMinutesOfDay(note);
-      const bucket = Math.floor(mins / 30) * 30;
-      const list = buckets.get(bucket) ?? [];
-      list.push(note);
-      buckets.set(bucket, list);
-    }
-
-    const startMins = this.startHour() * 60;
-    const span = this.totalMinutesSpan();
-    const entries = [...buckets.entries()].sort(([a], [b]) => a - b);
-
-    return entries.map(([bucketMinutes, list], index) => {
-      const rawPct = ((bucketMinutes - startMins + 15) / span) * 100;
-      const leftPct = Math.max(4, Math.min(96, rawPct));
-      const hh = String(Math.floor(bucketMinutes / 60)).padStart(2, '0');
-      const mm = String(bucketMinutes % 60).padStart(2, '0');
-      const stemPattern = [8, 22, 12, 26];
-      return {
-        key: `${this.showAllDays() ? 'all' : this.selectedDay()}-${bucketMinutes}`,
-        bucketMinutes,
-        timeLabel: list.length === 1 ? diaryTimeLabel(list[0]) || `${hh}:${mm}` : `${hh}:${mm}`,
-        leftPct,
-        stemHeightPx: this.compact() ? 6 + (index % 2) * 14 : stemPattern[index % stemPattern.length],
-        notes: list,
-      };
+  readonly retroLayout = computed(() => {
+    const h = this.horizon();
+    if (h === 'day') return null;
+    return buildHorizontalRetroLayout(this.notes(), h, this.selectedDay(), {
+      scale: this.scale(),
+      displayStyle: this.displayStyle(),
+      milestonesOnly: this.milestonesOnly(),
     });
   });
 
-  readonly roadWidthPx = computed<number | null>(() => {
-    switch (this.scale()) {
-      case 'wide':
-        return 1920;
-      case 'ultra':
-        return 2680;
-      default:
-        return null;
-    }
+  readonly clusters = computed<RenderHorizontalCluster[]>(() => {
+    const retro = this.retroLayout();
+    if (retro) return retro.clusters;
+    return buildDayClusters(
+      this.dayNotes(),
+      this.showAllDays() ? 'all' : this.selectedDay(),
+      this.startHour(),
+      this.totalMinutesSpan(),
+      this.displayStyle() === 'compact',
+    );
   });
 
+  readonly roadWidthPx = computed(() => getHorizontalRoadWidthPx(this.scale()));
+  readonly scaleLabel = computed(() => getHorizontalRoadScaleLabel(this.scale()));
+  readonly visibleNotesCount = computed(() => this.retroLayout()?.notes.length ?? this.dayNotes().length);
   readonly nowMarkerPct = computed<number | null>(() => {
-    if (this.showAllDays() || this.selectedDay() !== this.todayKey) return null;
-    const mins = this.activeDayTime().liveMinutes;
-    const startMins = this.startHour() * 60;
-    const pct = ((mins - startMins) / this.totalMinutesSpan()) * 100;
+    if (this.isRetro() || this.showAllDays() || this.selectedDay() !== this.todayKey) return null;
+    const pct = ((this.activeDayTime().liveMinutes - this.startHour() * 60) / this.totalMinutesSpan()) * 100;
     return pct >= 0 && pct <= 100 ? pct : null;
   });
-
-  readonly celestial = computed<CelestialOrbState>(() =>
-    computeCelestialOrb(this.activeDayTime().visualMinutes, this.startHour(), this.endHour),
-  );
-
-  readonly activeDayTitle = computed(() =>
-    this.showAllDays()
-      ? `Все дни · ${this.notes().length} записей по часам суток`
-      : `${diaryDayLabel(this.selectedDay())} · ${this.selectedDay()}`,
-  );
+  readonly celestial = computed(() => computeCelestialOrb(this.activeDayTime().visualMinutes, this.startHour(), this.endHour));
+  readonly activeTitle = computed(() => {
+    const retro = this.retroLayout();
+    if (retro) return retro.period.title;
+    return this.showAllDays() ? `Все дни · ${this.notes().length} записей` : `${diaryDayLabel(this.selectedDay())} · ${this.selectedDay()}`;
+  });
+  readonly skyToneClass = computed(() => {
+    const retro = this.retroLayout();
+    if (!retro) return '';
+    return retro.period.seasonId ? `hline-sky--${retro.period.seasonId}` : 'hline-sky--year';
+  });
 
   constructor() {
     effect(
       () => {
-        const days = this.availableDays();
-        if (this.initializedDay || !days.length) return;
-        this.initializedDay = true;
-        const hasToday = days.some((d) => d.key === this.todayKey);
-        if (!hasToday) {
-          this.selectedDay.set(days[days.length - 1].key);
+        const slug = this.board().slug;
+        const notes = this.notes();
+        if (this.initializedSlug === slug) return;
+        this.initializedSlug = slug;
+        const stored = readStoredHorizon(slug);
+        if (stored) {
+          this.horizon.set(stored);
+          if (stored === 'year' && !this.displayStyleManuallySet) this.displayStyle.set('beacons');
+        }
+        if (notes.length && !notes.some((n) => getNoteDateKey(n) === this.todayKey)) {
+          const latest = notes.map(getNoteDateKey).sort().pop();
+          if (latest) this.selectedDay.set(latest);
         }
       },
       { allowSignalWrites: true },
     );
   }
 
-  activeClusterNote(cluster: HorizontalCluster): BoardNoteView {
-    const idx = this.activeClusterIndex(cluster);
-    return cluster.notes[idx] ?? cluster.notes[0];
+  activeClusterNote(cluster: RenderHorizontalCluster): BoardNoteView {
+    return cluster.notes[this.activeClusterIndex(cluster)] ?? cluster.notes[0];
   }
 
-  activeClusterIndex(cluster: HorizontalCluster): number {
-    const saved = this.clusterIndices()[cluster.key] ?? 0;
-    return Math.max(0, Math.min(saved, cluster.notes.length - 1));
+  activeClusterIndex(cluster: RenderHorizontalCluster): number {
+    return Math.max(0, Math.min(this.clusterIndices()[cluster.key] ?? 0, cluster.notes.length - 1));
   }
 
-  stepCluster(cluster: HorizontalCluster, delta: number): void {
-    const total = cluster.notes.length;
-    if (total <= 1) return;
-    const current = this.activeClusterIndex(cluster);
-    const next = (current + delta + total) % total;
+  stepCluster(cluster: RenderHorizontalCluster, delta: number): void {
+    if (cluster.notes.length <= 1) return;
+    const next = (this.activeClusterIndex(cluster) + delta + cluster.notes.length) % cluster.notes.length;
     this.clusterIndices.update((map) => ({ ...map, [cluster.key]: next }));
   }
 
-  inspectCluster(cluster: HorizontalCluster, event?: Event): void {
-    if (event) {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('button, a, input, video, audio, [data-no-drag]')) return;
-    }
-    const dayText = this.showAllDays()
-      ? 'Все дни'
-      : `${diaryDayLabel(this.selectedDay())} · ${this.selectedDay()}`;
+  inspectCluster(cluster: RenderHorizontalCluster, event?: Event): void {
+    if (event && (event.target as HTMLElement | null)?.closest('button, a, input, video, audio, [data-no-drag]')) return;
     this.openModal.emit({
       notes: cluster.notes,
       initialIndex: this.activeClusterIndex(cluster),
       title: cluster.notes.length > 1 ? `Стопка ${cluster.timeLabel} (${cluster.notes.length})` : `Запись · ${cluster.timeLabel}`,
-      subtitle: dayText,
+      subtitle: this.isRetro() ? cluster.rangeLabel : this.showAllDays() ? 'Все дни' : `${diaryDayLabel(this.selectedDay())} · ${this.selectedDay()}`,
     });
+  }
+
+  setHorizon(next: HorizontalHorizon): void {
+    this.horizon.set(next);
+    persistHorizon(this.board().slug, next);
+    if (next !== 'day') this.showAllDays.set(false);
+    if (next === 'year' && !this.displayStyleManuallySet && this.notes().length > 12) this.displayStyle.set('beacons');
+    else if (next === 'day' && !this.displayStyleManuallySet && this.displayStyle() === 'beacons') this.displayStyle.set('cards');
+    this.scroller()?.nativeElement.scrollTo({ left: 0, behavior: 'smooth' });
   }
 
   pickDay(dayKey: string): void {
@@ -284,14 +244,56 @@ export class BoardHorizontalTimelineComponent {
     this.selectedDay.set(dayKey);
   }
 
-  shiftDay(delta: number): void {
+  shiftPeriod(delta: number): void {
     this.showAllDays.set(false);
-    this.selectedDay.set(shiftDateKey(this.selectedDay(), delta));
+    this.selectedDay.set(shiftAnchorDateByHorizon(this.horizon(), this.selectedDay(), delta));
   }
 
-  onDateInput(event: Event): void {
-    const val = (event.target as HTMLInputElement).value;
-    if (val) this.pickDay(val);
+  jumpToCurrent(): void {
+    this.showAllDays.set(false);
+    this.selectedDay.set(this.todayKey);
+  }
+
+  applyDrillTarget(target: HorizontalDrillTarget, event?: Event): void {
+    event?.stopPropagation();
+    this.selectedDay.set(target.dateKey);
+    this.setHorizon(target.horizon);
+  }
+
+  onTickClick(tick: HorizontalAxisTick, event: Event): void {
+    if (tick.drillTarget) this.applyDrillTarget(tick.drillTarget, event);
+  }
+
+  onRetroJump(pill: HorizontalJumpPill): void {
+    this.scrollToPct(pill.pct);
+  }
+
+  jumpToHour(hour: number): void {
+    this.scrollToPct(((hour - this.startHour()) / (this.endHour - this.startHour())) * 100);
+  }
+
+  private scrollToPct(pct: number): void {
+    const scroller = this.scroller()?.nativeElement;
+    const track = this.track()?.nativeElement;
+    if (!scroller || !track) return;
+    scroller.scrollTo({ left: Math.max(0, (Math.max(0, Math.min(100, pct)) / 100) * track.scrollWidth - scroller.clientWidth / 2), behavior: 'smooth' });
+  }
+
+  cycleDisplayStyle(): void {
+    this.displayStyleManuallySet = true;
+    const order: HorizontalDisplayStyle[] = ['cards', 'compact', 'beacons'];
+    this.displayStyle.set(order[(order.indexOf(this.displayStyle()) + 1) % order.length]);
+  }
+
+  cycleScale(): void {
+    const order: HorizontalRoadScale[] = this.isRetro() ? ['fit', 'wide', 'ultra', 'panorama'] : ['fit', 'wide', 'ultra'];
+    this.scale.set(order[(order.indexOf(this.scale()) + 1) % order.length]);
+  }
+
+  beaconTitle(note: BoardNoteView): string {
+    if (note.title?.trim()) return note.title.trim();
+    const cleaned = (note.content || '').replace(/\s+/g, ' ').trim();
+    return cleaned.length > 52 ? `${cleaned.slice(0, 52)}…` : cleaned || note.actorName;
   }
 
   onEscape(): void {
@@ -299,46 +301,19 @@ export class BoardHorizontalTimelineComponent {
     if (this.isFullscreen()) this.isFullscreen.set(false);
   }
 
-  cycleScale(): void {
-    const order: RoadScale[] = ['fit', 'wide', 'ultra'];
-    const next = order[(order.indexOf(this.scale()) + 1) % order.length];
-    this.scale.set(next);
-  }
-
-  scaleLabel(): string {
-    switch (this.scale()) {
-      case 'wide':
-        return '1.5× Шире';
-      case 'ultra':
-        return '2× Дорога';
-      default:
-        return '1× Экран';
-    }
-  }
-
-  jumpToHour(hour: number): void {
-    const scroller = this.scroller()?.nativeElement;
-    const track = this.track()?.nativeElement;
-    if (!scroller || !track) return;
-    const span = this.endHour - this.startHour();
-    const frac = Math.max(0, Math.min(1, (hour - this.startHour()) / span));
-    const targetLeft = frac * track.scrollWidth - scroller.clientWidth / 2;
-    scroller.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-  }
-
   onAxisClick(event: MouseEvent): void {
     if (!this.canPost()) return;
-    const axis = event.currentTarget as HTMLElement;
-    const rect = axis.getBoundingClientRect();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const ratio = Math.max(0, Math.min(0.995, (event.clientX - rect.left) / Math.max(1, rect.width)));
-    const startMins = this.startHour() * 60;
-    const rawMins = startMins + ratio * this.totalMinutesSpan();
-    const snapped = Math.max(0, Math.min(1435, Math.round(rawMins / 15) * 15));
-    const hh = String(Math.floor(snapped / 60)).padStart(2, '0');
-    const mm = String(snapped % 60).padStart(2, '0');
+    const h = this.horizon();
+    if (h !== 'day') {
+      this.addNote.emit({ dateKey: axisDateKeyAtRatio(h, this.selectedDay(), ratio), time: '12:00', clientX: event.clientX, clientY: Math.max(96, event.clientY - 260) });
+      return;
+    }
+    const snapped = Math.max(0, Math.min(1435, Math.round((this.startHour() * 60 + ratio * this.totalMinutesSpan()) / 15) * 15));
     this.addNote.emit({
       dateKey: this.selectedDay(),
-      time: `${hh}:${mm}`,
+      time: `${String(Math.floor(snapped / 60)).padStart(2, '0')}:${String(snapped % 60).padStart(2, '0')}`,
       clientX: event.clientX,
       clientY: Math.max(96, event.clientY - 260),
     });
