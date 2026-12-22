@@ -21,7 +21,6 @@
     "@lemon/heroes-sdk": "file:../../lemon-heroes/packages/heroes-sdk",
     "@lemon/themes": "file:../../lemon-themes",
     "@lemon/universe-ui": "file:../../lemon-universal/packages/universe-ui",
-    "maplibre-gl": "^6.23.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.14.10"
