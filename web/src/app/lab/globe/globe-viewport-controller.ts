@@ -176,6 +176,23 @@ export class GlobeViewportController {
     if (paused) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
+      this.isDragging = false;
+      this.flyActive = false;
+      this.velLon = 0;
+      this.velLat = 0;
+      this.pickHover = null;
+      if (this.hoveredId !== null) {
+        this.hoveredId = null;
+        this.callbacks.onHoverPin(null);
+      }
+      if (this.hoveredCountryId !== null) {
+        this.hoveredCountryId = null;
+        this.callbacks.onHoverCountry(null);
+      }
+      if (this.hoveredDistrictId !== null) {
+        this.hoveredDistrictId = null;
+        this.callbacks.onHoverDistrict?.(null);
+      }
     } else if (this.ctx) {
       this.lastFpsUpdate = performance.now();
       this.frameCount = 0;
@@ -201,7 +218,7 @@ export class GlobeViewportController {
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
-    this.drawCurrentFrame(performance.now());
+    if (!this.paused) this.drawCurrentFrame(performance.now());
   };
 
   private localCoords(e: PointerEvent): { x: number; y: number } {
@@ -210,7 +227,7 @@ export class GlobeViewportController {
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
-    if (e.button !== 0) return;
+    if (this.paused || e.button !== 0) return;
     this.isDragging = true;
     this.flyActive = false;
     this.pointerDownX = e.clientX;
@@ -222,6 +239,7 @@ export class GlobeViewportController {
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
+    if (this.paused) return;
     const pt = this.localCoords(e);
     if (this.isDragging) {
       const dx = e.clientX - this.lastPointerX;
@@ -312,7 +330,7 @@ export class GlobeViewportController {
   }
 
   private readonly onPointerUp = (e: PointerEvent): void => {
-    if (!this.isDragging) return;
+    if (this.paused || !this.isDragging) return;
     this.isDragging = false;
     if (Math.hypot(e.clientX - this.pointerDownX, e.clientY - this.pointerDownY) >= 6) return;
 
@@ -341,6 +359,7 @@ export class GlobeViewportController {
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
+    if (this.paused) return;
     e.preventDefault();
     const factor = e.deltaY > 0 ? 0.92 : 1.08;
     this.targetZoom = clampNum(this.targetZoom * factor, 0.65, 2.25);

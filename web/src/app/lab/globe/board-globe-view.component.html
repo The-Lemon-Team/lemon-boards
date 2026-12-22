@@ -54,13 +54,7 @@
 
     <div class="globe-seg" role="group" aria-label="Стиль карты">
       @for (t of themes; track t.id) {
-        <button
-          type="button"
-          class="globe-pill"
-          [class.is-active]="themeId() === t.id"
-          [title]="t.label"
-          (click)="setTheme(t.id)"
-        >
+        <button type="button" class="globe-pill" [class.is-active]="themeId() === t.id" [title]="t.label" (click)="setTheme(t.id)">
           <span aria-hidden="true">{{ t.icon }}</span>
           <span class="hidden lg:inline">{{ t.label }}</span>
         </button>
@@ -253,38 +247,40 @@
     />
   }
 
-  <!-- Lightweight hover tooltip -->
-  @if (hoveredTooltip(); as tip) {
-    <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="tip.x" [style.top.px]="tip.y - 18">
-      <div class="flex items-center gap-1.5 text-[10px] font-bold">
-        <span>{{ tip.pin.emoji }}</span>
-        <span class="truncate">{{ tip.pin.placeLabel }}</span>
-      </div>
-      <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug opacity-90">{{ tip.pin.title }}</p>
-    </div>
-  } @else {
-    @if (districtStore.hoveredDistrict(); as dtip) {
-      <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="dtip.x" [style.top.px]="dtip.y - 18">
-        <div class="flex items-center gap-1.5 text-[11px] font-bold">
-          <span>{{ dtip.district.emoji }}</span>
-          <span>{{ dtip.district.name }}</span>
-          <span class="globe-chip-mini">{{ dtip.district.status === 'ready' ? '2.5D' : 'Эскиз' }}</span>
+  <!-- Lightweight hover tooltip (3D Globe only) -->
+  @if (!activeDistrict()) {
+    @if (hoveredTooltip(); as tip) {
+      <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="tip.x" [style.top.px]="tip.y - 18">
+        <div class="flex items-center gap-1.5 text-[10px] font-bold">
+          <span>{{ tip.pin.emoji }}</span>
+          <span class="truncate">{{ tip.pin.placeLabel }}</span>
         </div>
-        <p class="mt-0.5 text-[10px] opacity-80">
-          {{ dtip.district.status === 'ready' ? 'Кликните, чтобы открыть детализацию' : dtip.district.cityLabel }}
-        </p>
+        <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug opacity-90">{{ tip.pin.title }}</p>
       </div>
     } @else {
-      @if (hoveredCountry(); as ctip) {
-        <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="ctip.x" [style.top.px]="ctip.y - 14">
+      @if (districtStore.hoveredDistrict(); as dtip) {
+        <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="dtip.x" [style.top.px]="dtip.y - 18">
           <div class="flex items-center gap-1.5 text-[11px] font-bold">
-            <span>{{ ctip.country.flag }}</span>
-            <span>{{ ctip.country.name }}</span>
-            @if (ctip.notesCount > 0) {
-              <span class="globe-chip-mini">{{ ctip.notesCount }}</span>
-            }
+            <span>{{ dtip.district.emoji }}</span>
+            <span>{{ dtip.district.name }}</span>
+            <span class="globe-chip-mini">{{ dtip.district.status === 'ready' ? '2.5D' : 'Эскиз' }}</span>
           </div>
+          <p class="mt-0.5 text-[10px] opacity-80">
+            {{ dtip.district.status === 'ready' ? 'Кликните, чтобы открыть детализацию' : dtip.district.cityLabel }}
+          </p>
         </div>
+      } @else {
+        @if (hoveredCountry(); as ctip) {
+          <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="ctip.x" [style.top.px]="ctip.y - 14">
+            <div class="flex items-center gap-1.5 text-[11px] font-bold">
+              <span>{{ ctip.country.flag }}</span>
+              <span>{{ ctip.country.name }}</span>
+              @if (ctip.notesCount > 0) {
+                <span class="globe-chip-mini">{{ ctip.notesCount }}</span>
+              }
+            </div>
+          </div>
+        }
       }
     }
   }
