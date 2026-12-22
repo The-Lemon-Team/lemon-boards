@@ -81,6 +81,7 @@ export interface GlobeViewportCallbacks {
   onSelectPin: (pin: GlobePinItem) => void;
   onSelectDistrict?: (district: GlobeDistrictDef) => void;
   onPickGeo: (payload: { lat: number; lon: number; clientX: number; clientY: number }) => void;
+  onCameraGeo?: (geo: { lat: number; lon: number }) => void;
   onFps: (fps: number) => void;
 }
 
@@ -116,6 +117,7 @@ export class GlobeViewportController {
   private projectedPins: ProjectedGlobePin[] = [];
   private frameCount = 0;
   private lastFpsUpdate = performance.now();
+  private lastReportedCamKey = '';
   private paused = false;
 
   constructor(
@@ -416,8 +418,21 @@ export class GlobeViewportController {
       this.lastFpsUpdate = now;
       this.callbacks.onFps(currentFps);
     }
+    this.emitCameraGeoIfChanged();
     this.rafId = requestAnimationFrame(this.renderLoop);
   };
+
+  private emitCameraGeoIfChanged(): void {
+    if (!this.callbacks.onCameraGeo) return;
+    const lat = Math.round(((this.rotLat * 180) / Math.PI) * 10) / 10;
+    let rawLon = (-this.rotLon * 180) / Math.PI;
+    rawLon = ((((rawLon + 180) % 360) + 360) % 360) - 180;
+    const lon = Math.round(rawLon * 10) / 10;
+    const key = `${lat}:${lon}`;
+    if (key === this.lastReportedCamKey) return;
+    this.lastReportedCamKey = key;
+    this.callbacks.onCameraGeo({ lat, lon });
+  }
 
   private updatePhysics(snap: GlobeViewportSnapshot): void {
     this.zoom += (this.targetZoom - this.zoom) * 0.12;

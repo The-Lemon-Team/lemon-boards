@@ -3,6 +3,7 @@ import {
   Vec3,
   latLonToVec3,
   projectVec3,
+  shortestAngleDelta,
   slerpVec3,
 } from './globe-math.utils';
 import { GlobeArcPair, GlobePinItem } from './globe-notes.utils';
@@ -11,6 +12,7 @@ import {
   BACKDROP_STARS,
   CARTOON_BIOME_PATCHES,
   CARTOON_CLOUDS,
+  CARTOON_COASTLINES,
   CARTOON_CONTINENTS,
   CARTOON_LANDMARKS,
 } from './globe-world-data';
@@ -422,28 +424,84 @@ export class GlobeCanvasRenderer {
     sinX: number,
   ): ProjectedPoint[] | null {
     let anyFront = false;
+    let allFront = true;
     const pts: ProjectedPoint[] = new Array(vectors.length);
     for (let i = 0; i < vectors.length; i++) {
       const p = projectVec3(vectors[i], cx, cy, r, cosY, sinY, cosX, sinX);
       if (p.z > -0.02) anyFront = true;
+      if (p.z < 0) allFront = false;
       pts[i] = p;
     }
     if (!anyFront) return null;
 
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      let px = p.x;
-      let py = p.y;
-      if (p.z < 0) {
-        const len = Math.hypot(p.nx, p.ny) || 1;
-        px = cx + (p.nx / len) * (r + 1.5);
-        py = cy + (p.ny / len) * (r + 1.5);
+    if (allFront) {
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
       }
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      ctx.closePath();
+      return pts;
+    }
+
+    const rimR = r + 1.5;
+    const start = pts[0];
+    if (start.z >= 0) {
+      ctx.moveTo(start.x, start.y);
+    } else {
+      const a0 = Math.atan2(start.ny, start.nx);
+      ctx.moveTo(cx + Math.cos(a0) * rimR, cy + Math.sin(a0) * rimR);
+    }
+
+    const arcRim = (fromAng: number, toAng: number): void => {
+      const d = shortestAngleDelta(toAng, fromAng);
+      if (Math.abs(d) > 0.001) {
+        ctx.arc(cx, cy, rimR, fromAng, fromAng + d, d < 0);
+      }
+    };
+
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      if (a.z >= 0 && b.z >= 0) {
+        ctx.lineTo(b.x, b.y);
+      } else if (a.z >= 0 && b.z < 0) {
+        const t = a.z / (a.z - b.z);
+        const angCross = Math.atan2(a.ny + (b.ny - a.ny) * t, a.nx + (b.nx - a.nx) * t);
+        ctx.lineTo(cx + Math.cos(angCross) * rimR, cy + Math.sin(angCross) * rimR);
+        arcRim(angCross, Math.atan2(b.ny, b.nx));
+      } else if (a.z < 0 && b.z < 0) {
+        arcRim(Math.atan2(a.ny, a.nx), Math.atan2(b.ny, b.nx));
+      } else {
+        const t = a.z / (a.z - b.z);
+        const angCross = Math.atan2(a.ny + (b.ny - a.ny) * t, a.nx + (b.nx - a.nx) * t);
+        arcRim(Math.atan2(a.ny, a.nx), angCross);
+        ctx.lineTo(b.x, b.y);
+      }
     }
     ctx.closePath();
     return pts;
+  }
+
+  private strokeVisibleCoastline(
+    ctx: CanvasRenderingContext2D,
+    pts: readonly ProjectedPoint[],
+  ): void {
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= pts.length; i++) {
+      const p = pts[i % pts.length];
+      if (p.z > 0.02) {
+        if (!started) {
+          ctx.moveTo(p.x, p.y);
+          started = true;
+        } else {
+          ctx.lineTo(p.x, p.y);
+        }
+      } else {
+        started = false;
+      }
+    }
+    ctx.stroke();
   }
 
   private drawContinentsAndCountries(
@@ -455,29 +513,41 @@ export class GlobeCanvasRenderer {
     sinX: number,
   ): void {
     const { cx, cy, radius: r, theme } = state;
-    const visibleContinents: Array<{ biome: (typeof CARTOON_CONTINENTS)[number]['biome']; pts: ProjectedPoint[] }> = [];
+    const visibleCoastlines: ProjectedPoint[][] = [];
 
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    // 1. Base continents with warm coastal beach halo
+    // 1. Coastal beach halo from unbroken outer coastlines (avoids internal Ural split)
+    ctx.strokeStyle = theme.coastGlow;
+    ctx.lineWidth = Math.max(4, r * 0.026);
+    for (const coast of CARTOON_COASTLINES) {
+      let anyFront = false;
+      const pts: ProjectedPoint[] = new Array(coast.length);
+      for (let i = 0; i < coast.length; i++) {
+        const p = projectVec3(coast[i], cx, cy, r, cosY, sinY, cosX, sinX);
+        if (p.z > 0.02) anyFront = true;
+        pts[i] = p;
+      }
+      if (!anyFront) continue;
+      visibleCoastlines.push(pts);
+      this.strokeVisibleCoastline(ctx, pts);
+    }
+
+    // 2. Base continent fills
+    let hasVisibleLand = false;
     for (const cont of CARTOON_CONTINENTS) {
       ctx.beginPath();
       const pts = this.appendSpherePolygonSubpath(ctx, cont.vectors, cx, cy, r, cosY, sinY, cosX, sinX);
       if (!pts) continue;
-      visibleContinents.push({ biome: cont.biome, pts });
-
-      ctx.strokeStyle = theme.coastGlow;
-      ctx.lineWidth = Math.max(4, r * 0.026);
-      ctx.stroke();
-
+      hasVisibleLand = true;
       ctx.fillStyle = theme.biomes[cont.biome];
       ctx.fill();
     }
 
-    // 2. Clip strictly to continent silhouettes so country fills/borders never bleed into the ocean
-    if (visibleContinents.length > 0) {
+    // 3. Clip strictly to continent silhouettes so country fills/borders never bleed into the ocean
+    if (hasVisibleLand) {
       ctx.save();
       ctx.beginPath();
       for (const cont of CARTOON_CONTINENTS) {
@@ -496,26 +566,11 @@ export class GlobeCanvasRenderer {
       ctx.restore();
     }
 
-    // 3. Outer coastline on top of country fills
+    // 4. Outer coastline on top of country fills
     ctx.strokeStyle = theme.coastStroke;
     ctx.lineWidth = theme.realisticShading ? 1.05 : Math.max(1.5, r * 0.0085);
-    for (const { pts } of visibleContinents) {
-      ctx.beginPath();
-      let started = false;
-      for (let i = 0; i <= pts.length; i++) {
-        const p = pts[i % pts.length];
-        if (p.z > 0.02) {
-          if (!started) {
-            ctx.moveTo(p.x, p.y);
-            started = true;
-          } else {
-            ctx.lineTo(p.x, p.y);
-          }
-        } else {
-          started = false;
-        }
-      }
-      ctx.stroke();
+    for (const pts of visibleCoastlines) {
+      this.strokeVisibleCoastline(ctx, pts);
     }
     ctx.restore();
   }

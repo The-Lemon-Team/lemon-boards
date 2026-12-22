@@ -101,37 +101,41 @@ const RAW_CONTINENTS: ReadonlyArray<{ id: string; biome: GlobeBiome; coords: Rea
     ],
   },
 
-  // Eurasia (detailed Europe + Mediterranean + Black Sea + Arabia + India + SE Asia + Korea + Kamchatka)
+  // Eurasia split along ~58°E (Urals -> Hormuz) into West & East fill lobes (<125° each)
+  // so neither polygon can wrap around the back antipode; unbroken shoreline stays in CARTOON_COASTLINES.
   {
-    id: 'eurasia',
+    id: 'eurasia-west',
     biome: 'meadow',
     coords: [
-      // Iberia -> France -> Low Countries -> Denmark -> Scandinavia
       [-9.2, 37], [-9.3, 41.8], [-8.8, 43.3], [-1.8, 43.4], [-4.5, 48.2], [1.8, 51],
       [4.8, 53], [8.5, 54], [8.2, 57], [10.6, 57.5], [10, 54.4], [14, 54],
       [18.5, 54.8], [21, 56], [24.5, 59.5], [29.5, 60], [24, 60.2], [21.5, 63.5],
       [25, 65.8], [21, 65], [18, 60], [16, 56], [13, 55.6], [11.2, 59], [7, 58.1],
       [5, 61.5], [10, 64.5], [15.5, 68.8], [25, 71], [31, 70], [40.5, 67.5],
-      [36, 65.5], [43, 66.5],
-      // Arctic Siberia -> Chukotka -> Kamchatka -> Okhotsk -> Korea
-      [56, 68.5], [68, 72.5], [85, 73.5], [104, 77.2], [125, 73.5], [146, 72.5],
-      [168, 69.5], [178, 66], [170, 60], [162, 56], [156.5, 51], [155.5, 56.5],
-      [160, 60], [148, 59.5], [139, 55], [141, 50], [135.5, 44], [130.8, 42.3],
-      [129.3, 35.1], [126.2, 34.8], [126.5, 37.6], [124.2, 39.8],
-      // China coast -> Indochina -> Malay Peninsula -> India -> Pakistan -> Persian Gulf
-      [121.5, 39], [118, 39], [122.5, 37], [120, 34.5], [122, 31], [120.5, 27],
-      [114.2, 22.3], [108.5, 21.5], [109.2, 12.5], [105, 8.6], [103.5, 10.5],
-      [100.5, 13.5], [100, 9], [103.8, 1.3], [100.2, 5], [98.5, 10], [97, 16.5],
-      [94.3, 16], [92.2, 21], [89, 22], [85.5, 19.5], [80.3, 13], [77.5, 8.1],
-      [74.8, 13], [72.8, 19], [69, 22.5], [67, 24.9], [61.5, 25.2], [56.3, 27.1],
+      [36, 65.5], [43, 66.5], [56, 68.5], [59, 56], [59, 40], [56.3, 27.1],
       [50, 30], [48.2, 29.2], [51.5, 25.5], [56.2, 26.2], [59.8, 22.5], [53.5, 16.5],
       [43.4, 12.7], [40, 19.5], [35, 28], [34.2, 31.3],
-      // Levant -> Anatolia -> Black Sea -> Balkans -> Greece -> Italy boot -> Mediterranean
       [35.8, 36.2], [30.5, 36.4], [26.2, 39.5], [29, 41.2], [35.5, 42], [41.5, 41.6],
       [38, 45], [33.5, 44.5], [30.5, 46.4], [28.5, 43.2], [27.5, 41.3], [26, 40.8],
       [23.5, 40.5], [24, 37.8], [22.4, 36.5], [20.5, 39.5], [19.4, 42], [15.5, 44.8],
       [13.6, 45.6], [12.3, 45.4], [14, 42.5], [18.4, 40.1], [15.8, 38], [13.8, 41.2],
       [9.5, 44.3], [7.4, 43.7], [3.2, 42.5], [0, 38.5], [-5.5, 36],
+    ],
+  },
+  {
+    id: 'eurasia-east',
+    biome: 'meadow',
+    coords: [
+      [56, 68.5], [68, 72.5], [85, 73.5], [104, 77.2], [125, 73.5], [146, 72.5],
+      [168, 69.5], [178, 66], [170, 60], [162, 56], [156.5, 51], [155.5, 56.5],
+      [160, 60], [148, 59.5], [139, 55], [141, 50], [135.5, 44], [130.8, 42.3],
+      [129.3, 35.1], [126.2, 34.8], [126.5, 37.6], [124.2, 39.8],
+      [121.5, 39], [118, 39], [122.5, 37], [120, 34.5], [122, 31], [120.5, 27],
+      [114.2, 22.3], [108.5, 21.5], [109.2, 12.5], [105, 8.6], [103.5, 10.5],
+      [100.5, 13.5], [100, 9], [103.8, 1.3], [100.2, 5], [98.5, 10], [97, 16.5],
+      [94.3, 16], [92.2, 21], [89, 22], [85.5, 19.5], [80.3, 13], [77.5, 8.1],
+      [74.8, 13], [72.8, 19], [69, 22.5], [67, 24.9], [61.5, 25.2], [56.3, 27.1],
+      [57, 40], [57, 56],
     ],
   },
   {
@@ -267,14 +271,28 @@ const RAW_BIOME_PATCHES: ReadonlyArray<{ id: string; biome: 'desert' | 'ice'; co
   { id: 'canada-snow', biome: 'ice', coords: [[-140, 69], [-96, 68], [-88, 61], [-128, 61]] },
 ];
 
-export const CONTINENT_LAND_COORDS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> =
-  RAW_CONTINENTS.map((c) => c.coords);
+const WEST_EURASIA = RAW_CONTINENTS.find((c) => c.id === 'eurasia-west')!.coords;
+const EAST_EURASIA = RAW_CONTINENTS.find((c) => c.id === 'eurasia-east')!.coords;
+const UNBROKEN_EURASIA_COORDS: ReadonlyArray<readonly [number, number]> = [
+  ...WEST_EURASIA.slice(0, 34),
+  ...EAST_EURASIA.slice(1, -2),
+  ...WEST_EURASIA.slice(37),
+];
+
+export const CONTINENT_LAND_COORDS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  ...RAW_CONTINENTS.filter((c) => c.id !== 'eurasia-west' && c.id !== 'eurasia-east').map((c) => c.coords),
+  UNBROKEN_EURASIA_COORDS,
+];
 
 export const CARTOON_CONTINENTS: readonly CartoonContinent[] = RAW_CONTINENTS.map((c) => ({
   id: c.id,
   biome: c.biome,
   vectors: subdivideGeoPolygon(c.coords, 5),
 }));
+
+export const CARTOON_COASTLINES: ReadonlyArray<Vec3[]> = CONTINENT_LAND_COORDS.map((coords) =>
+  subdivideGeoPolygon(coords, 5),
+);
 
 export const CARTOON_BIOME_PATCHES: readonly CartoonBiomePatch[] = RAW_BIOME_PATCHES.map((p) => ({
   id: p.id,

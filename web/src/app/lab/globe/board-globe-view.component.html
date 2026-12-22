@@ -255,4 +255,11 @@
       }
     }
   }
+
+  @if (!activeDistrict()) {
+    <div class="globe-panel globe-coords-pill" [class.globe-panel--dark]="activeTheme().isDark" title="Координаты центра камеры глобуса">
+      <span aria-hidden="true">🧭</span>
+      <span class="font-mono">{{ cameraGeoLabel() }}</span>
+    </div>
+  }
 </div>

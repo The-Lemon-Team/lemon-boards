@@ -16,6 +16,7 @@ import {
   buildChronicleMonths, buildGlobeArcs, noteToGlobePin, sortPinsChronologically,
 } from './globe-notes.utils';
 import { GlobeSidebarComponent } from './globe-sidebar.component';
+import { formatGeoCoords } from './globe-presets';
 import { GLOBE_THEMES, GLOBE_THEME_LIST, GlobeThemeId } from './globe-themes';
 import { GlobeViewportController, positionPinPopupElement } from './globe-viewport-controller';
 
@@ -89,6 +90,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
   readonly activePinId = signal<string | null>(null);
   readonly hoveredTooltip = signal<HoverTooltip | null>(null);
   readonly hoveredCountry = signal<CountryHoverTooltip | null>(null);
+  readonly cameraGeoLabel = signal('42.0°N, 37.6°E');
   readonly fps = signal(60);
 
   readonly activeTheme = computed(() => GLOBE_THEMES[this.themeId()]);
@@ -190,6 +192,7 @@ export class BoardGlobeViewComponent implements AfterViewInit {
         onSelectDistrict: (district) => this.ngZone.run(() => this.selectDistrict(district)),
         onActivePinPosition: (pos) => { if (!this.activeDistrict()) this.positionPopup(pos); },
         onPickGeo: (payload) => this.ngZone.run(() => this.commitGlobePick(payload)),
+        onCameraGeo: (geo) => this.ngZone.run(() => this.cameraGeoLabel.set(formatGeoCoords(geo))),
         onFps: (value) => this.ngZone.run(() => this.fps.set(value)),
       },
     );
