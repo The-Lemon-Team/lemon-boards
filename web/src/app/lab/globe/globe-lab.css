@@ -566,7 +566,7 @@
 .globe-landmark-card {
   position: absolute;
   right: 18px;
-  bottom: 78px;
+  bottom: 132px;
   z-index: 23;
   width: min(300px, calc(100vw - 32px));
   padding: 12px;

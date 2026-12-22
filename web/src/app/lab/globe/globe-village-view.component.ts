@@ -1,24 +1,11 @@
 import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  ElementRef,
-  NgZone,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, NgZone,
+  computed, effect, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import {
-  ALEX_ARCHETYPES,
-  ALEX_ZONES,
-  VillageArchetypeDef,
-  VillageLandmarkDef,
-  VillageZoneDef,
+  ALEX_ARCHETYPES, VillageArchetypeDef, VillageLandmarkDef, VillageZoneDef,
 } from './globe-alexeyevskaya-data';
+import { BuildingRole, VillageRealBuilding } from './globe-alexeyevskaya-geometry';
 import { CityRenderEngine } from './globe-city-view.component';
 import { GlobeDistrictDef } from './globe-districts-data';
 import { GlobeArcPair, GlobePinItem } from './globe-notes.utils';
@@ -27,11 +14,19 @@ import { GlobeThemePalette } from './globe-themes';
 import { GlobeVillageMaplibreComponent } from './globe-village-maplibre.component';
 import { GlobeVillageViewportController } from './globe-village-viewport';
 import {
-  GlobeVillageWeatherService,
-  WEATHER_PRESET_OPTIONS,
-  WeatherConditionId,
+  GlobeVillageWeatherService, WEATHER_PRESET_OPTIONS, WeatherConditionId,
 } from './globe-village-weather.service';
 import { GlobePinAnchorPos } from './globe-viewport-controller';
+
+const ROLE_LABELS: Record<BuildingRole, { icon: string; label: string; color: string }> = {
+  residential: { icon: '🏠', label: 'Жилое здание', color: '#d48b6a' },
+  culture: { icon: '🎭', label: 'Культура', color: '#b84a4a' },
+  civic: { icon: '🏛️', label: 'Муниципальное здание', color: '#4b6c94' },
+  school: { icon: '🏫', label: 'Образование', color: '#d99a2e' },
+  medical: { icon: '🏥', label: 'Медицина', color: '#2e948c' },
+  shop: { icon: '🏪', label: 'Торговля и сервис', color: '#d6673c' },
+  industrial: { icon: '🏭', label: 'Хозяйственное здание', color: '#7d8c9c' },
+};
 
 @Component({
   selector: 'app-globe-village-view',
@@ -59,7 +54,7 @@ export class GlobeVillageViewComponent {
   readonly sidebarOpen = input(true);
   readonly isPickMode = input(false);
   readonly canPost = input(false);
-  readonly showZones = input(true);
+  readonly showZones = input(false);
   readonly showArchetypes = input(true);
   readonly showLandmarkLabels = input(false);
 
@@ -73,11 +68,13 @@ export class GlobeVillageViewComponent {
   readonly weatherPresets = WEATHER_PRESET_OPTIONS;
   readonly archetypes = ALEX_ARCHETYPES;
   readonly activeLandmark = signal<VillageLandmarkDef | null>(null);
-  readonly activeZone = signal<VillageZoneDef | null>(ALEX_ZONES[0]);
+  readonly activeBuilding = signal<VillageRealBuilding | null>(null);
+  readonly activeZone = signal<VillageZoneDef | null>(null);
   readonly activeArchetype = signal<VillageArchetypeDef | null>(null);
   readonly foresterSpotted = signal(false);
   readonly hoveredPin = signal<{ pin: GlobePinItem; x: number; y: number } | null>(null);
   readonly hoveredLandmark = signal<{ landmark: VillageLandmarkDef; x: number; y: number } | null>(null);
+  readonly hoveredBuilding = signal<{ building: VillageRealBuilding; x: number; y: number } | null>(null);
   readonly hoveredZone = signal<{ zone: VillageZoneDef; x: number; y: number } | null>(null);
   readonly hoveredArchetype = signal<{ archetype: VillageArchetypeDef; x: number; y: number } | null>(null);
 
@@ -89,6 +86,10 @@ export class GlobeVillageViewComponent {
     const lm = this.activeLandmark();
     return lm ? formatGeoCoords({ lat: lm.lat, lon: lm.lon }) : '';
   });
+  readonly activeBuildingCoords = computed(() => {
+    const b = this.activeBuilding();
+    return b ? formatGeoCoords({ lat: b.cy, lon: b.cx }) : '';
+  });
 
   constructor() {
     const stopPolling = this.weatherService.startPolling();
@@ -97,6 +98,7 @@ export class GlobeVillageViewComponent {
       const mode = this.engine();
       this.hoveredPin.set(null);
       this.hoveredLandmark.set(null);
+      this.hoveredBuilding.set(null);
       this.hoveredZone.set(null);
       this.hoveredArchetype.set(null);
       const canvasEl = this.canvasRef()?.nativeElement;
@@ -118,11 +120,13 @@ export class GlobeVillageViewComponent {
           arcs: this.arcs(),
           activePinId: this.activePinId(),
           activeLandmarkId: this.activeLandmark()?.id ?? null,
+          activeBuildingId: this.activeBuilding()?.id ?? null,
           activeZoneId: this.activeZone()?.id ?? null,
           activeArchetypeId: this.activeArchetype()?.id ?? null,
         }),
         onHoverPin: (tip) => this.ngZone.run(() => this.hoveredPin.set(tip)),
         onHoverLandmark: (tip) => this.ngZone.run(() => this.hoveredLandmark.set(tip)),
+        onHoverBuilding: (tip) => this.ngZone.run(() => this.hoveredBuilding.set(tip)),
         onHoverZone: (tip) => this.ngZone.run(() => this.hoveredZone.set(tip)),
         onHoverArchetype: (tip) => this.ngZone.run(() => this.hoveredArchetype.set(tip)),
         onForesterState: (revealed) => this.ngZone.run(() => this.foresterSpotted.set(revealed)),
@@ -132,6 +136,7 @@ export class GlobeVillageViewComponent {
             this.selectPin.emit(pin);
           }),
         onSelectLandmark: (lm) => this.ngZone.run(() => this.handleSelectLandmark(lm)),
+        onSelectBuilding: (b) => this.ngZone.run(() => this.handleSelectBuilding(b)),
         onSelectZone: (zone) => this.ngZone.run(() => this.handleSelectZone(zone)),
         onSelectArchetype: (arch) => this.ngZone.run(() => this.handleSelectArchetype(arch)),
         onActivePinPosition: (pos) => {
@@ -165,6 +170,10 @@ export class GlobeVillageViewComponent {
     });
   }
 
+  roleMeta(role: BuildingRole): { icon: string; label: string; color: string } {
+    return ROLE_LABELS[role];
+  }
+
   selectWeatherPreset(id: WeatherConditionId | 'live'): void {
     this.weatherService.setWeatherPreset(id);
   }
@@ -175,35 +184,38 @@ export class GlobeVillageViewComponent {
   }
 
   handleSelectLandmark(lm: VillageLandmarkDef): void {
-    this.activeZone.set(null);
-    this.activeArchetype.set(null);
+    this.clearSelectionCards();
     this.activeLandmark.set(lm);
-    this.flyToLatLon(lm.lat, lm.lon, 2.8);
+    this.flyToLatLon(lm.lat, lm.lon, 3.2);
+  }
+
+  handleSelectBuilding(b: VillageRealBuilding): void {
+    this.clearSelectionCards();
+    this.activeBuilding.set(b);
+    this.flyToLatLon(b.cy, b.cx, 3.6);
   }
 
   handleSelectZone(zone: VillageZoneDef): void {
-    this.activeLandmark.set(null);
-    this.activeArchetype.set(null);
+    this.clearSelectionCards();
     this.activeZone.set(zone);
-    this.flyToLatLon(zone.center.lat, zone.center.lon, 2.0);
+    this.flyToLatLon(zone.center.lat, zone.center.lon, 2.2);
   }
 
   handleSelectArchetype(arch: VillageArchetypeDef): void {
-    this.activeLandmark.set(null);
-    this.activeZone.set(null);
+    this.clearSelectionCards();
     this.activeArchetype.set(arch);
-    this.flyToLatLon(arch.lat, arch.lon, 2.5);
+    this.flyToLatLon(arch.lat, arch.lon, 2.6);
   }
 
   clearSelectionCards(): void {
     this.activeLandmark.set(null);
+    this.activeBuilding.set(null);
     this.activeZone.set(null);
     this.activeArchetype.set(null);
   }
 
   resetCamera(): void {
     this.clearSelectionCards();
-    this.activeZone.set(ALEX_ZONES[0]);
     this.viewport?.resetCamera();
     this.maplibreRef()?.resetCamera();
   }
@@ -212,16 +224,12 @@ export class GlobeVillageViewComponent {
     this.viewport?.clearPickHover();
   }
 
-  createNoteAtLandmark(lm: VillageLandmarkDef, event: MouseEvent): void {
-    this.pickGeo.emit({ lat: lm.lat, lon: lm.lon, clientX: event.clientX, clientY: event.clientY });
+  createNoteAt(lat: number, lon: number, event: MouseEvent): void {
+    this.pickGeo.emit({ lat, lon, clientX: event.clientX, clientY: event.clientY });
   }
 
-  createNoteAtArchetype(arch: VillageArchetypeDef, event: MouseEvent): void {
-    this.pickGeo.emit({ lat: arch.lat, lon: arch.lon, clientX: event.clientX, clientY: event.clientY });
-  }
-
-  private flyToLatLon(lat: number, lon: number, canvasZoom = 2.4): void {
+  private flyToLatLon(lat: number, lon: number, canvasZoom = 3.0): void {
     this.viewport?.flyToLatLon(lat, lon, canvasZoom);
-    this.maplibreRef()?.flyToLatLon(lat, lon, 15.0);
+    this.maplibreRef()?.flyToLatLon(lat, lon, 15.6);
   }
 }

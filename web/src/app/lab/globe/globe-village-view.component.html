@@ -29,7 +29,7 @@
     />
   }
 
-  <!-- Live Weather Broadcast & Test Switcher HUD (Stage 1) -->
+  <!-- Live Weather Broadcast & Test Switcher HUD -->
   <section class="globe-panel globe-village-weather-hud" [class.globe-panel--dark]="theme().isDark" aria-label="Погода в станице Алексеевской">
     <div class="flex items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2">
@@ -49,20 +49,14 @@
           </div>
         </div>
       </div>
-      <button type="button" class="globe-icon-btn shrink-0" (click)="refreshLiveWeather()" [disabled]="weatherService.loading()" title="Обновить реальную погоду ст. Алексеевской" aria-label="Обновить погоду">
+      <button type="button" class="globe-icon-btn shrink-0" (click)="refreshLiveWeather()" [disabled]="weatherService.loading()" title="Обновить реальную погоду" aria-label="Обновить погоду">
         {{ weatherService.loading() ? '⏳' : '🔄' }}
       </button>
     </div>
 
     <div class="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Тест погодных эффектов">
       @for (opt of weatherPresets; track opt.id) {
-        <button
-          type="button"
-          class="globe-weather-chip"
-          [class.is-active]="selectedWeatherPreset() === opt.id"
-          (click)="selectWeatherPreset(opt.id)"
-          [title]="opt.id === 'live' ? 'Реальная погода по координатам Алексеевской' : 'Проверить эффект: ' + opt.label"
-        >
+        <button type="button" class="globe-weather-chip" [class.is-active]="selectedWeatherPreset() === opt.id" (click)="selectWeatherPreset(opt.id)">
           <span aria-hidden="true">{{ opt.icon }}</span>
           <span>{{ opt.label }}</span>
         </button>
@@ -73,17 +67,11 @@
     }
   </section>
 
-  <!-- Quick Archetype Bar (bottom center) -->
+  <!-- Quick Archetype Bar -->
   @if (showArchetypes()) {
     <nav class="globe-panel globe-village-archetype-bar" [class.globe-panel--dark]="theme().isDark" aria-label="Архетипы станицы">
       @for (arch of archetypes; track arch.id) {
-        <button
-          type="button"
-          class="globe-pill"
-          [class.is-active]="activeArchetype()?.id === arch.id"
-          (click)="handleSelectArchetype(arch)"
-          [title]="arch.stealth ? 'Скрытный архетип — живёт в лесу' : arch.role"
-        >
+        <button type="button" class="globe-pill" [class.is-active]="activeArchetype()?.id === arch.id" (click)="handleSelectArchetype(arch)" [title]="arch.stealth ? 'Скрытный архетип — живёт в лесу' : arch.role">
           <span aria-hidden="true">{{ arch.emoji }}</span>
           <span class="hidden sm:inline">{{ arch.name }}</span>
           @if (arch.stealth && !foresterSpotted()) {
@@ -97,45 +85,43 @@
   <!-- Hover tooltips -->
   @if (hoveredPin(); as tip) {
     <div class="globe-tooltip" [class.globe-panel--dark]="theme().isDark" [style.left.px]="tip.x" [style.top.px]="tip.y - 18">
-      <div class="flex items-center gap-1.5 text-[10px] font-bold">
-        <span>{{ tip.pin.emoji }}</span>
-        <span class="truncate">{{ tip.pin.placeLabel }}</span>
-      </div>
+      <div class="flex items-center gap-1.5 text-[10px] font-bold"><span>{{ tip.pin.emoji }}</span><span class="truncate">{{ tip.pin.placeLabel }}</span></div>
       <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug opacity-90">{{ tip.pin.title }}</p>
     </div>
   } @else {
     @if (hoveredArchetype(); as atip) {
       <div class="globe-tooltip" [class.globe-panel--dark]="theme().isDark" [style.left.px]="atip.x" [style.top.px]="atip.y - 18">
-        <div class="flex items-center gap-1.5 text-[11px] font-bold">
-          <span>{{ atip.archetype.emoji }}</span>
-          <span>{{ atip.archetype.name }}</span>
-        </div>
+        <div class="flex items-center gap-1.5 text-[11px] font-bold"><span>{{ atip.archetype.emoji }}</span><span>{{ atip.archetype.name }}</span></div>
         <p class="mt-0.5 text-[10px] opacity-80">{{ atip.archetype.role }}</p>
       </div>
     } @else {
       @if (hoveredLandmark(); as ltip) {
         <div class="globe-tooltip" [class.globe-panel--dark]="theme().isDark" [style.left.px]="ltip.x" [style.top.px]="ltip.y - 16">
-          <div class="flex items-center gap-1.5 text-[11px] font-bold">
-            <span>{{ ltip.landmark.emoji }}</span>
-            <span>{{ ltip.landmark.title }}</span>
-          </div>
-          <p class="mt-0.5 text-[10px] opacity-75">{{ ltip.landmark.hours || ltip.landmark.subtitle }}</p>
+          <div class="flex items-center gap-1.5 text-[11px] font-bold"><span>{{ ltip.landmark.emoji }}</span><span>{{ ltip.landmark.title }}</span></div>
+          <p class="mt-0.5 text-[10px] opacity-75">{{ ltip.landmark.subtitle }}</p>
         </div>
       } @else {
-        @if (hoveredZone(); as ztip) {
-          <div class="globe-tooltip" [class.globe-panel--dark]="theme().isDark" [style.left.px]="ztip.x" [style.top.px]="ztip.y - 14">
+        @if (hoveredBuilding(); as btip) {
+          <div class="globe-tooltip" [class.globe-panel--dark]="theme().isDark" [style.left.px]="btip.x" [style.top.px]="btip.y - 14">
             <div class="flex items-center gap-1.5 text-[11px] font-bold">
-              <span>{{ ztip.zone.emoji }}</span>
-              <span>{{ ztip.zone.name }}</span>
+              <span>{{ roleMeta(btip.building.role).icon }}</span>
+              <span>{{ btip.building.name || roleMeta(btip.building.role).label }}</span>
             </div>
-            <p class="mt-0.5 text-[10px] opacity-75">{{ ztip.zone.subtitle }}</p>
+            <p class="mt-0.5 text-[10px] opacity-75">{{ btip.building.addr || ('Площадь ~' + btip.building.area + ' м² · OSM') }}</p>
           </div>
+        } @else {
+          @if (hoveredZone(); as ztip) {
+            <div class="globe-tooltip" [class.globe-panel--dark]="theme().isDark" [style.left.px]="ztip.x" [style.top.px]="ztip.y - 14">
+              <div class="flex items-center gap-1.5 text-[11px] font-bold"><span>{{ ztip.zone.emoji }}</span><span>{{ ztip.zone.name }}</span></div>
+              <p class="mt-0.5 text-[10px] opacity-75">{{ ztip.zone.subtitle }}</p>
+            </div>
+          }
         }
       }
     }
   }
 
-  <!-- Active Detail Card: Archetype / Landmark / Zone -->
+  <!-- Active Detail Card: Archetype / Building / Landmark / Zone -->
   @if (activeArchetype(); as arch) {
     <aside class="globe-panel globe-landmark-card" [class.globe-panel--dark]="theme().isDark" [style.borderColor]="arch.accentColor + '88'" aria-label="Карточка архетипа">
       <div class="flex items-start justify-between gap-2">
@@ -152,71 +138,89 @@
       @if (arch.scheduleNote) {
         <div class="mt-1.5"><span class="globe-tag">🕒 {{ arch.scheduleNote }}</span></div>
       }
-      <p class="mt-2 rounded-lg bg-black/5 px-2 py-1.5 text-[10px] leading-snug opacity-80 dark:bg-white/10">
-        {{ arch.activeHint }}
-      </p>
+      <p class="mt-2 rounded-lg bg-black/5 px-2 py-1.5 text-[10px] leading-snug opacity-80 dark:bg-white/10">{{ arch.activeHint }}</p>
       @if (canPost()) {
         <div class="mt-2 flex justify-end border-t border-black/10 pt-2 dark:border-white/10">
-          <button type="button" class="globe-pill is-accent" (click)="createNoteAtArchetype(arch, $event)">📍 Заметка рядом</button>
+          <button type="button" class="globe-pill is-accent" (click)="createNoteAt(arch.lat, arch.lon, $event)">📍 Заметка рядом</button>
         </div>
       }
     </aside>
   } @else {
-    @if (activeLandmark(); as lm) {
-      <aside class="globe-panel globe-landmark-card" [class.globe-panel--dark]="theme().isDark" [style.borderColor]="lm.accentColor + '88'" aria-label="Карточка места станицы">
+    @if (activeBuilding(); as b) {
+      <aside class="globe-panel globe-landmark-card" [class.globe-panel--dark]="theme().isDark" [style.borderColor]="roleMeta(b.role).color + '99'" aria-label="Карточка здания OSM">
         <div class="flex items-start justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2">
-            <span class="globe-pin-popup__icon" [style.borderColor]="lm.accentColor" aria-hidden="true">{{ lm.emoji }}</span>
+            <span class="globe-pin-popup__icon" [style.borderColor]="roleMeta(b.role).color" aria-hidden="true">{{ roleMeta(b.role).icon }}</span>
             <div class="min-w-0">
-              <h3 class="truncate text-xs font-extrabold">{{ lm.title }}</h3>
-              <p class="truncate text-[10px] opacity-70">{{ lm.subtitle }}</p>
+              <h3 class="truncate text-xs font-extrabold">{{ b.name || roleMeta(b.role).label }}</h3>
+              <p class="truncate text-[10px] opacity-70">{{ b.addr || roleMeta(b.role).label }}</p>
             </div>
           </div>
-          <button type="button" class="globe-icon-btn shrink-0" (click)="activeLandmark.set(null)" aria-label="Закрыть карточку">✕</button>
+          <button type="button" class="globe-icon-btn shrink-0" (click)="activeBuilding.set(null)" aria-label="Закрыть карточку">✕</button>
         </div>
-        <p class="mt-2 text-[11px] leading-relaxed opacity-85">{{ lm.description }}</p>
-        @if (lm.hours) {
-          <div class="mt-2"><span class="globe-tag">🕒 {{ lm.hours }}</span></div>
-        }
-        @if (lm.fish?.length) {
-          <div class="mt-2 flex flex-wrap gap-1">
-            @for (f of lm.fish; track f) {
-              <span class="globe-tag">🐟 {{ f }}</span>
-            }
-          </div>
-        }
+        <div class="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+          <span class="globe-tag">📐 ~{{ b.area }} м²</span>
+          <span class="globe-tag">🏢 {{ roleMeta(b.role).label }}</span>
+          <span class="globe-tag">🗺️ Реальный контур OSM</span>
+        </div>
         <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-black/10 pt-2 dark:border-white/10">
-          <span class="font-mono text-[10px] opacity-65">{{ activeLandmarkCoords() }}</span>
+          <span class="font-mono text-[10px] opacity-65">{{ activeBuildingCoords() }}</span>
           @if (canPost()) {
-            <button type="button" class="globe-pill is-accent" (click)="createNoteAtLandmark(lm, $event)">📍 Заметка здесь</button>
+            <button type="button" class="globe-pill is-accent" (click)="createNoteAt(b.cy, b.cx, $event)">📍 Заметка здесь</button>
           }
         </div>
       </aside>
     } @else {
-      @if (activeZone(); as zone) {
-        <aside class="globe-panel globe-landmark-card" [class.globe-panel--dark]="theme().isDark" [style.borderColor]="zone.accentColor + '77'" aria-label="Карточка зоны станицы">
+      @if (activeLandmark(); as lm) {
+        <aside class="globe-panel globe-landmark-card" [class.globe-panel--dark]="theme().isDark" [style.borderColor]="lm.accentColor + '88'" aria-label="Карточка места станицы">
           <div class="flex items-start justify-between gap-2">
             <div class="flex min-w-0 items-center gap-2">
-              <span class="globe-pin-popup__icon" [style.borderColor]="zone.accentColor" aria-hidden="true">{{ zone.emoji }}</span>
+              <span class="globe-pin-popup__icon" [style.borderColor]="lm.accentColor" aria-hidden="true">{{ lm.emoji }}</span>
               <div class="min-w-0">
-                <h3 class="truncate text-xs font-extrabold">{{ zone.name }}</h3>
-                <p class="truncate text-[10px] opacity-70">{{ zone.subtitle }}</p>
+                <h3 class="truncate text-xs font-extrabold">{{ lm.title }}</h3>
+                <p class="truncate text-[10px] opacity-70">{{ lm.subtitle }}</p>
               </div>
             </div>
-            <button type="button" class="globe-icon-btn shrink-0" (click)="activeZone.set(null)" aria-label="Закрыть карточку зоны">✕</button>
+            <button type="button" class="globe-icon-btn shrink-0" (click)="activeLandmark.set(null)" aria-label="Закрыть карточку">✕</button>
           </div>
-          <p class="mt-2 text-[11px] leading-relaxed opacity-85">{{ zone.description }}</p>
-          @if (zone.schedule) {
-            <div class="mt-2"><span class="globe-tag">🕒 {{ zone.schedule }}</span></div>
-          }
-          @if (zone.fish?.length) {
+          <p class="mt-2 text-[11px] leading-relaxed opacity-85">{{ lm.description }}</p>
+          @if (lm.fish?.length) {
             <div class="mt-2 flex flex-wrap gap-1">
-              @for (f of zone.fish; track f) {
+              @for (f of lm.fish; track f) {
                 <span class="globe-tag">🐟 {{ f }}</span>
               }
             </div>
           }
+          <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-black/10 pt-2 dark:border-white/10">
+            <span class="font-mono text-[10px] opacity-65">{{ activeLandmarkCoords() }}</span>
+            @if (canPost()) {
+              <button type="button" class="globe-pill is-accent" (click)="createNoteAt(lm.lat, lm.lon, $event)">📍 Заметка здесь</button>
+            }
+          </div>
         </aside>
+      } @else {
+        @if (activeZone(); as zone) {
+          <aside class="globe-panel globe-landmark-card" [class.globe-panel--dark]="theme().isDark" [style.borderColor]="zone.accentColor + '77'" aria-label="Карточка зоны станицы">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="globe-pin-popup__icon" [style.borderColor]="zone.accentColor" aria-hidden="true">{{ zone.emoji }}</span>
+                <div class="min-w-0">
+                  <h3 class="truncate text-xs font-extrabold">{{ zone.name }}</h3>
+                  <p class="truncate text-[10px] opacity-70">{{ zone.subtitle }}</p>
+                </div>
+              </div>
+              <button type="button" class="globe-icon-btn shrink-0" (click)="activeZone.set(null)" aria-label="Закрыть карточку зоны">✕</button>
+            </div>
+            <p class="mt-2 text-[11px] leading-relaxed opacity-85">{{ zone.description }}</p>
+            @if (zone.fish?.length) {
+              <div class="mt-2 flex flex-wrap gap-1">
+                @for (f of zone.fish; track f) {
+                  <span class="globe-tag">🐟 {{ f }}</span>
+                }
+              </div>
+            }
+          </aside>
+        }
       }
     }
   }

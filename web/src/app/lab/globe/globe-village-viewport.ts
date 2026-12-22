@@ -4,10 +4,12 @@ import {
   VillageLandmarkDef,
   VillageZoneDef,
 } from './globe-alexeyevskaya-data';
+import { VillageRealBuilding } from './globe-alexeyevskaya-geometry';
 import { clampNum } from './globe-math.utils';
 import { GlobeArcPair, GlobePinItem } from './globe-notes.utils';
 import { pointInLonLatRing } from './globe-spb-data';
 import { GlobeThemePalette } from './globe-themes';
+import { pointInScreenPoly } from './globe-village-buildings';
 import {
   GlobeVillageRenderer,
   VillageRenderResult,
@@ -30,6 +32,7 @@ export interface VillageViewportSnapshot {
   arcs: readonly GlobeArcPair[];
   activePinId: string | null;
   activeLandmarkId: string | null;
+  activeBuildingId: string | null;
   activeZoneId: string | null;
   activeArchetypeId: string | null;
 }
@@ -38,11 +41,13 @@ export interface VillageViewportCallbacks {
   getSnapshot: () => VillageViewportSnapshot;
   onHoverPin: (payload: { pin: GlobePinItem; x: number; y: number } | null) => void;
   onHoverLandmark: (payload: { landmark: VillageLandmarkDef; x: number; y: number } | null) => void;
+  onHoverBuilding: (payload: { building: VillageRealBuilding; x: number; y: number } | null) => void;
   onHoverZone: (payload: { zone: VillageZoneDef; x: number; y: number } | null) => void;
   onHoverArchetype: (payload: { archetype: VillageArchetypeDef; x: number; y: number } | null) => void;
   onForesterState?: (revealed: boolean) => void;
   onSelectPin: (pin: GlobePinItem) => void;
   onSelectLandmark: (landmark: VillageLandmarkDef) => void;
+  onSelectBuilding: (building: VillageRealBuilding) => void;
   onSelectZone: (zone: VillageZoneDef) => void;
   onSelectArchetype: (archetype: VillageArchetypeDef) => void;
   onActivePinPosition?: (pos: GlobePinAnchorPos | null) => void;
@@ -51,7 +56,7 @@ export interface VillageViewportCallbacks {
   onFps: (fps: number) => void;
 }
 
-/** 60 FPS Canvas2D pan/zoom/hit-test controller for Stanitsa Alexeyevskaya village map outside NgZone. */
+/** 60 FPS Canvas2D pan/zoom/hit-test controller for Stanitsa Alexeyevskaya 2.5D map outside NgZone. */
 export class GlobeVillageViewportController {
   private readonly renderer = new GlobeVillageRenderer();
   private ctx: CanvasRenderingContext2D | null = null;
@@ -65,8 +70,8 @@ export class GlobeVillageViewportController {
   private panY = 0;
   private velX = 0;
   private velY = 0;
-  private zoom = 1;
-  private targetZoom = 1;
+  private zoom = 1.25;
+  private targetZoom = 1.25;
   private flyActive = false;
   private targetPanX = 0;
   private targetPanY = 0;
@@ -79,11 +84,12 @@ export class GlobeVillageViewportController {
 
   private hoveredPinId: string | null = null;
   private hoveredLandmarkId: string | null = null;
+  private hoveredBuildingId: string | null = null;
   private hoveredZoneId: string | null = null;
   private hoveredArchetypeId: string | null = null;
   private foresterRevealed = false;
   private pickHover: { sx: number; sy: number; lat: number; lon: number } | null = null;
-  private lastRender: VillageRenderResult = { pins: [], landmarks: [], archetypes: [] };
+  private lastRender: VillageRenderResult = { pins: [], landmarks: [], archetypes: [], buildings: [] };
   private frameCount = 0;
   private lastFpsUpdate = performance.now();
   private lastCoordsUpdate = 0;
@@ -124,25 +130,26 @@ export class GlobeVillageViewportController {
     if (immediate) {
       this.panX = 0;
       this.panY = 0;
-      this.zoom = 1;
-      this.targetZoom = 1;
+      this.zoom = 1.25;
+      this.targetZoom = 1.25;
       this.flyActive = false;
       return;
     }
     this.targetPanX = 0;
     this.targetPanY = 0;
-    this.targetZoom = 1;
+    this.targetZoom = 1.25;
     this.flyActive = true;
   }
 
-  flyToLatLon(lat: number, lon: number, targetZoom = 2.2): void {
+  flyToLatLon(lat: number, lon: number, targetZoom = 3.0): void {
     const snap = this.callbacks.getSnapshot();
-    const baseProj = computeVillageProjector(this.width, this.height, 0, 0, targetZoom, snap.sidebarOpen);
+    const z = clampNum(targetZoom, 0.75, 8.0);
+    const baseProj = computeVillageProjector(this.width, this.height, 0, 0, z, snap.sidebarOpen);
     const pt = projectVillageLonLat(baseProj, lon, lat);
     const neutral = computeVillageProjector(this.width, this.height, 0, 0, 1, snap.sidebarOpen);
     this.targetPanX = neutral.cx - pt.x;
     this.targetPanY = neutral.cy - pt.y;
-    this.targetZoom = clampNum(targetZoom, 0.75, 5.5);
+    this.targetZoom = z;
     this.flyActive = true;
   }
 
@@ -199,10 +206,9 @@ export class GlobeVillageViewportController {
     const proj = computeVillageProjector(this.width, this.height, this.panX, this.panY, this.zoom, snap.sidebarOpen);
     const geo = screenToVillageLonLat(proj, sx, sy);
 
-    // Reveal stealth Forester whenever cursor is inside a forest zone (or selected zone is forest)
-    const hoveredZone = snap.showZones ? this.findZoneAt(geo.lon, geo.lat) : null;
+    const forestZone = this.findZoneAt(geo.lon, geo.lat);
     const activeZone = ALEX_ZONES.find((z) => z.id === snap.activeZoneId) ?? null;
-    const inForest = hoveredZone?.kind === 'forest' || activeZone?.kind === 'forest';
+    const inForest = forestZone?.kind === 'forest' || activeZone?.kind === 'forest';
     if (inForest !== this.foresterRevealed) {
       this.foresterRevealed = inForest;
       this.callbacks.onForesterState?.(inForest);
@@ -219,10 +225,11 @@ export class GlobeVillageViewportController {
     // 1. Pins
     const hitPin = this.lastRender.pins.find((p) => Math.hypot(p.x - sx, p.y - sy) <= p.radius);
     if (hitPin) {
-      this.setHovered(hitPin.pin.id, null, null, null);
+      this.setHovered(hitPin.pin.id, null, null, null, null);
       this.callbacks.onHoverPin({ pin: hitPin.pin, x: e.clientX, y: e.clientY });
       this.callbacks.onHoverArchetype(null);
       this.callbacks.onHoverLandmark(null);
+      this.callbacks.onHoverBuilding(null);
       this.callbacks.onHoverZone(null);
       this.canvas.style.cursor = 'pointer';
       return;
@@ -231,34 +238,50 @@ export class GlobeVillageViewportController {
     // 2. Archetypes
     const hitArch = this.lastRender.archetypes.find((a) => Math.hypot(a.x - sx, a.y - sy) <= a.radius);
     if (hitArch) {
-      this.setHovered(null, hitArch.archetype.id, null, null);
+      this.setHovered(null, hitArch.archetype.id, null, null, null);
       this.callbacks.onHoverArchetype({ archetype: hitArch.archetype, x: e.clientX, y: e.clientY });
       this.callbacks.onHoverPin(null);
       this.callbacks.onHoverLandmark(null);
+      this.callbacks.onHoverBuilding(null);
       this.callbacks.onHoverZone(null);
       this.canvas.style.cursor = 'pointer';
       return;
     }
 
-    // 3. Landmarks
+    // 3. Verified non-building Landmarks
     const hitLm = this.lastRender.landmarks.find((l) => Math.hypot(l.x - sx, l.y - sy) <= l.radius);
     if (hitLm) {
-      this.setHovered(null, null, hitLm.landmark.id, null);
+      this.setHovered(null, null, hitLm.landmark.id, null, null);
       this.callbacks.onHoverLandmark({ landmark: hitLm.landmark, x: e.clientX, y: e.clientY });
       this.callbacks.onHoverPin(null);
       this.callbacks.onHoverArchetype(null);
+      this.callbacks.onHoverBuilding(null);
       this.callbacks.onHoverZone(null);
       this.canvas.style.cursor = 'pointer';
       return;
     }
 
-    // 4. Interactive Zones
-    if (hoveredZone) {
-      this.setHovered(null, null, null, hoveredZone.id);
-      this.callbacks.onHoverZone({ zone: hoveredZone, x: e.clientX, y: e.clientY });
+    // 4. Real 2.5D OSM Building polygons (south-to-north so front roofs win!)
+    const hitB = this.findBuildingAt(sx, sy);
+    if (hitB) {
+      this.setHovered(null, null, null, hitB.id, null);
+      this.callbacks.onHoverBuilding({ building: hitB, x: e.clientX, y: e.clientY });
       this.callbacks.onHoverPin(null);
       this.callbacks.onHoverArchetype(null);
       this.callbacks.onHoverLandmark(null);
+      this.callbacks.onHoverZone(null);
+      this.canvas.style.cursor = 'pointer';
+      return;
+    }
+
+    // 5. Interactive Zones (only when zone layer is active)
+    if (snap.showZones && forestZone) {
+      this.setHovered(null, null, null, null, forestZone.id);
+      this.callbacks.onHoverZone({ zone: forestZone, x: e.clientX, y: e.clientY });
+      this.callbacks.onHoverPin(null);
+      this.callbacks.onHoverArchetype(null);
+      this.callbacks.onHoverLandmark(null);
+      this.callbacks.onHoverBuilding(null);
       this.canvas.style.cursor = 'pointer';
       return;
     }
@@ -302,19 +325,22 @@ export class GlobeVillageViewportController {
       this.callbacks.onSelectLandmark(hitLm.landmark);
       return;
     }
+    const hitB = this.findBuildingAt(sx, sy);
+    if (hitB) {
+      this.callbacks.onSelectBuilding(hitB);
+      return;
+    }
     if (snap.showZones) {
       const zone = this.findZoneAt(geo.lon, geo.lat);
-      if (zone) {
-        this.callbacks.onSelectZone(zone);
-      }
+      if (zone) this.callbacks.onSelectZone(zone);
     }
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     this.flyActive = false;
-    const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    const nextZoom = clampNum(this.targetZoom * factor, 0.75, 5.5);
+    const factor = e.deltaY < 0 ? 1.16 : 0.86;
+    const nextZoom = clampNum(this.targetZoom * factor, 0.75, 8.0);
     const ratio = nextZoom / this.targetZoom;
     const rect = this.canvas.getBoundingClientRect();
     const snap = this.callbacks.getSnapshot();
@@ -376,6 +402,8 @@ export class GlobeVillageViewportController {
       hoveredPinId: this.hoveredPinId,
       activeLandmarkId: snap.activeLandmarkId,
       hoveredLandmarkId: this.hoveredLandmarkId,
+      activeBuildingId: snap.activeBuildingId,
+      hoveredBuildingId: this.hoveredBuildingId,
       activeZoneId: snap.activeZoneId,
       hoveredZoneId: this.hoveredZoneId,
       activeArchetypeId: snap.activeArchetypeId,
@@ -404,6 +432,16 @@ export class GlobeVillageViewportController {
       this.callbacks.onFps(fps);
     }
   };
+
+  private findBuildingAt(sx: number, sy: number): VillageRealBuilding | null {
+    const list = this.lastRender.buildings;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (pointInScreenPoly(sx, sy, list[i].rooftop)) {
+        return list[i].building;
+      }
+    }
+    return null;
+  }
 
   private emitActivePinAnchor(activePinId: string | null): void {
     if (!activePinId) {
@@ -438,20 +476,23 @@ export class GlobeVillageViewportController {
     pinId: string | null,
     archId: string | null,
     lmId: string | null,
+    bId: string | null,
     zoneId: string | null,
   ): void {
     this.hoveredPinId = pinId;
     this.hoveredArchetypeId = archId;
     this.hoveredLandmarkId = lmId;
+    this.hoveredBuildingId = bId;
     this.hoveredZoneId = zoneId;
   }
 
   private clearHover(): void {
-    if (this.hoveredPinId || this.hoveredArchetypeId || this.hoveredLandmarkId || this.hoveredZoneId) {
-      this.setHovered(null, null, null, null);
+    if (this.hoveredPinId || this.hoveredArchetypeId || this.hoveredLandmarkId || this.hoveredBuildingId || this.hoveredZoneId) {
+      this.setHovered(null, null, null, null, null);
       this.callbacks.onHoverPin(null);
       this.callbacks.onHoverArchetype(null);
       this.callbacks.onHoverLandmark(null);
+      this.callbacks.onHoverBuilding(null);
       this.callbacks.onHoverZone(null);
     }
   }
