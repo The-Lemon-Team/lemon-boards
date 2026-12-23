@@ -155,6 +155,7 @@ Runtime-схема — `server/src/database/boards.schema.ts` (идемпоте�
 автор (`author_profile_id/name`), контент, `status_emoji`, `accent_color`, `has_pin`,
 `is_pinned` + `pinned_at`, `is_favorite` + `favorited_at`, `is_pinned_to_hero`,
 ответ (`reply_to_note_id/author_name/text_snippet`), снимки погоды и момента мира (`weather`, `world_moment`),
+геокоординаты для Глобуса (`geo JSONB`: `{ lat, lon, label?, country? }`),
 `tags[]`, ссылка (`link_title/url`), `media JSONB`, `todo_items JSONB`, `event_at` (дата события для `CALENDAR`),
 `seasons_note_id/synced_at`, `timelines_note_id/synced_at`,
 `source_note_id/synced_at/payload`, `hidden_at`, `deleted_at` (soft-delete).
@@ -275,9 +276,10 @@ Swagger: `http://localhost:3060/api/docs`.
   страница доски не скроллится. `BoardCanvas` рендерит карту в масштабе **1:1** без
   `fitScale`/zoom; `.board-scale` только панорамируется. Сцена вынесена в
   `.board-backdrop` и не участвует в transform слоя сообщений.
-- **Пять режимов просмотра (`BoardViewMode`):**
+- **Режимы просмотра (`BoardViewMode`):**
   `board` (`SIMPLE`) | `feed` (`VERTICAL_TIMELINE`) | `horizontal` (`HORIZONTAL_TIMELINE`) |
-  `diary` (`DIARY`) | `desktop` (`DESKTOP`), синхронизируются с `board.boardMode` и `localStorage`.
+  `diary` (`DIARY`) | `desktop` (`DESKTOP`) | `quests` (`QUESTS`) | `globe` (`GLOBE`),
+  синхронизируются с `board.boardMode` и `localStorage`.
   - **Простая (`board` / `BoardCanvas`):** стеклянный 4-колоночный контейнер `.board-frame`
     (мысли/заметки, задачи, идеи/кластеры, медиа/события) поверх 1:1 холста, drag между
     колонками, компактные пузырь-карточки, инспект-модал (`⤢`) и кнопка «Выровнять».
@@ -289,6 +291,10 @@ Swagger: `http://localhost:3060/api/docs`.
   - **Рабочий стол (`desktop` / `BoardDesktopView`):** интерактивные виджеты
     (`ALL_NOTES_STACK`, `FILTER_STACK`, `MEDIA_GALLERY`, `WEATHER_SATELLITE`), режим скрытия
     свободных заметок (`hideDesktopNotes`) и возврат карточки в стопку.
+  - **Глобус (`globe` / `BoardGlobeView`):** Canvas2D 3D-глобус вне `NgZone` для заметок с
+    `geo` (`NoteGeoLocation`), с поддержкой 4 стилей карты, подсветки стран, 3D-дуг связей и
+    маршрутов, хронологии по датам, постановки/переноса/снятия меток кликом по сфере и
+    встроенного гео-пикера (`NoteGeoPickerComponent`). Подгружается лениво через `@defer`.
 - **Глобальные пресеты фильтров:** `BoardFilterPresetsBar` поверх всех режимов сохраняет
   пользовательские выборки в `board.filterPresets`.
 - **Оптимизация бандла:** `BoardWorkspacePage` делегирует сцену (`BoardWorkspaceStage`),
