@@ -13,6 +13,7 @@
       [initialTags]="composerPrefill().tags"
       [initialTodoText]="composerPrefill().todoText"
       [initialEventAt]="composerPrefill().eventAt"
+      [initialGeo]="composerPrefill().geo ?? null"
       [replyToNote]="replyingNote()"
       (actorIdChange)="actorIdChange.emit($event)"
       (create)="createNote.emit($event)"

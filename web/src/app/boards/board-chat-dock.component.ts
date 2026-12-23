@@ -67,7 +67,11 @@ export class BoardChatDockComponent {
             ? 'Дневник'
             : active === 'desktop' || (!active && board.boardMode === 'DESKTOP')
               ? 'Рабочий стол'
-              : 'Простая';
+              : active === 'quests' || (!active && board.boardMode === 'QUESTS')
+                ? 'Квесты'
+                : active === 'globe' || (!active && board.boardMode === 'GLOBE')
+                  ? 'Глобус'
+                  : 'Простая';
     return spaceMode;
   });
 

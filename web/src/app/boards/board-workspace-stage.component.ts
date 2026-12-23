@@ -23,6 +23,11 @@ import { BoardDesktopViewComponent } from './board-desktop-view.component';
 import { StackCreateNoteRequest, StackFolderOpenRequest } from './board-desktop-widget.component';
 import { BoardAttachmentUploadEvent } from './board-files-widget.component';
 import { BoardQuestsViewComponent } from '../quests/board-quests-view.component';
+import {
+  BoardGlobeViewComponent,
+  GlobeAssignGeoRequest,
+  GlobeCreateNoteRequest,
+} from '../globe/board-globe-view.component';
 import { BoardFeedViewComponent } from './board-feed-view.component';
 import { BoardHorizontalTimelineComponent, HorizontalAddRequest, TimelineInspectRequest } from './board-horizontal-timeline.component';
 import { CollectionPullPromptRequest } from './collection-pull-prompt-modal.component';
@@ -39,6 +44,7 @@ import { TimelineBoardViewComponent } from './timeline-board-view.component';
     TimelineBoardViewComponent,
     BoardDesktopViewComponent,
     BoardQuestsViewComponent,
+    BoardGlobeViewComponent,
     BoardCelestialOrbComponent,
     BoardSceneryComponent,
   ],
@@ -48,6 +54,7 @@ import { TimelineBoardViewComponent } from './timeline-board-view.component';
 export class BoardWorkspaceStageComponent {
   private readonly canvas = viewChild<{ resetView(): void; centerOnNote(note: BoardNoteView): void }>('canvasRef');
   private readonly timelineView = viewChild<{ focusTopQuickAdd(): void }>('timelineRef');
+  private readonly globeView = viewChild<{ flyToNote(note: BoardNoteView): void }>('globeRef');
 
   readonly board = input.required<BoardView>();
   readonly viewMode = input.required<BoardViewMode>();
@@ -136,6 +143,8 @@ export class BoardWorkspaceStageComponent {
   readonly uploadBoardFiles = output<BoardAttachmentUploadEvent>();
   readonly updateBoardAttachment = output<{ id: string; patch: UpdateBoardAttachmentInput }>();
   readonly removeBoardAttachment = output<string>();
+  readonly globeCreateNote = output<GlobeCreateNoteRequest>();
+  readonly globeAssignGeo = output<GlobeAssignGeoRequest>();
 
   resetBoardView(): void {
     this.canvas()?.resetView();
@@ -147,5 +156,9 @@ export class BoardWorkspaceStageComponent {
 
   focusDiaryQuickAdd(): void {
     this.timelineView()?.focusTopQuickAdd();
+  }
+
+  flyGlobeToNote(note: BoardNoteView): void {
+    this.globeView()?.flyToNote(note);
   }
 }

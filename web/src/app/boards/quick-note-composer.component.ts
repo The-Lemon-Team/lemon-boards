@@ -22,6 +22,7 @@ import {
   CreateNoteInput,
   CreateNoteMediaInput,
   NOTE_ACCENT_TOKENS,
+  NoteGeoLocation,
   NoteStyle,
   SimpleBoardTab,
   normalizeTags,
@@ -37,6 +38,7 @@ import {
 } from '../core/clipboard-media.utils';
 import { ToastService } from '../core/toast.service';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
+import { NoteGeoPickerComponent } from '../globe/note-geo-picker.component';
 
 export interface ComposerPoint {
   x: number;
@@ -55,7 +57,7 @@ export interface QuickNoteSubmitEvent {
 @Component({
   selector: 'app-quick-note-composer',
   standalone: true,
-  imports: [ActorAvatarComponent, CloudThemedSelectComponent],
+  imports: [ActorAvatarComponent, CloudThemedSelectComponent, NoteGeoPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quick-note-composer.component.html',
   host: {
@@ -80,6 +82,7 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly initialTags = input('');
   readonly initialTodoText = input('');
   readonly initialEventAt = input<string | null>(null);
+  readonly initialGeo = input<NoteGeoLocation | null>(null);
   readonly replyToNote = input<BoardNoteView | null>(null);
 
   readonly create = output<QuickNoteSubmitEvent>();
@@ -92,6 +95,7 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly tagsText = signal('');
   readonly todoText = signal('');
   readonly eventAt = signal<string | null>(null);
+  readonly geo = signal<NoteGeoLocation | null>(null);
   readonly dateKey = signal('');
   readonly time = signal('');
   readonly linkTitle = signal('');
@@ -100,6 +104,7 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly favorite = signal(false);
   readonly showTodos = signal(false);
   readonly showLink = signal(false);
+  readonly showGeo = signal(false);
   readonly uploading = signal(false);
   readonly media = signal<CreateNoteMediaInput[]>([]);
   readonly targetSimpleBoardIds = signal<string[]>([]);
@@ -113,8 +118,22 @@ export class QuickNoteComposerComponent implements OnInit {
   readonly selectedActor = computed<BoardActor | null>(
     () => this.actors().find((actor) => actor.id === this.actorId()) ?? this.actors()[0] ?? null,
   );
-  readonly flipX = computed(() => this.point().clientX + 380 > window.innerWidth);
-  readonly flipY = computed(() => this.point().clientY + 400 > window.innerHeight);
+  readonly flipX = computed(() => this.point().clientX + 360 > window.innerWidth);
+  readonly flipY = computed(() => this.point().clientY + (this.showGeo() ? 520 : 400) > window.innerHeight);
+  readonly clampedLeft = computed(() => {
+    const raw = this.point().clientX;
+    const w = 340;
+    return this.flipX()
+      ? Math.max(w + 16, Math.min(window.innerWidth - 12, raw))
+      : Math.max(12, Math.min(window.innerWidth - w - 12, raw));
+  });
+  readonly clampedTop = computed(() => {
+    const raw = this.point().clientY;
+    const estH = Math.min(this.showGeo() ? 520 : 400, window.innerHeight - 92);
+    return this.flipY()
+      ? Math.max(estH + 74, Math.min(window.innerHeight - 12, raw))
+      : Math.max(74, Math.min(window.innerHeight - estH - 12, raw));
+  });
   readonly canSubmit = computed(
     () =>
       !this.busy() &&
@@ -138,6 +157,10 @@ export class QuickNoteComposerComponent implements OnInit {
     if (this.initialTodoText()) this.todoText.set(this.initialTodoText());
     if (this.initialStyle() === 'TODO') this.showTodos.set(true);
     if (this.initialEventAt()) this.eventAt.set(this.initialEventAt());
+    if (this.initialGeo()) {
+      this.geo.set(this.initialGeo());
+      this.showGeo.set(true);
+    }
     if (this.initialStyle() === 'CALENDAR' && !this.eventAt()) {
       this.eventAt.set(new Date().toISOString());
     }
@@ -259,6 +282,7 @@ export class QuickNoteComposerComponent implements OnInit {
       linkTitle: this.linkTitle().trim() || undefined,
       linkUrl: this.linkUrl().trim() || undefined,
       eventAt: this.style() === 'CALENDAR' ? this.eventAt() : null,
+      geo: this.geo(),
       hasPin: true,
     };
     this.create.emit({ input, pinToSimpleBoardIds: this.targetSimpleBoardIds() });

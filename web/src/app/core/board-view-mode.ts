@@ -1,7 +1,7 @@
 import { BoardMode } from '@lemon/boards-sdk';
 
 /** Presentation modes of a unified Lemon Board workspace. */
-export type BoardViewMode = 'board' | 'feed' | 'horizontal' | 'diary' | 'desktop' | 'quests';
+export type BoardViewMode = 'board' | 'feed' | 'horizontal' | 'diary' | 'desktop' | 'quests' | 'globe';
 
 export interface BoardViewModeMeta {
   id: BoardViewMode;
@@ -54,6 +54,13 @@ export const BOARD_VIEW_MODES: readonly BoardViewModeMeta[] = [
     icon: '🎯',
     hint: 'Ежедневная рутина, живой чеклист (Predictor 1..11) и трекер привычек с мягким стриком',
   },
+  {
+    id: 'globe',
+    boardMode: 'GLOBE',
+    label: 'Глобус',
+    icon: '🌍',
+    hint: 'Интерактивный 3D-глобус для заметок с геокоординатами и маршрутов по миру',
+  },
 ];
 
 const STORAGE_KEY_PREFIX = 'lemon-boards:view-mode:';
@@ -65,7 +72,8 @@ export function isBoardViewMode(value: string | null | undefined): value is Boar
     value === 'horizontal' ||
     value === 'diary' ||
     value === 'desktop' ||
-    value === 'quests'
+    value === 'quests' ||
+    value === 'globe'
   );
 }
 
@@ -75,6 +83,7 @@ function boardModeToViewMode(mode?: BoardMode | null, fallbackKind?: string | nu
   if (mode === 'DIARY') return 'diary';
   if (mode === 'DESKTOP') return 'desktop';
   if (mode === 'QUESTS') return 'quests';
+  if (mode === 'GLOBE') return 'globe';
   if (fallbackKind === 'TIMELINE') return 'diary';
   return 'board';
 }

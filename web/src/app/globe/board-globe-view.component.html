@@ -1,0 +1,154 @@
+<div
+  class="globe-stage"
+  [class.globe-stage--dark]="activeTheme().isDark"
+  [class.globe-stage--sidebar]="sidebarOpen()"
+  [class.globe-stage--chronicle]="chronicle.open() && chroniclePins().length >= 2"
+>
+  <canvas #globeCanvas class="globe-stage__canvas"></canvas>
+
+  <!-- Floating Controls Bar -->
+  <div class="globe-toolbar" [class.globe-panel--dark]="activeTheme().isDark">
+    <span class="globe-badge" title="Просмотр заметок с координатами на 3D-глобусе">🌍 Глобус</span>
+
+    <div class="globe-seg" role="group" aria-label="Стиль карты">
+      @for (t of themes; track t.id) {
+        <button
+          type="button"
+          class="globe-pill"
+          [class.is-active]="themeId() === t.id"
+          [title]="t.label"
+          (click)="setTheme(t.id)"
+        >
+          <span aria-hidden="true">{{ t.icon }}</span>
+          <span class="hidden lg:inline">{{ t.label }}</span>
+        </button>
+      }
+    </div>
+
+    <button type="button" class="globe-pill" [class.is-active]="showCountries()" (click)="showCountries.set(!showCountries())" title="Выделение и границы стран">
+      🗺️ <span class="hidden xl:inline">Страны</span>
+    </button>
+    <button type="button" class="globe-pill" [class.is-active]="showClouds()" (click)="showClouds.set(!showClouds())" title="Облака">
+      ☁️ <span class="hidden xl:inline">Облака</span>
+    </button>
+    <button type="button" class="globe-pill" [class.is-active]="autoRotate()" (click)="autoRotate.set(!autoRotate())" title="Автовращение">
+      🔄 <span class="hidden xl:inline">{{ autoRotate() ? 'Вращение' : 'Пауза' }}</span>
+    </button>
+
+    <button type="button" class="globe-pill" [class.is-active]="arcsMode() !== 'off'" (click)="cycleArcsMode()" title="Режим дуг: связи / маршрут / выкл">
+      ✈️ {{ arcsMode() === 'links' ? 'Связи' : arcsMode() === 'route' ? 'Маршрут' : 'Выкл' }}
+    </button>
+
+    @if (chroniclePins().length >= 2) {
+      <button type="button" class="globe-pill" [class.is-active]="chronicle.open()" (click)="toggleChronicle()" title="Лента-хронология заметок по всему миру">
+        🎞️ <span class="hidden xl:inline">Хронология</span>
+      </button>
+    }
+
+    @if (canPost()) {
+      <button type="button" class="globe-pill" [class.is-accent]="dropCreateMode()" (click)="toggleDropCreate()" title="Кликните на карту, чтобы создать заметку с координатами">
+        📍 {{ dropCreateMode() ? 'Клик на карту' : 'Точка' }}
+      </button>
+    }
+
+    <button type="button" class="globe-pill" (click)="resetView()" title="Сбросить камеру">🎯</button>
+
+    <button type="button" class="globe-pill" [class.is-active]="sidebarOpen()" (click)="sidebarOpen.set(!sidebarOpen())" title="Список заметок">
+      📋 {{ placedPins().length }}
+    </button>
+  </div>
+
+  <!-- Active pick-mode banner -->
+  @if (isPickMode()) {
+    <div class="globe-pick-banner">
+      @if (assigningNote(); as target) {
+        <span>📍 Кликните по глобусу, чтобы привязать «{{ target.title || target.actorName }}»</span>
+      } @else {
+        <span>📍 Кликните в любую точку Земли, чтобы создать заметку с координатами</span>
+      }
+      <button type="button" class="globe-pill" (click)="cancelPickMode()">Отмена</button>
+    </div>
+  }
+
+  <!-- Left collapsible sidebar -->
+  @if (sidebarOpen()) {
+    <app-globe-sidebar
+      [pins]="placedPins()"
+      [unplacedNotes]="unplacedNotes()"
+      [activePinId]="activePinId()"
+      [assigningNoteId]="assigningNote()?.id ?? null"
+      [canPost]="canPost()"
+      [isDark]="activeTheme().isDark"
+      (selectPin)="selectPin($event)"
+      (startAssign)="startAssigning($event)"
+      (cancelAssign)="cancelPickMode()"
+      (startCreateOnGlobe)="toggleDropCreate()"
+      (closeSidebar)="sidebarOpen.set(false)"
+    />
+  }
+
+  <!-- Pin-anchored popup right next to the selected pin -->
+  @if (selectedPin(); as active) {
+    <div #pinPopup class="globe-pin-popup-anchor" data-side="right">
+      <app-globe-note-detail
+        [pin]="active"
+        [totalPins]="placedPins().length"
+        [canPost]="canPost()"
+        [isDark]="activeTheme().isDark"
+        (prev)="stepPin(-1)"
+        (next)="stepPin(1)"
+        (closed)="activePinId.set(null)"
+        (inspectNote)="inspectNote.emit($event)"
+        (editNote)="editNote.emit($event)"
+        (relocateNote)="startAssigning($event)"
+        (removeGeo)="clearNoteGeo($event)"
+      />
+    </div>
+  }
+
+  <!-- World Chronicle Timeline Player -->
+  @if (chronicle.open() && chroniclePins().length >= 2) {
+    <app-globe-chronicle-bar
+      [pins]="chroniclePins()"
+      [months]="chronicleMonths()"
+      [currentIndex]="chronicle.index()"
+      [playing]="chronicle.playing()"
+      [speed]="chronicle.speed()"
+      [progressive]="chronicle.progressive()"
+      [isDark]="activeTheme().isDark"
+      (togglePlay)="toggleChroniclePlay()"
+      (step)="chronicle.step($event)"
+      (seekIndex)="chronicle.seek($event)"
+      (cycleSpeed)="chronicle.cycleSpeed()"
+      (toggleProgressive)="chronicle.toggleProgressive()"
+    />
+  }
+
+  <!-- Lightweight hover tooltip -->
+  @if (hoveredTooltip(); as tip) {
+    <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="tip.x" [style.top.px]="tip.y - 18">
+      <div class="flex items-center gap-1.5 text-[10px] font-bold">
+        <span>{{ tip.pin.emoji }}</span>
+        <span class="truncate">{{ tip.pin.placeLabel }}</span>
+      </div>
+      <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug opacity-90">{{ tip.pin.title }}</p>
+    </div>
+  } @else {
+    @if (hoveredCountry(); as ctip) {
+      <div class="globe-tooltip" [class.globe-panel--dark]="activeTheme().isDark" [style.left.px]="ctip.x" [style.top.px]="ctip.y - 14">
+        <div class="flex items-center gap-1.5 text-[11px] font-bold">
+          <span>{{ ctip.country.flag }}</span>
+          <span>{{ ctip.country.name }}</span>
+          @if (ctip.notesCount > 0) {
+            <span class="globe-chip-mini">{{ ctip.notesCount }}</span>
+          }
+        </div>
+      </div>
+    }
+  }
+
+  <div class="globe-panel globe-coords-pill" [class.globe-panel--dark]="activeTheme().isDark" title="Координаты центра камеры глобуса">
+    <span aria-hidden="true">🧭</span>
+    <span class="font-mono">{{ cameraGeoLabel() }}</span>
+  </div>
+</div>

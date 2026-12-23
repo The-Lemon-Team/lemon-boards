@@ -1,5 +1,5 @@
 import { effect, WritableSignal } from '@angular/core';
-import { BoardNoteView, BoardView, CreateNoteInput, CreateNoteMediaInput, NoteStyle, normalizeTags } from '@lemon/boards-sdk';
+import { BoardNoteView, BoardView, CreateNoteInput, CreateNoteMediaInput, NoteGeoLocation, NoteStyle, normalizeTags } from '@lemon/boards-sdk';
 import { ChatSendEvent } from '@lemon/universe-ui';
 import { BoardMacroKind } from '../boards/board-macro-dock.component';
 import { ComposerPoint } from '../boards/quick-note-composer.component';
@@ -14,6 +14,7 @@ export interface ComposerPrefill {
   tags: string;
   todoText: string;
   eventAt: string | null;
+  geo?: NoteGeoLocation | null;
 }
 
 export interface InspectModalPayload {
