@@ -265,3 +265,44 @@ test('boards_update_board forwards boardMode and board metadata fields', async (
   assert.equal(patch.defaultActorId, 'actor-ansy');
   assert.equal(patch.towerElement, 'FIRE');
 });
+
+test('MCP tools forward GLOBE boardMode and validate/clear note geo coordinates', async () => {
+  const { executor, calls } = createExecutorHarness();
+
+  await executor.executeTool(
+    'boards_update_board',
+    { slug: 'world-map', boardMode: 'GLOBE' },
+    MCP_IDENTITY,
+  );
+  await executor.executeTool(
+    'boards_post_note',
+    {
+      slug: 'world-map',
+      text: 'Точка в Токио',
+      geo: { lat: 35.6762, lon: 139.6503, label: 'Токио', country: 'Япония' },
+    },
+    MCP_IDENTITY,
+  );
+  await executor.executeTool(
+    'boards_patch_note',
+    { noteId: 'note-geo-1', geo: null },
+    MCP_IDENTITY,
+  );
+
+  assert.equal(calls.length, 3);
+  assert.equal((calls[0].args[1] as UpdateBoardInput).boardMode, 'GLOBE');
+  const created = calls[1].args[1] as CreateNoteInput;
+  assert.deepEqual(created.geo, { lat: 35.6762, lon: 139.6503, label: 'Токио', country: 'Япония' });
+  const cleared = calls[2].args[1] as UpdateNoteInput;
+  assert.equal(cleared.geo, null);
+
+  await assert.rejects(
+    () =>
+      executor.executeTool(
+        'boards_post_note',
+        { slug: 'world-map', text: 'Неверные координаты', geo: { lat: 120, lon: 30 } },
+        MCP_IDENTITY,
+      ),
+    /lat \(-90\.\.90\)/,
+  );
+});

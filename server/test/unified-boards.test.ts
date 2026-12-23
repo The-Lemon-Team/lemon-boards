@@ -250,4 +250,38 @@ test('unified modes: SIMPLE, VERTICAL_TIMELINE, and HORIZONTAL_TIMELINE support 
   )) as { note: { id: string }; anchorNote: { id: string } };
   assert.ok(summary.note.id);
   assert.ok(summary.anchorNote.id);
+
+  // GLOBE board mode + explicit geo, inline @geo(...), relocate, and clear
+  const globeBoard = await boards.updateBoard(SIMPLE_SLUG, { boardMode: 'GLOBE' }, OWNER);
+  assert.equal(globeBoard.boardMode, 'GLOBE');
+
+  const geoNote = await notes.createNote(
+    SIMPLE_SLUG,
+    {
+      title: 'Встреча в Москве',
+      content: 'Точка на глобусе',
+      geo: { lat: 55.7558, lon: 37.6173, label: 'Москва', country: 'Россия' },
+    },
+    OWNER,
+    { skipSeasonsSync: true },
+  );
+  assert.deepEqual(geoNote.geo, { lat: 55.7558, lon: 37.6173, label: 'Москва', country: 'Россия' });
+
+  const inlineGeoNote = await notes.createNote(
+    SIMPLE_SLUG,
+    { content: 'Перелёт @geo(35.6762, 139.6503, Токио) осенью' },
+    OWNER,
+    { skipSeasonsSync: true },
+  );
+  assert.deepEqual(inlineGeoNote.geo, { lat: 35.6762, lon: 139.6503, label: 'Токио', country: null });
+
+  const relocated = await notes.updateNote(
+    geoNote.id,
+    { geo: { lat: 48.8566, lon: 2.3522, label: 'Париж', country: 'Франция' } },
+    OWNER,
+  );
+  assert.deepEqual(relocated.geo, { lat: 48.8566, lon: 2.3522, label: 'Париж', country: 'Франция' });
+
+  const clearedGeo = await notes.updateNote(geoNote.id, { geo: null }, OWNER);
+  assert.equal(clearedGeo.geo, null);
 });
