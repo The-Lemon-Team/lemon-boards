@@ -10,6 +10,12 @@ COPY lemon-themes/package.json ./lemon-themes/
 COPY lemon-themes/dist ./lemon-themes/dist
 COPY lemon-universal/packages/universe-ui/package.json ./lemon-universal/packages/universe-ui/
 COPY lemon-universal/packages/universe-ui/src ./lemon-universal/packages/universe-ui/src
+COPY lemon-globus/packages/globus-contracts/package.json ./lemon-globus/packages/globus-contracts/
+COPY lemon-globus/packages/globus-contracts/src ./lemon-globus/packages/globus-contracts/src
+COPY lemon-globus/packages/globus-core/package.json ./lemon-globus/packages/globus-core/
+COPY lemon-globus/packages/globus-core/src ./lemon-globus/packages/globus-core/src
+COPY lemon-globus/packages/globus-angular/package.json ./lemon-globus/packages/globus-angular/
+COPY lemon-globus/packages/globus-angular/src ./lemon-globus/packages/globus-angular/src
 
 COPY lemon-boards/web/package.json lemon-boards/web/angular.json lemon-boards/web/tsconfig.json lemon-boards/web/tsconfig.app.json lemon-boards/web/tailwind.config.js ./lemon-boards/web/
 
