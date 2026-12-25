@@ -6,6 +6,7 @@ module.exports = {
   content: [
     './src/**/*.{html,ts}',
     '../../lemon-universal/packages/universe-ui/src/**/*.{html,ts}',
+    '../../lemon-globus/packages/globus-angular/src/**/*.{html,ts}',
   ],
   theme: {
     extend: {

@@ -20,7 +20,7 @@ import { extractImageFilesFromClipboard, uploadMediaBatch } from '../core/clipbo
 import { ModalOverlayDirective } from '../core/modal-overlay.directive';
 import { ToastService } from '../core/toast.service';
 import { CloudThemedSelectComponent } from '@lemon/universe-ui';
-import { NoteGeoPickerComponent } from '../globe/note-geo-picker.component';
+import { GlobusGeoPickerComponent } from '@lemon/globus-angular';
 
 interface TodoRow {
   key: number;
@@ -33,7 +33,7 @@ interface TodoRow {
 @Component({
   selector: 'app-note-edit-modal',
   standalone: true,
-  imports: [ModalOverlayDirective, CloudThemedSelectComponent, NoteGeoPickerComponent],
+  imports: [ModalOverlayDirective, CloudThemedSelectComponent, GlobusGeoPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './note-edit-modal.component.html',
 })

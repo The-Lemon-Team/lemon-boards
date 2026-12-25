@@ -1,6 +1,6 @@
 @import '@lemon/themes/tokens.css';
 @import '@lemon/themes/surfaces.css';
-@import './app/globe/globe-view.css';
+@import '../../../lemon-globus/packages/globus-angular/src/styles/globus.css';
 
 @tailwind base;
 @tailwind components;

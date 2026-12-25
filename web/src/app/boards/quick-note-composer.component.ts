@@ -38,7 +38,7 @@ import {
 } from '../core/clipboard-media.utils';
 import { ToastService } from '../core/toast.service';
 import { ActorAvatarComponent } from '../shared/actor-avatar.component';
-import { NoteGeoPickerComponent } from '../globe/note-geo-picker.component';
+import { GlobusGeoPickerComponent } from '@lemon/globus-angular';
 
 export interface ComposerPoint {
   x: number;
@@ -57,7 +57,7 @@ export interface QuickNoteSubmitEvent {
 @Component({
   selector: 'app-quick-note-composer',
   standalone: true,
-  imports: [ActorAvatarComponent, CloudThemedSelectComponent, NoteGeoPickerComponent],
+  imports: [ActorAvatarComponent, CloudThemedSelectComponent, GlobusGeoPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quick-note-composer.component.html',
   host: {

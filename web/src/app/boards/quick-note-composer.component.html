@@ -236,7 +236,7 @@
 
     @if (showGeo()) {
       <div class="mt-1.5 rounded-xl border border-black/10 bg-black/[0.02] p-1.5">
-        <app-note-geo-picker [geo]="geo()" [compact]="true" (geoChange)="geo.set($event)" />
+        <lemon-geo-picker [geo]="geo()" [compact]="true" (geoChange)="geo.set($event)" />
       </div>
     }
 
