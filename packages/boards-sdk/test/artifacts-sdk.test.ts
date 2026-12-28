@@ -6,6 +6,9 @@ import {
   composeSyzygyPrism,
   computeArtifactEntropy,
   createLivingArtifact,
+  evaluateAntipodeConsolidation,
+  evaluateHermesArtifactAuction,
+  HERO_STYLE_POLARITIES,
   harvestSubArtifact,
   markArtifactAsMonument,
   synthesizeMetaArtifact,
@@ -166,4 +169,58 @@ test('Syzygy Cross-Prism equips unisex hero wearables (Easy in Arni hat/coat <=>
   assert.equal(arniViaEasy.prismStyleName, 'Архитектор-первопроходец');
   assert.match(arniViaEasy.equippedWearable, /Кибер-рука Изи/i);
   assert.notEqual(easyViaArni.syzygyHash, arniViaEasy.syzygyHash);
+});
+
+test('GEN-71 Alchemy Constellation polarities and Alexey x Nick 2x2 Diagonal Antipode Law', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-alexey']?.lightSide.name, 'Шуточный монах полёта');
+  assert.equal(HERO_STYLE_POLARITIES['actor-starleader']?.lightSide.name, 'Алхимик тёплых аур');
+  assert.equal(HERO_STYLE_POLARITIES['actor-starleader']?.darkSide.name, 'Растворяющийся капитан');
+  assert.equal(HERO_STYLE_POLARITIES['actor-yunosha']?.darkSide.name, 'Невидимка за Тёмным Буддой');
+  assert.equal(HERO_STYLE_POLARITIES['actor-buddha']?.darkSide.name, 'Монах под гнётом веселья');
+
+  const hiddenEngine = evaluateAntipodeConsolidation('LIGHT', 'DARK');
+  assert.equal(hiddenEngine.consolidated, true);
+  assert.equal(hiddenEngine.mode, 'HIDDEN_ENGINE');
+
+  const chaotic = evaluateAntipodeConsolidation('DARK', 'LIGHT');
+  assert.equal(chaotic.consolidated, true);
+  assert.equal(chaotic.mode, 'CHAOTIC_BREAKDOWN');
+
+  assert.equal(evaluateAntipodeConsolidation('LIGHT', 'LIGHT').consolidated, false);
+  assert.equal(evaluateAntipodeConsolidation('DARK', 'DARK').consolidated, false);
+});
+
+test('GEN-71 Hermes 4D polarities, stale-artifact auction, and BanHammer Overkill alert', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-hermes']?.lightSide.name, 'Юный вестник реликвий');
+  assert.equal(HERO_STYLE_POLARITIES['actor-hermes']?.darkSide.name, '4D-Ревизор с БанХаммером');
+
+  const art = createLivingArtifact({
+    boardId: 'board-lemon-universe',
+    collectionId: 'col-2026',
+    projectSlug: 'proxy-working',
+    title: 'Реликвия Proxy-Working & Флаги',
+    lore: 'Старый козырь Миллиардера.',
+    significance: 'Торг Гермеса для программистов.',
+    originActorId: 'actor-hades',
+    originPolarity: 'LIGHT',
+    originDate: '2026-12-20T10:00:00.000Z',
+  });
+
+  const active = evaluateHermesArtifactAuction(art, '2026-12-21T10:00:00.000Z', 3);
+  assert.equal(active.verdict, 'RELIC_TRANSMUTATION_READY');
+
+  const stale = evaluateHermesArtifactAuction(art, '2026-12-26T10:00:00.000Z', 3);
+  assert.equal(stale.verdict, 'FOR_SALE_BY_HERMES');
+
+  const overkilled = applyArtifactTouch(art, {
+    actorId: 'actor-hermes',
+    polarity: 'DARK',
+    touchKind: 'COUNTER_IMPULSE',
+    reaction: '🔨',
+    comment: 'Глобальный бан прокси — срочная переквалификация идеи!',
+    counterSource: 'PREDICTOR_WORLD',
+    timestamp: '2026-12-27T10:00:00.000Z',
+  });
+  const ban = evaluateHermesArtifactAuction(overkilled, '2026-12-27T12:00:00.000Z', 3);
+  assert.equal(ban.verdict, 'BANHAMMER_OVERKILL_ALERT');
 });

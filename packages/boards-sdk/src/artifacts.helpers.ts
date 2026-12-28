@@ -1,5 +1,6 @@
 import {
   ApplyArtifactTouchInput,
+  AntipodeConsolidationResult,
   ArtifactConceptTier,
   ArtifactCounterImpulseRecord,
   ArtifactLifecyclePhase,
@@ -9,6 +10,7 @@ import {
   ArtifactVisualLayer,
   CreateLivingArtifactInput,
   HarvestSubArtifactInput,
+  HermesArtifactAssessment,
   HeroPolarityStyleProfile,
   HeroStylePolarity,
   HeroStyleSide,
@@ -268,6 +270,91 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       motifToken: 'shugart-deep-mirror',
       detailHint: 'тёмное зеркало скрытых мотивов и безмолвный разбор души',
       accentColor: '#7c2d12',
+    },
+  },
+  'actor-alexey': {
+    actorId: 'actor-alexey',
+    displayName: 'Алексей (в халате)',
+    wearableItem: 'Белый халат-ряса домашнего монаха и камера жестов Алексея',
+    lightSide: {
+      name: 'Шуточный монах полёта',
+      motifToken: 'alexey-white-robe-flight',
+      detailHint: 'белый халат монаха, отпущенная педаль газа, курс корабля и код жестами на камеру',
+      accentColor: '#f8fafc',
+    },
+    darkSide: {
+      name: 'Авантюрист развала',
+      motifToken: 'alexey-chaos-gambit',
+      detailHint: 'парадоксальная поддержка безумной идеи со светлым Ником в расчёте на шальной выстрел',
+      accentColor: '#7f1d1d',
+    },
+  },
+  'actor-starleader': {
+    actorId: 'actor-starleader',
+    displayName: 'ТимЛид Старлидер',
+    wearableItem: 'Золотые бубенцы аур и капитанский камертон Старлидера',
+    lightSide: {
+      name: 'Алхимик тёплых аур',
+      motifToken: 'starleader-golden-bells',
+      detailHint: 'конструированное тепло, музыка, бубенцы, макеты и обращение с вещами как с истинным золотом',
+      accentColor: '#fbbf24',
+    },
+    darkSide: {
+      name: 'Растворяющийся капитан',
+      motifToken: 'starleader-vanishing-veto',
+      detailHint: 'внезапное исчезновение при доверии, вето против сомнительных идей Аида и подмена хамелеоном',
+      accentColor: '#334155',
+    },
+  },
+  'actor-yunosha': {
+    actorId: 'actor-yunosha',
+    displayName: 'Юноша',
+    wearableItem: 'Белая алхимическая реторта истинного золота Юноши',
+    lightSide: {
+      name: 'Тихий Алхимик-самородок',
+      motifToken: 'yunosha-silent-alchemy',
+      detailHint: 'светлый прототип Алексея, тихая уверенность без амбиций и мягкий уют общей планеты',
+      accentColor: '#34d399',
+    },
+    darkSide: {
+      name: 'Невидимка за Тёмным Буддой',
+      motifToken: 'yunosha-invisible-cloister',
+      detailHint: 'уход в невидимку, бездействие под прикрытием Тёмного Будды до импульса Алисы и Джинни',
+      accentColor: '#475569',
+    },
+  },
+  'actor-buddha': {
+    actorId: 'actor-buddha',
+    displayName: 'Будда',
+    wearableItem: 'Деревянные чётки созревания и статуэтка бегуна Будды',
+    lightSide: {
+      name: 'Созревший Будда Дома',
+      motifToken: 'buddha-ripened-lotus',
+      detailHint: 'творческое раскрытие, ритм дыхания и схождение проекта в состояние «Дом в доме»',
+      accentColor: '#f59e0b',
+    },
+    darkSide: {
+      name: 'Монах под гнётом веселья',
+      motifToken: 'buddha-mirth-cloister',
+      detailHint: 'парадоксальный храм-затвор, погребённый под собственным гнётом беззаботного веселья',
+      accentColor: '#78350f',
+    },
+  },
+  'actor-hermes': {
+    actorId: 'actor-hermes',
+    displayName: 'Гермес',
+    wearableItem: 'Крылатый кадуцей-БанХаммер и 4D-компас спирали Гермеса',
+    lightSide: {
+      name: 'Юный вестник реликвий',
+      motifToken: 'hermes-4d-caduceus-stone',
+      detailHint: '4D-спираль в космос, камень схлопнутого маршрута, торг и трансмутация скульптуры в картину',
+      accentColor: '#38bdf8',
+    },
+    darkSide: {
+      name: '4D-Ревизор с БанХаммером',
+      motifToken: 'hermes-banhammer-overkill',
+      detailHint: 'грозный БанХаммер предупреждения оверкила, кипиш смены ракурса и распродажа забытых артефактов',
+      accentColor: '#e11d48',
     },
   },
 };
@@ -908,5 +995,95 @@ export function composeSyzygyPrism(
     accentColor: prismResolved.side.accentColor,
     headline,
     visualPrompt,
+  };
+}
+
+/**
+ * Evaluates the 2x2 Diagonal Antipode Consolidation Law between Alexey (in bathrobe) and Nick.
+ * Paradox: Alexey and Nick can only consolidate when choosing OPPOSITE polarities!
+ * - Alexey LIGHT + Nick DARK  => HIDDEN_ENGINE (Nick plans something colossal in shadows; Alexey delivers on time without overthinking).
+ * - Alexey DARK  + Nick LIGHT => CHAOTIC_BREAKDOWN ("I backed your terrible idea — hope it shoots!").
+ * - Same polarity             => UNCONSOLIDATED_MIRROR (no diagonal tension).
+ */
+export function evaluateAntipodeConsolidation(
+  alexeyPolarity: HeroStylePolarity,
+  nickPolarity: HeroStylePolarity,
+): AntipodeConsolidationResult {
+  if (alexeyPolarity === 'LIGHT' && nickPolarity === 'DARK') {
+    return {
+      consolidated: true,
+      mode: 'HIDDEN_ENGINE',
+      alexeyPolarity,
+      nickPolarity,
+      headline: '⚙️ Скрытый двигатель (Алексей ☀️ × Ник 🌑)',
+      narrative:
+        'Ник работает в тени как скрытый двигатель колоссального замысла, а светлый Алексей отпускает рефлексию и спокойно делает свою работу точно в срок.',
+    };
+  }
+  if (alexeyPolarity === 'DARK' && nickPolarity === 'LIGHT') {
+    return {
+      consolidated: true,
+      mode: 'CHAOTIC_BREAKDOWN',
+      alexeyPolarity,
+      nickPolarity,
+      headline: '💥 Консолидация развала (Алексей 🌑 × Ник ☀️)',
+      narrative:
+        'Парадоксальный союз: тёмный Алексей поддержал авантюру светлого Ника («поддержал твою говённую идею — надеюсь, она стрельнет!»).',
+    };
+  }
+  return {
+    consolidated: false,
+    mode: 'UNCONSOLIDATED_MIRROR',
+    alexeyPolarity,
+    nickPolarity,
+    headline: '🪞 Зеркало без искры (совпавшие полюса)',
+    narrative:
+      'Алексей и Ник выбрали одинаковую полярность: для консолидации антиподам необходимо занять противоположные стороны.',
+  };
+}
+
+/**
+ * Evaluates Hermes' 4D market & BanHammer status on a Living Artifact:
+ * - If a Counter-Impulse / Overkill is active => BANHAMMER_OVERKILL_ALERT ("Кто успел, тот и выжил!").
+ * - If the current lead (e.g. Hades) missed check-in beyond `staleThresholdDays` => FOR_SALE_BY_HERMES ("Можно ПРОДАТЬ!").
+ * - Otherwise => RELIC_TRANSMUTATION_READY (Hermes upgrades the relic or transmutes sculpture -> painting).
+ */
+export function evaluateHermesArtifactAuction(
+  artifact: LivingArtifact,
+  nowIso: string = new Date().toISOString(),
+  staleThresholdDays: number = 3,
+): HermesArtifactAssessment {
+  const entropy = computeArtifactEntropy(artifact, nowIso);
+  const staleDays = entropy.daysSinceOriginTouch;
+
+  if (artifact.counterImpulse) {
+    return {
+      verdict: 'BANHAMMER_OVERKILL_ALERT',
+      staleDays,
+      headline: '🔨 БанХаммер Гермеса: предупреждение Оверкила!',
+      professorReframe: '«Чем они тут занимаются?! Ведь это скоро забанят во всём мире!»',
+      recommendedAction:
+        'Срочно собрать остаточный урожай (HARVEST) и переквалифицировать идеи в новый ракурс — кто успел, тот и выжил.',
+    };
+  }
+
+  if (staleDays >= staleThresholdDays) {
+    return {
+      verdict: 'FOR_SALE_BY_HERMES',
+      staleDays,
+      headline: `⚖️ Лот Гермеса: артефакт без чекина ${staleDays} дн. — можно ПРОДАТЬ!`,
+      professorReframe: '«Чем они тут занимаются?! Ведь это было и раньше — пора пустить в оборот!»',
+      recommendedAction:
+        'Гермес разносит весть по башням: другой герой может перехватить вектор (FORK/TAKEOVER) или выторговать реликвию.',
+    };
+  }
+
+  return {
+    verdict: 'RELIC_TRANSMUTATION_READY',
+    staleDays,
+    headline: '🪽 Реликвия в тонусе: Гермес готов к апгрейду и трансмутации',
+    professorReframe: '«Все чекинятся вовремя — можно превратить скульптуру в картину или усилить форму.»',
+    recommendedAction:
+      'Доступны улучшение версии реликвии, жест торга (HERMES_BARGAIN) и схлопывание пути в компактный камень-нейрон.',
   };
 }

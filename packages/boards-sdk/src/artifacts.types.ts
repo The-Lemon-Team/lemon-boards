@@ -239,3 +239,30 @@ export interface ArtifactParadoxSummary {
   uniqueHeroes: string[];
   promptFragments: string[];
 }
+
+export type AntipodeConsolidationMode =
+  | 'HIDDEN_ENGINE'
+  | 'CHAOTIC_BREAKDOWN'
+  | 'UNCONSOLIDATED_MIRROR';
+
+export interface AntipodeConsolidationResult {
+  consolidated: boolean;
+  mode: AntipodeConsolidationMode;
+  alexeyPolarity: HeroStylePolarity;
+  nickPolarity: HeroStylePolarity;
+  headline: string;
+  narrative: string;
+}
+
+export type HermesMarketVerdict =
+  | 'RELIC_TRANSMUTATION_READY'
+  | 'FOR_SALE_BY_HERMES'
+  | 'BANHAMMER_OVERKILL_ALERT';
+
+export interface HermesArtifactAssessment {
+  verdict: HermesMarketVerdict;
+  staleDays: number;
+  headline: string;
+  professorReframe: string;
+  recommendedAction: string;
+}
