@@ -1,0 +1,912 @@
+import {
+  ApplyArtifactTouchInput,
+  ArtifactConceptTier,
+  ArtifactCounterImpulseRecord,
+  ArtifactLifecyclePhase,
+  ArtifactParadoxSummary,
+  ArtifactState,
+  ArtifactTouch,
+  ArtifactVisualLayer,
+  CreateLivingArtifactInput,
+  HarvestSubArtifactInput,
+  HeroPolarityStyleProfile,
+  HeroStylePolarity,
+  HeroStyleSide,
+  LivingArtifact,
+  SymbolicCipherMirrorPair,
+  SymbolicVisualCipher,
+  SynthesizeMetaArtifactInput,
+  SyzygyPrismComposition,
+} from './artifacts.types';
+
+const CONCEPT_TIER_RANK: Record<ArtifactConceptTier, number> = {
+  SURFACE: 1,
+  FEATURE: 2,
+  ARCHITECTURE: 3,
+  SYNTHESIS: 4,
+};
+
+/**
+ * Canonical Light/Dark visual style polarities for Lemon Heroes.
+ * Determines what abstract visual detail grows on a Living Artifact depending on the hero's
+ * current position/state inside the project.
+ */
+export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
+  'actor-arni': {
+    actorId: 'actor-arni',
+    displayName: 'Арни',
+    wearableItem: 'Широкополая шляпа и длинное пальто Арни',
+    lightSide: {
+      name: 'Ковбой',
+      motifToken: 'cowboy-lasso-buckle',
+      detailHint: 'ковбойская пряжка, тёплая закатная дуга и лассо',
+      accentColor: '#f59e0b',
+    },
+    darkSide: {
+      name: 'Отшельник',
+      motifToken: 'hermit-mist-lantern',
+      detailHint: 'туманный фонарь отшельника, тёмный камень и тишина',
+      accentColor: '#475569',
+    },
+  },
+  'actor-easy': {
+    actorId: 'actor-easy',
+    displayName: 'Изи (Easy)',
+    wearableItem: 'Кибер-рука Изи с проектором схем',
+    lightSide: {
+      name: 'Архитектор-первопроходец',
+      motifToken: 'easy-cyber-arm-blueprint',
+      detailHint: 'тонкая кибер-рука и светящийся чертёж новой архитектуры',
+      accentColor: '#22d3ee',
+    },
+    darkSide: {
+      name: 'Подопытная в рутине',
+      motifToken: 'easy-vanguard-sparks',
+      detailHint: 'первый шаг под огонь критики, рутинный код ради прорыва',
+      accentColor: '#64748b',
+    },
+  },
+  'actor-professor': {
+    actorId: 'actor-professor',
+    displayName: 'Профессор Разум',
+    wearableItem: 'Золотой монокль и карманные весы Профессора',
+    lightSide: {
+      name: 'Научный гений',
+      motifToken: 'genius-golden-orbits',
+      detailHint: 'золотые орбиты чертежей и кристаллы чистых формул',
+      accentColor: '#06b6d4',
+    },
+    darkSide: {
+      name: 'Скряга',
+      motifToken: 'miser-brass-padlock',
+      detailHint: 'амбарный замок скряги, тугие весы и строгие печати',
+      accentColor: '#78716c',
+    },
+  },
+  'actor-ansy': {
+    actorId: 'actor-ansy',
+    displayName: 'Анси (Ansy)',
+    wearableItem: 'Неоновые очки и куртка Cyber City Анси',
+    lightSide: {
+      name: 'Звезда проекта',
+      motifToken: 'star-cyber-halo',
+      detailHint: 'неоновая звезда Cyber City и лучи премьеры',
+      accentColor: '#f43f5e',
+    },
+    darkSide: {
+      name: 'Трудоголик',
+      motifToken: 'workaholic-3am-stickers',
+      detailHint: 'ночной кофе в 3:00, стопка красных стикеров и таймер',
+      accentColor: '#9f1239',
+    },
+  },
+  'actor-alisa': {
+    actorId: 'actor-alisa',
+    displayName: 'Алиса',
+    wearableItem: 'Акварельный плащ и облачный шарф Алисы',
+    lightSide: {
+      name: 'Душа компании',
+      motifToken: 'soul-watercolor-cloud',
+      detailHint: 'акварельное влажное облачко и тёплый ореол уюта',
+      accentColor: '#8b5cf6',
+    },
+    darkSide: {
+      name: 'Проклятие компании',
+      motifToken: 'curse-storm-loupe',
+      detailHint: 'грозовая туча приёмки, трещина на стекле и придирчивая лупа',
+      accentColor: '#4c1d95',
+    },
+  },
+  'actor-lemon-coder': {
+    actorId: 'actor-lemon-coder',
+    displayName: 'Программист (Lemon Team)',
+    wearableItem: 'Стальной наруч и термокружка Программиста',
+    lightSide: {
+      name: 'Кузнец фундамента',
+      motifToken: 'forge-tempered-shield',
+      detailHint: 'закалённая стальная грань и ровные швы тестов',
+      accentColor: '#0ea5e9',
+    },
+    darkSide: {
+      name: 'Кофейный берсерк',
+      motifToken: 'coffee-rush-spark',
+      detailHint: 'перегретая кофейная искра и коммиты на автопилоте',
+      accentColor: '#b45309',
+    },
+  },
+  'actor-berkhoven': {
+    actorId: 'actor-berkhoven',
+    displayName: 'Берховен',
+    wearableItem: 'Округлая кофейная кружка и ночной колпак Берховена',
+    lightSide: {
+      name: 'Мастер потоков',
+      motifToken: 'stream-resonance-wave',
+      detailHint: 'чистая резонансная волна и разделённые русла',
+      accentColor: '#6366f1',
+    },
+    darkSide: {
+      name: 'Сонный тролль',
+      motifToken: 'sleepy-nightcap-drift',
+      detailHint: 'ночной колпак сонного Берховена, тролльно торчащий на чужой картине',
+      accentColor: '#312e81',
+    },
+  },
+  'actor-hades': {
+    actorId: 'actor-hades',
+    displayName: 'Аид',
+    wearableItem: 'Обсидиановая линейка и алый плащ Аида',
+    lightSide: {
+      name: 'Мастер-консолидатор',
+      motifToken: 'hades-obsidian-ruler',
+      detailHint: 'обсидиановая линейка консолидации и чистая огранка',
+      accentColor: '#7c3aed',
+    },
+    darkSide: {
+      name: 'Гневный Аид',
+      motifToken: 'wrath-twin-flame',
+      detailHint: 'двойное подземное пламя присутствия сразу в двух местах',
+      accentColor: '#dc2626',
+    },
+  },
+  'actor-ginny': {
+    actorId: 'actor-ginny',
+    displayName: 'Джинни',
+    wearableItem: 'Воздушный парусный шарф Джинни',
+    lightSide: {
+      name: 'Воздушный навигатор',
+      motifToken: 'ginny-air-sail',
+      detailHint: 'лёгкий парус командного баланса и свежего ветра',
+      accentColor: '#38bdf8',
+    },
+    darkSide: {
+      name: 'Уставший куратор',
+      motifToken: 'heavy-helm-anchor',
+      detailHint: 'тяжёлый штурвал, требующий смены вахты',
+      accentColor: '#64748b',
+    },
+  },
+  'actor-neurobi': {
+    actorId: 'actor-neurobi',
+    displayName: 'Нейроби',
+    wearableItem: 'Многогранная линза-призма Нейроби',
+    lightSide: {
+      name: 'Архитектор геометрий',
+      motifToken: 'neurobi-polyhedron-prism',
+      detailHint: 'многогранная призма, переносящая идею в новую геометрию',
+      accentColor: '#10b981',
+    },
+    darkSide: {
+      name: 'Безумный лабиринт',
+      motifToken: 'neurobi-fractal-maze',
+      detailHint: 'бесконечный фрактальный лабиринт переусложнённых форм',
+      accentColor: '#065f46',
+    },
+  },
+  'actor-billionaire': {
+    actorId: 'actor-billionaire',
+    displayName: 'Миллиардер',
+    wearableItem: 'Золотой компас-брелок Миллиардера',
+    lightSide: {
+      name: 'Меценат трендов',
+      motifToken: 'patron-gold-compass',
+      detailHint: 'золотой компас редких ниш и прогнозов',
+      accentColor: '#eab308',
+    },
+    darkSide: {
+      name: 'Коллекционер реликвий',
+      motifToken: 'vault-monopoly-seal',
+      detailHint: 'тяжёлая печать сейфа со старыми козырными проектами',
+      accentColor: '#854d0e',
+    },
+  },
+  'actor-zeus': {
+    actorId: 'actor-zeus',
+    displayName: 'Зевс',
+    wearableItem: 'Грозовая заколка-молния Зевса',
+    lightSide: {
+      name: 'Громовержец ясности',
+      motifToken: 'zeus-clear-bolt',
+      detailHint: 'молния мгновенного прояснения и сильной воли',
+      accentColor: '#2563eb',
+    },
+    darkSide: {
+      name: 'Диктатор бури',
+      motifToken: 'zeus-overpower-storm',
+      detailHint: 'захватывающий вихрь, уводящий союзников с их старых точек',
+      accentColor: '#1e3a8a',
+    },
+  },
+  'actor-nick': {
+    actorId: 'actor-nick',
+    displayName: 'Ник',
+    wearableItem: 'Тёмный халат и маска-хамелеон Ника',
+    lightSide: {
+      name: 'Заводила-перевоплощенец',
+      motifToken: 'nick-chameleon-spark',
+      detailHint: 'театральная маска перевоплощения, искра диалога и драйв команды',
+      accentColor: '#f97316',
+    },
+    darkSide: {
+      name: 'Тёмный Алексей в халате',
+      motifToken: 'nick-dark-bathrobe',
+      detailHint: 'теневой халат, глубокий психоанализ и незримое дирижирование',
+      accentColor: '#581c87',
+    },
+  },
+  'actor-shugart': {
+    actorId: 'actor-shugart',
+    displayName: 'Шугарт',
+    wearableItem: 'Пивная кружка и блокнот психоаналитика Шугарта',
+    lightSide: {
+      name: 'Чуткий слушатель',
+      motifToken: 'shugart-warm-mug',
+      detailHint: 'тёплая кружка бара, внимательный взгляд и атмосфера доверия',
+      accentColor: '#d97706',
+    },
+    darkSide: {
+      name: 'Ночной психоаналитик',
+      motifToken: 'shugart-deep-mirror',
+      detailHint: 'тёмное зеркало скрытых мотивов и безмолвный разбор души',
+      accentColor: '#7c2d12',
+    },
+  },
+};
+
+function stableHash12(input: string, prefix: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  const hex =
+    ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0')).slice(
+      0,
+      12,
+    );
+  return `${prefix}-${hex}`;
+}
+
+export function resolveHeroStyleSide(
+  actorId: string,
+  polarity: HeroStylePolarity,
+  fallbackName?: string,
+): { displayName: string; side: HeroStyleSide } {
+  const key = actorId.trim().toLowerCase();
+  const profile = HERO_STYLE_POLARITIES[key];
+  if (profile) {
+    return {
+      displayName: fallbackName?.trim() || profile.displayName,
+      side: polarity === 'LIGHT' ? profile.lightSide : profile.darkSide,
+    };
+  }
+  const cleanName = fallbackName?.trim() || actorId;
+  return {
+    displayName: cleanName,
+    side:
+      polarity === 'LIGHT'
+        ? {
+            name: `${cleanName} (Свет)`,
+            motifToken: `light-${key.replace(/[^a-z0-9]+/g, '-')}`,
+            detailHint: `светлый штрих героя ${cleanName}`,
+            accentColor: '#6366f1',
+          }
+        : {
+            name: `${cleanName} (Тень)`,
+            motifToken: `dark-${key.replace(/[^a-z0-9]+/g, '-')}`,
+            detailHint: `тёмный парадоксальный след героя ${cleanName}`,
+            accentColor: '#334155',
+          },
+  };
+}
+
+/**
+ * Computes how paradoxical an artifact has become (0..100):
+ * peaks when multiple distinct heroes mix BOTH LIGHT and DARK visual layers on one object.
+ */
+export function computeParadoxIndex(layers: ArtifactVisualLayer[]): number {
+  if (layers.length <= 1) return 0;
+  const light = layers.filter((l) => l.polarity === 'LIGHT').length;
+  const dark = layers.filter((l) => l.polarity === 'DARK').length;
+  const uniqueHeroes = new Set(layers.map((l) => l.actorId)).size;
+  const polarityBalance = Math.min(light, dark) / Math.max(1, Math.max(light, dark));
+  const heroDiversity = Math.min(1, (uniqueHeroes - 1) / 3);
+  const density = Math.min(1, layers.length / 5);
+  return Math.round(polarityBalance * 55 + heroDiversity * 30 + density * 15);
+}
+
+export function computeArtifactHashes(
+  artifact: Pick<
+    LivingArtifact,
+    | 'id'
+    | 'boardId'
+    | 'originActorId'
+    | 'dominantActorId'
+    | 'lifecyclePhase'
+    | 'state'
+    | 'conceptTier'
+    | 'visualLayers'
+  >,
+): { stateHash: string; driftHash: string | null } {
+  const layerSig = artifact.visualLayers
+    .map((l) => `${l.actorId}:${l.polarity}:${l.motifToken}`)
+    .join('|');
+  const stateHash = stableHash12(
+    [
+      artifact.id,
+      artifact.boardId,
+      artifact.originActorId,
+      artifact.dominantActorId,
+      artifact.lifecyclePhase,
+      artifact.state,
+      artifact.conceptTier,
+      layerSig,
+    ].join('::'),
+    'art',
+  );
+
+  let driftHash: string | null = null;
+  if (artifact.originActorId.toLowerCase() !== artifact.dominantActorId.toLowerCase()) {
+    driftHash = stableHash12(
+      `takeover::${artifact.originActorId.toLowerCase()}->${artifact.dominantActorId.toLowerCase()}::${artifact.lifecyclePhase}`,
+      'adr',
+    );
+  } else {
+    const lastLayer = artifact.visualLayers[artifact.visualLayers.length - 1];
+    if (lastLayer && lastLayer.polarity === 'DARK') {
+      driftHash = stableHash12(
+        `dark-shift::${lastLayer.actorId.toLowerCase()}::${lastLayer.motifToken}`,
+        'adr',
+      );
+    }
+  }
+
+  return { stateHash, driftHash };
+}
+
+/**
+ * Evaluates natural entropy growth when the origin/dominant curator hasn't refreshed the artifact.
+ * When entropyScore >= 70, the artifact enters DORMANT (open for initiative or entropy takeover).
+ */
+export function computeArtifactEntropy(
+  artifact: Pick<LivingArtifact, 'lastOriginTouchAt' | 'state' | 'lifecyclePhase'>,
+  nowIso: string = new Date().toISOString(),
+  dormantDays = 14,
+): { entropyScore: number; isDormant: boolean; daysSinceOriginTouch: number } {
+  const nowMs = Date.parse(nowIso);
+  const lastMs = Date.parse(artifact.lastOriginTouchAt);
+  const days =
+    Number.isFinite(nowMs) && Number.isFinite(lastMs)
+      ? Math.max(0, (nowMs - lastMs) / (1000 * 60 * 60 * 24))
+      : 0;
+  const maintenanceBoost = artifact.lifecyclePhase === 'RELEASE_MONUMENT' || artifact.lifecyclePhase === 'MAINTENANCE' ? 1.15 : 1;
+  const score = Math.min(100, Math.round((days / Math.max(1, dormantDays)) * 70 * maintenanceBoost));
+  const isDormant =
+    score >= 70 && artifact.state !== 'MUTATED' && artifact.state !== 'HARVEST_READY';
+  return {
+    entropyScore: score,
+    isDormant,
+    daysSinceOriginTouch: Math.round(days * 10) / 10,
+  };
+}
+
+export function createLivingArtifact(input: CreateLivingArtifactInput): LivingArtifact {
+  const now = input.originDate ?? new Date().toISOString();
+  const id = input.id?.trim() || stableHash12(`${input.boardId}:${input.title}:${now}`, 'artifact');
+  const polarity: HeroStylePolarity = input.originPolarity ?? 'LIGHT';
+  const lifecyclePhase: ArtifactLifecyclePhase = input.lifecyclePhase ?? 'FORGE';
+  const conceptTier: ArtifactConceptTier = input.conceptTier ?? 'FEATURE';
+  const resolved = resolveHeroStyleSide(input.originActorId, polarity, input.originActorName);
+
+  const initialLayer: ArtifactVisualLayer = {
+    id: stableHash12(`${id}:layer:0:${now}`, 'lyr'),
+    actorId: input.originActorId,
+    actorName: resolved.displayName,
+    polarity,
+    styleName: resolved.side.name,
+    motifToken: resolved.side.motifToken,
+    detailHint: resolved.side.detailHint,
+    accentColor: resolved.side.accentColor,
+    phase: lifecyclePhase,
+    taskKey: input.taskKey ?? null,
+    note: input.significance,
+    addedAt: now,
+  };
+
+  const base: LivingArtifact = {
+    id,
+    boardId: input.boardId,
+    collectionId: input.collectionId,
+    projectSlug: input.projectSlug ?? null,
+    parentArtifactId: null,
+    mergedFromIds: [],
+    title: input.title.trim(),
+    lore: input.lore.trim(),
+    significance: input.significance.trim(),
+    originDate: now,
+    originActorId: input.originActorId,
+    dominantActorId: input.originActorId,
+    conceptTier,
+    lifecyclePhase,
+    state: 'ACTIVE',
+    entropyScore: 0,
+    lastOriginTouchAt: now,
+    lastTouchAt: now,
+    stateHash: '',
+    driftHash: null,
+    visualSeed: {
+      baseAccent: resolved.side.accentColor,
+      branchAccent: null,
+      growthAngle: 0,
+      ringsCount: 1,
+      paradoxIndex: 0,
+    },
+    visualLayers: [initialLayer],
+    touches: [],
+    tags: Array.from(new Set((input.tags ?? []).map((t) => t.trim()).filter(Boolean))),
+    referenceSeeds: [],
+    counterImpulse: null,
+  };
+
+  const hashes = computeArtifactHashes(base);
+  return { ...base, ...hashes };
+}
+
+/**
+ * Transitions a Living Artifact to its post-release Monument / Maintenance state.
+ */
+export function markArtifactAsMonument(
+  artifact: LivingArtifact,
+  nowIso: string = new Date().toISOString(),
+): LivingArtifact {
+  const next: LivingArtifact = {
+    ...artifact,
+    lifecyclePhase: 'RELEASE_MONUMENT',
+    lastTouchAt: nowIso,
+  };
+  return { ...next, ...computeArtifactHashes(next) };
+}
+
+/**
+ * Applies a character touch (REFRESH, TAKEOVER, ENTROPY_CLAIM, BLESS, CONSOLIDATE, REVISIT)
+ * to a Living Artifact, adding a permanent visual detail in the hero's LIGHT or DARK polarity.
+ */
+export function applyArtifactTouch(
+  artifact: LivingArtifact,
+  input: ApplyArtifactTouchInput,
+): LivingArtifact {
+  const now = input.timestamp ?? new Date().toISOString();
+  const resolved = resolveHeroStyleSide(input.actorId, input.polarity, input.actorName);
+  const isOriginActor = input.actorId.toLowerCase() === artifact.originActorId.toLowerCase();
+
+  // Enforce ConceptTier barrier on direct TAKEOVER unless it's an ENTROPY_CLAIM or matching/higher tier
+  if (
+    input.touchKind === 'TAKEOVER' &&
+    !isOriginActor &&
+    input.incomingConceptTier &&
+    CONCEPT_TIER_RANK[input.incomingConceptTier] < CONCEPT_TIER_RANK[artifact.conceptTier]
+  ) {
+    throw new Error(
+      `Cannot overtake ${artifact.conceptTier} artifact with a lower ${input.incomingConceptTier} move; use higher ConceptTier or Grand Merge synthesis.`,
+    );
+  }
+
+  let nextPhase: ArtifactLifecyclePhase = artifact.lifecyclePhase;
+  let nextState: ArtifactState = artifact.state;
+  let nextDominant = artifact.dominantActorId;
+  let nextLastOriginTouchAt = artifact.lastOriginTouchAt;
+  let nextEntropy = artifact.entropyScore;
+  let nextRings = artifact.visualSeed.ringsCount;
+  let nextBranchAccent = artifact.visualSeed.branchAccent;
+  let nextGrowthAngle = artifact.visualSeed.growthAngle;
+
+  let nextCounterImpulse: ArtifactCounterImpulseRecord | null = artifact.counterImpulse ?? null;
+  let nextReferenceSeeds: string[] = [...(artifact.referenceSeeds ?? [])];
+
+  if (input.touchKind === 'COUNTER_IMPULSE') {
+    nextPhase = 'SUPERSEDED_LEGACY';
+    nextState = 'DORMANT';
+    nextBranchAccent = resolved.side.accentColor;
+    nextGrowthAngle = (artifact.visualSeed.growthAngle + 180) % 360;
+    const incomingSeeds = (input.referenceSeeds ?? []).map((s) => s.trim()).filter(Boolean);
+    nextReferenceSeeds = Array.from(new Set([...nextReferenceSeeds, ...incomingSeeds]));
+    nextCounterImpulse = {
+      source: input.counterSource ?? 'INTERNAL_OVERKILL',
+      reason: input.comment.trim(),
+      supersededByArtifactId: input.supersededByArtifactId ?? null,
+      referenceSeeds: nextReferenceSeeds,
+      recordedAt: now,
+    };
+  } else if (input.touchKind === 'REFRESH' && isOriginActor) {
+    nextState = 'ACTIVE';
+    nextLastOriginTouchAt = now;
+    nextEntropy = 0;
+    nextRings += 1;
+    if (artifact.lifecyclePhase === 'RELEASE_MONUMENT') {
+      nextPhase = 'MAINTENANCE';
+    }
+  } else if (input.touchKind === 'TAKEOVER' || input.touchKind === 'ENTROPY_CLAIM') {
+    nextDominant = input.actorId;
+    nextState = 'HARVEST_READY';
+    nextBranchAccent = resolved.side.accentColor;
+    nextGrowthAngle = (artifact.visualSeed.growthAngle + 42) % 360;
+    if (input.touchKind === 'ENTROPY_CLAIM') {
+      nextPhase = 'ENTROPY_TAKEOVER';
+      nextEntropy = 0;
+    }
+  } else if (input.touchKind === 'BLESS') {
+    // Origin hero blesses the mutated branch: harmonizes back to ACTIVE while keeping branch lineage
+    nextState = 'ACTIVE';
+    if (isOriginActor) {
+      nextLastOriginTouchAt = now;
+      nextEntropy = 0;
+    }
+  } else if (input.touchKind === 'CONSOLIDATE') {
+    nextState = 'ACTIVE';
+    nextRings += 1;
+    nextEntropy = Math.max(0, nextEntropy - 30);
+  } else {
+    // REVISIT by another hero without formal takeover gently tilts growth
+    if (!isOriginActor) {
+      nextState = artifact.state === 'DORMANT' ? 'MUTATED' : artifact.state;
+      nextBranchAccent = resolved.side.accentColor;
+      nextGrowthAngle = (artifact.visualSeed.growthAngle + 24) % 360;
+    } else {
+      nextLastOriginTouchAt = now;
+      nextEntropy = 0;
+    }
+  }
+
+  const touch: ArtifactTouch = {
+    id: input.id?.trim() || stableHash12(`${artifact.id}:touch:${input.actorId}:${now}`, 'tch'),
+    artifactId: artifact.id,
+    actorId: input.actorId,
+    actorName: resolved.displayName,
+    polarity: input.polarity,
+    touchKind: input.touchKind,
+    reaction: input.reaction.trim(),
+    comment: input.comment.trim(),
+    taskKey: input.taskKey ?? null,
+    timestamp: now,
+  };
+
+  const newLayer: ArtifactVisualLayer = {
+    id: stableHash12(`${artifact.id}:layer:${artifact.visualLayers.length}:${now}`, 'lyr'),
+    actorId: input.actorId,
+    actorName: resolved.displayName,
+    polarity: input.polarity,
+    styleName: resolved.side.name,
+    motifToken: input.customMotifToken?.trim() || resolved.side.motifToken,
+    detailHint: resolved.side.detailHint,
+    accentColor: resolved.side.accentColor,
+    phase: nextPhase,
+    taskKey: input.taskKey ?? null,
+    note: input.comment.trim() || null,
+    addedAt: now,
+  };
+
+  const visualLayers = [...artifact.visualLayers, newLayer];
+  const paradoxIndex = computeParadoxIndex(visualLayers);
+
+  const updated: LivingArtifact = {
+    ...artifact,
+    dominantActorId: nextDominant,
+    lifecyclePhase: nextPhase,
+    state: nextState,
+    entropyScore: nextEntropy,
+    lastOriginTouchAt: nextLastOriginTouchAt,
+    lastTouchAt: now,
+    visualSeed: {
+      ...artifact.visualSeed,
+      branchAccent: nextBranchAccent,
+      growthAngle: nextGrowthAngle,
+      ringsCount: nextRings,
+      paradoxIndex,
+    },
+    visualLayers,
+    touches: [...artifact.touches, touch],
+    referenceSeeds: nextReferenceSeeds,
+    counterImpulse: nextCounterImpulse,
+  };
+
+  return { ...updated, ...computeArtifactHashes(updated) };
+}
+
+/**
+ * Harvests a mutated/overtaken artifact into a new Sub-Artifact (Fork) linked to the root in the past.
+ * Preserves root lineage (`parentArtifactId`) while starting a fresh branch led by the initiator.
+ */
+export function harvestSubArtifact(
+  parent: LivingArtifact,
+  input: HarvestSubArtifactInput,
+): LivingArtifact {
+  const now = input.timestamp ?? new Date().toISOString();
+  const base = createLivingArtifact({
+    id: input.id,
+    boardId: parent.boardId,
+    collectionId: parent.collectionId,
+    projectSlug: parent.projectSlug,
+    title: input.title,
+    lore: input.lore ?? `Ответвление (Harvest) от артефакта «${parent.title}» (${parent.id}).`,
+    significance: input.significance ?? `Новый побег инициативы от корня ${parent.originActorId}.`,
+    originActorId: input.initiatorActorId,
+    originActorName: input.initiatorActorName,
+    originPolarity: input.initiatorPolarity ?? 'LIGHT',
+    conceptTier: parent.conceptTier,
+    lifecyclePhase: 'FORGE',
+    originDate: now,
+    tags: Array.from(
+      new Set([
+        ...parent.tags,
+        ...(input.tags ?? []),
+        `harvest:${parent.id}`,
+        `root-actor:${parent.originActorId}`,
+      ]),
+    ),
+  });
+
+  const forked: LivingArtifact = {
+    ...base,
+    parentArtifactId: parent.id,
+    visualSeed: {
+      ...base.visualSeed,
+      branchAccent: parent.visualSeed.baseAccent,
+      growthAngle: (parent.visualSeed.growthAngle + 45) % 360,
+    },
+  };
+  return { ...forked, ...computeArtifactHashes(forked) };
+}
+
+/**
+ * Grand Merge ("Тихий Синтез Аида"): unites multiple mature artifacts across towers/projects
+ * into ONE high-tier SYNTHESIS Meta-Artifact carrying visual echoes of every merged source.
+ */
+export function synthesizeMetaArtifact(
+  sources: LivingArtifact[],
+  input: SynthesizeMetaArtifactInput,
+): LivingArtifact {
+  if (sources.length < 2) {
+    throw new Error('Grand Merge synthesis requires at least 2 source artifacts.');
+  }
+  const now = input.timestamp ?? new Date().toISOString();
+  const base = createLivingArtifact({
+    id: input.id,
+    boardId: input.boardId,
+    collectionId: input.collectionId,
+    projectSlug: input.projectSlug ?? null,
+    title: input.title,
+    lore: input.lore,
+    significance: input.significance,
+    originActorId: input.synthesizerActorId,
+    originActorName: input.synthesizerActorName,
+    originPolarity: input.synthesizerPolarity ?? 'LIGHT',
+    conceptTier: 'SYNTHESIS',
+    lifecyclePhase: 'RELEASE_MONUMENT',
+    originDate: now,
+    tags: Array.from(
+      new Set([
+        ...sources.flatMap((s) => s.tags),
+        ...(input.tags ?? []),
+        'grand-merge',
+        'synthesis',
+      ]),
+    ),
+  });
+
+  // Carry the signature final visual detail of each merged source into the Meta-Artifact
+  const echoedLayers: ArtifactVisualLayer[] = sources.map((src, idx) => {
+    const sig = src.visualLayers[src.visualLayers.length - 1];
+    return {
+      ...sig,
+      id: stableHash12(`${base.id}:echo:${idx}:${src.id}`, 'lyr'),
+      phase: 'RELEASE_MONUMENT',
+      note: `Эхо синтеза из «${src.title}»`,
+      addedAt: now,
+    };
+  });
+
+  const visualLayers = [...echoedLayers, ...base.visualLayers];
+  const merged: LivingArtifact = {
+    ...base,
+    mergedFromIds: sources.map((s) => s.id),
+    state: 'SYNTHESIZED',
+    visualLayers,
+    visualSeed: {
+      ...base.visualSeed,
+      ringsCount: sources.length + 1,
+      paradoxIndex: computeParadoxIndex(visualLayers),
+    },
+  };
+
+  return { ...merged, ...computeArtifactHashes(merged) };
+}
+
+/**
+ * Generates a compact paradoxical summary & AI visual prompt fragments from the artifact's
+ * accumulated Light/Dark layers.
+ */
+export function buildArtifactParadoxSummary(artifact: LivingArtifact): ArtifactParadoxSummary {
+  const lightCount = artifact.visualLayers.filter((l) => l.polarity === 'LIGHT').length;
+  const darkCount = artifact.visualLayers.filter((l) => l.polarity === 'DARK').length;
+  const uniqueHeroes = Array.from(new Set(artifact.visualLayers.map((l) => l.actorName)));
+  const promptFragments = artifact.visualLayers.map(
+    (l) => `${l.polarity === 'LIGHT' ? '☀️' : '🌑'} ${l.styleName} (${l.actorName}): ${l.detailHint}`,
+  );
+  const paradoxIndex = computeParadoxIndex(artifact.visualLayers);
+  const headline = `«${artifact.title}» [${artifact.lifecyclePhase} · парадокс ${paradoxIndex}%]: ${artifact.visualLayers
+    .map((l) => `${l.polarity === 'LIGHT' ? '☀️' : '🌑'} ${l.styleName}`)
+    .join(' + ')}`;
+
+  return {
+    headline,
+    lightCount,
+    darkCount,
+    paradoxIndex,
+    uniqueHeroes,
+    promptFragments,
+  };
+}
+
+/**
+ * Builds a deterministic Symbolic Visual Cipher ("Картина-Шифр" / Visual Key) from all hero
+ * LIGHT/DARK polarities on an artifact (plus optional world/predictor signal).
+ * Mirrors dark shadow weight against light brilliance in equal proportion
+ * (e.g. Sleepy Berkhoven drifting in a tech city <=> Star Ansy shining equally bright over it).
+ */
+export function buildSymbolicCipher(
+  artifact: LivingArtifact,
+  worldSignal?: string | null,
+): SymbolicVisualCipher {
+  const total = Math.max(1, artifact.visualLayers.length);
+  const grouped = new Map<
+    string,
+    {
+      actorId: string;
+      actorName: string;
+      polarity: HeroStylePolarity;
+      styleName: string;
+      accentColor: string;
+      count: number;
+    }
+  >();
+
+  for (const l of artifact.visualLayers) {
+    const key = `${l.actorId.toLowerCase()}::${l.polarity}`;
+    const cur = grouped.get(key) ?? {
+      actorId: l.actorId,
+      actorName: l.actorName,
+      polarity: l.polarity,
+      styleName: l.styleName,
+      accentColor: l.accentColor,
+      count: 0,
+    };
+    cur.count += 1;
+    grouped.set(key, cur);
+  }
+
+  const polarityVector = Array.from(grouped.values())
+    .map((g) => ({
+      actorId: g.actorId,
+      actorName: g.actorName,
+      polarity: g.polarity,
+      styleName: g.styleName,
+      weightPercent: Math.round((g.count / total) * 100),
+      accentColor: g.accentColor,
+    }))
+    .sort((a, b) => b.weightPercent - a.weightPercent || a.actorId.localeCompare(b.actorId));
+
+  const darkPoles = polarityVector.filter((v) => v.polarity === 'DARK');
+  const lightPoles = polarityVector.filter((v) => v.polarity === 'LIGHT');
+  const mirrorPairs: SymbolicCipherMirrorPair[] = [];
+  const pairCount = Math.min(darkPoles.length, lightPoles.length);
+  for (let i = 0; i < pairCount; i++) {
+    const d = darkPoles[i];
+    const l = lightPoles[i];
+    const ratio = Math.min(100, Math.round(((d.weightPercent + l.weightPercent) / 2) * 1.4));
+    mirrorPairs.push({
+      darkActorId: d.actorId,
+      darkActorName: d.actorName,
+      darkStyleName: d.styleName,
+      lightActorId: l.actorId,
+      lightActorName: l.actorName,
+      lightStyleName: l.styleName,
+      mirrorRatioPercent: ratio,
+      narrativeContrast: `${d.actorName} (${d.styleName}, ${ratio}%) ⇄ ${l.actorName} (${l.styleName}, ${ratio}%)`,
+    });
+  }
+
+  const cleanSignal = worldSignal?.trim() || artifact.counterImpulse?.reason || null;
+  const sigPayload = [
+    artifact.stateHash,
+    artifact.driftHash || 'NO_DRIFT',
+    cleanSignal || 'NO_SIGNAL',
+    polarityVector.map((v) => `${v.actorId}:${v.polarity}:${v.weightPercent}`).join('|'),
+  ].join('::');
+  const cipherHash = stableHash12(sigPayload, 'cph');
+
+  const visualKeyFormula = polarityVector
+    .map((v) => `${v.polarity === 'LIGHT' ? '☀️' : '🌑'}${v.styleName}(${v.weightPercent}%)`)
+    .join(' × ');
+
+  const mirrorText =
+    mirrorPairs.length > 0
+      ? ` Зеркальный контраст: ${mirrorPairs.map((m) => m.narrativeContrast).join('; ')}.`
+      : '';
+  const signalText = cleanSignal ? ` Мировой контр-сигнал: «${cleanSignal}».` : '';
+  const scenePrompt = `Символическая картина-шифр [${cipherHash}] по артефакту «${artifact.title}»: ${visualKeyFormula}.${mirrorText}${signalText}`;
+
+  return {
+    cipherHash,
+    worldSignal: cleanSignal,
+    polarityVector,
+    mirrorPairs,
+    visualKeyFormula,
+    scenePrompt,
+  };
+}
+
+/**
+ * Composes a Syzygy Cross-Prism ("Сизигия" / Multiverse Journey):
+ * renders `subjectActorId` through the LIGHT or DARK prism of `prismActorId`,
+ * equipping `prismActorId`'s unisex signature wearable (e.g. Easy wearing Arni's hat & coat,
+ * or Arni wielding Easy's cyber-arm).
+ */
+export function composeSyzygyPrism(
+  subjectActorId: string,
+  prismActorId: string,
+  prismPolarity: HeroStylePolarity = 'DARK',
+): SyzygyPrismComposition {
+  const subjKey = subjectActorId.trim().toLowerCase();
+  const prismKey = prismActorId.trim().toLowerCase();
+  const subjProfile = HERO_STYLE_POLARITIES[subjKey];
+  const prismProfile = HERO_STYLE_POLARITIES[prismKey];
+  const subjectName = subjProfile?.displayName ?? subjectActorId;
+  const prismResolved = resolveHeroStyleSide(prismActorId, prismPolarity);
+  const equippedWearable =
+    prismProfile?.wearableItem ?? `Фирменный предмет героя ${prismResolved.displayName}`;
+
+  const syzygyHash = stableHash12(
+    `syzygy::${subjKey}::via::${prismKey}::${prismPolarity}`,
+    'syz',
+  );
+  const polarityIcon = prismPolarity === 'LIGHT' ? '☀️' : '🌑';
+  const headline = `${subjectName} × ${polarityIcon} ${prismResolved.side.name} (${prismResolved.displayName}) · «${equippedWearable}»`;
+  const visualPrompt = `Сизигия [${syzygyHash}]: персонаж ${subjectName} в мультивселенной через призму ${polarityIcon} «${prismResolved.side.name}» (${prismResolved.displayName}). На персонаже: ${equippedWearable}; атмосфера — ${prismResolved.side.detailHint}.`;
+
+  return {
+    syzygyHash,
+    subjectActorId,
+    subjectName,
+    prismActorId,
+    prismName: prismResolved.displayName,
+    prismPolarity,
+    prismStyleName: prismResolved.side.name,
+    equippedWearable,
+    accentColor: prismResolved.side.accentColor,
+    headline,
+    visualPrompt,
+  };
+}

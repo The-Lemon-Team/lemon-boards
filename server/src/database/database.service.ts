@@ -7,6 +7,7 @@ import {
 } from '../common/perf-telemetry';
 import { BOARDS_TABLE_STATEMENTS } from './boards.schema';
 import { QUESTS_TABLE_STATEMENTS } from '../quests/quests.schema';
+import { ARTIFACTS_TABLE_STATEMENTS } from '../artifacts/artifacts.schema';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -39,6 +40,9 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           await client.query(statement);
         }
         for (const statement of QUESTS_TABLE_STATEMENTS) {
+          await client.query(statement);
+        }
+        for (const statement of ARTIFACTS_TABLE_STATEMENTS) {
           await client.query(statement);
         }
       });

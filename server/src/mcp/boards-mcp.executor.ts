@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import {
+  ArtifactConceptTier,
+  ArtifactLifecyclePhase,
+  ArtifactTouchKind,
   BoardMode,
   BoardNoteFilters,
   BoardNoteSort,
@@ -7,6 +10,7 @@ import {
   BoardStyleConfig,
   CreateBoardInput,
   CreateNoteInput,
+  HeroStylePolarity,
   NoteGeoLocation,
   NoteLikeCadence,
   NoteStyle,
@@ -23,6 +27,7 @@ import {
   normalizeWorkstationUser,
 } from '@lemon/boards-sdk';
 import { ActorsService } from '../actors/actors.service';
+import { ArtifactsService } from '../artifacts/artifacts.service';
 import { BoardsService } from '../boards/boards.service';
 import { NotesCommentsService } from '../boards/notes-comments.service';
 import { NotesLikesService } from '../boards/notes-likes.service';
@@ -703,6 +708,142 @@ export const BOARDS_MCP_TOOLS = [
       required: ['slug', 'source', 'metricKey', 'value'],
     },
   },
+  {
+    name: 'boards_list_artifacts',
+    description:
+      'List Living Artifacts (monuments, relics, project habitats) on a board with live entropy and LIGHT/DARK paradox summaries.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        collectionId: { type: 'string' },
+        projectSlug: { type: 'string' },
+        state: { type: 'string', enum: ['ACTIVE', 'DORMANT', 'MUTATED', 'HARVEST_READY', 'SYNTHESIZED'] },
+      },
+      required: ['slug'],
+    },
+  },
+  {
+    name: 'boards_create_artifact',
+    description:
+      'Create a Living Artifact (evolving paradoxical object / project monument) on a board with origin hero LIGHT or DARK polarity.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        collectionId: { type: 'string' },
+        projectSlug: { type: 'string' },
+        title: { type: 'string' },
+        lore: { type: 'string' },
+        significance: { type: 'string' },
+        originActorId: { type: 'string' },
+        originPolarity: { type: 'string', enum: ['LIGHT', 'DARK'] },
+        conceptTier: { type: 'string', enum: ['SURFACE', 'FEATURE', 'ARCHITECTURE', 'SYNTHESIS'] },
+        lifecyclePhase: { type: 'string', enum: ['FORGE', 'RELEASE_MONUMENT', 'MAINTENANCE', 'ENTROPY_TAKEOVER'] },
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['slug', 'collectionId', 'title', 'lore', 'significance', 'originActorId'],
+    },
+  },
+  {
+    name: 'boards_touch_artifact',
+    description:
+      'Apply a hero touch (REFRESH, TAKEOVER, ENTROPY_CLAIM, BLESS, CONSOLIDATE, REVISIT) in LIGHT or DARK style polarity, growing a permanent visual detail layer on the artifact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        artifactId: { type: 'string' },
+        actorId: { type: 'string' },
+        polarity: { type: 'string', enum: ['LIGHT', 'DARK'] },
+        touchKind: { type: 'string', enum: ['REFRESH', 'TAKEOVER', 'ENTROPY_CLAIM', 'BLESS', 'CONSOLIDATE', 'REVISIT', 'COUNTER_IMPULSE'] },
+        reaction: { type: 'string' },
+        comment: { type: 'string' },
+        taskKey: { type: 'string' },
+        incomingConceptTier: { type: 'string', enum: ['SURFACE', 'FEATURE', 'ARCHITECTURE', 'SYNTHESIS'] },
+        counterSource: { type: 'string', enum: ['INTERNAL_OVERKILL', 'PREDICTOR_WORLD'] },
+        supersededByArtifactId: { type: 'string' },
+        referenceSeeds: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['artifactId', 'actorId', 'polarity', 'touchKind', 'reaction', 'comment'],
+    },
+  },
+  {
+    name: 'boards_harvest_artifact',
+    description:
+      'Harvest a mutated/overtaken Living Artifact into a linked Sub-Artifact (Fork) preserving root actor lineage.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        artifactId: { type: 'string' },
+        title: { type: 'string' },
+        lore: { type: 'string' },
+        significance: { type: 'string' },
+        initiatorActorId: { type: 'string' },
+        initiatorPolarity: { type: 'string', enum: ['LIGHT', 'DARK'] },
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['artifactId', 'title', 'initiatorActorId'],
+    },
+  },
+  {
+    name: 'boards_synthesize_artifacts',
+    description:
+      'Grand Merge ("Тихий Синтез Аида"): unite 2+ Living Artifacts into one SYNTHESIS Meta-Artifact carrying visual echoes of each source.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string' },
+        sourceArtifactIds: { type: 'array', items: { type: 'string' } },
+        collectionId: { type: 'string' },
+        title: { type: 'string' },
+        lore: { type: 'string' },
+        significance: { type: 'string' },
+        synthesizerActorId: { type: 'string' },
+        synthesizerPolarity: { type: 'string', enum: ['LIGHT', 'DARK'] },
+        projectSlug: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['slug', 'sourceArtifactIds', 'collectionId', 'title', 'lore', 'significance', 'synthesizerActorId'],
+    },
+  },
+  {
+    name: 'boards_get_hero_artifact_contour',
+    description:
+      'Get a character pinned contour across Living Artifacts (LIGHT/DARK ratio, reactions, comments, led monuments) for lemon-heroes personality vectors.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        actorId: { type: 'string' },
+      },
+      required: ['actorId'],
+    },
+  },
+  {
+    name: 'boards_get_hero_live_resume',
+    description:
+      'GEN-70 Step 1: Get a unified Live Hero Resume aggregating lemon-boards Living Artifacts, lemon-tasks contributions/waypoints, and lemon-economy AP/GAP balances.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        actorId: { type: 'string' },
+      },
+      required: ['actorId'],
+    },
+  },
+  {
+    name: 'boards_compose_syzygy',
+    description:
+      'Compose a Syzygy Cross-Prism (subject hero through LIGHT/DARK prism of another hero + unisex wearable item).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        subjectActorId: { type: 'string' },
+        prismActorId: { type: 'string' },
+        prismPolarity: { type: 'string', enum: ['LIGHT', 'DARK'] },
+      },
+      required: ['subjectActorId', 'prismActorId'],
+    },
+  },
 ];
 
 @Injectable()
@@ -714,6 +855,7 @@ export class BoardsMcpExecutor {
     @Optional() private readonly likes?: NotesLikesService,
     @Optional() private readonly comments?: NotesCommentsService,
     @Optional() private readonly quests?: QuestsService,
+    @Optional() private readonly artifacts?: ArtifactsService,
   ) {}
 
   async handleJsonRpc(body: { id?: unknown; method: string; params?: Record<string, any> }, identity: RequestIdentity) {
@@ -1180,6 +1322,110 @@ export class BoardsMcpExecutor {
                 : undefined,
           },
           identity,
+        );
+      case 'boards_list_artifacts':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.listBoardArtifacts(String(args.slug), identity, {
+          collectionId: args.collectionId ? String(args.collectionId) : undefined,
+          projectSlug: args.projectSlug ? String(args.projectSlug) : undefined,
+          state: args.state ? String(args.state) : undefined,
+        });
+      case 'boards_create_artifact':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.createArtifact(
+          String(args.slug),
+          {
+            collectionId: String(args.collectionId),
+            projectSlug: args.projectSlug ? String(args.projectSlug) : null,
+            title: String(args.title),
+            lore: String(args.lore),
+            significance: String(args.significance),
+            originActorId: String(args.originActorId),
+            originPolarity: args.originPolarity ? (String(args.originPolarity) as HeroStylePolarity) : undefined,
+            conceptTier: args.conceptTier ? (String(args.conceptTier) as ArtifactConceptTier) : undefined,
+            lifecyclePhase: args.lifecyclePhase
+              ? (String(args.lifecyclePhase) as ArtifactLifecyclePhase)
+              : undefined,
+            tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+          },
+          identity,
+        );
+      case 'boards_touch_artifact':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.touchArtifact(
+          String(args.artifactId),
+          {
+            actorId: String(args.actorId),
+            polarity: String(args.polarity) as HeroStylePolarity,
+            touchKind: String(args.touchKind) as ArtifactTouchKind,
+            reaction: String(args.reaction),
+            comment: String(args.comment),
+            taskKey: args.taskKey ? String(args.taskKey) : undefined,
+            incomingConceptTier: args.incomingConceptTier
+              ? (String(args.incomingConceptTier) as ArtifactConceptTier)
+              : undefined,
+            counterSource:
+              args.counterSource === 'PREDICTOR_WORLD' || args.counterSource === 'INTERNAL_OVERKILL'
+                ? args.counterSource
+                : undefined,
+            supersededByArtifactId: args.supersededByArtifactId
+              ? String(args.supersededByArtifactId)
+              : undefined,
+            referenceSeeds: Array.isArray(args.referenceSeeds)
+              ? args.referenceSeeds.map(String)
+              : undefined,
+          },
+          identity,
+        );
+      case 'boards_harvest_artifact':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.harvestArtifact(
+          String(args.artifactId),
+          {
+            title: String(args.title),
+            lore: args.lore ? String(args.lore) : undefined,
+            significance: args.significance ? String(args.significance) : undefined,
+            initiatorActorId: String(args.initiatorActorId),
+            initiatorPolarity: args.initiatorPolarity
+              ? (String(args.initiatorPolarity) as HeroStylePolarity)
+              : undefined,
+            tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+          },
+          identity,
+        );
+      case 'boards_synthesize_artifacts':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.synthesizeArtifacts(
+          String(args.slug),
+          {
+            sourceArtifactIds: Array.isArray(args.sourceArtifactIds)
+              ? args.sourceArtifactIds.map(String)
+              : [],
+            collectionId: String(args.collectionId),
+            title: String(args.title),
+            lore: String(args.lore),
+            significance: String(args.significance),
+            synthesizerActorId: String(args.synthesizerActorId),
+            synthesizerPolarity: args.synthesizerPolarity
+              ? (String(args.synthesizerPolarity) as HeroStylePolarity)
+              : undefined,
+            projectSlug: args.projectSlug ? String(args.projectSlug) : null,
+            tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+          },
+          identity,
+        );
+      case 'boards_get_hero_artifact_contour':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.getHeroArtifactContour(String(args.actorId), identity);
+      case 'boards_get_hero_live_resume':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.getHeroLiveResume(String(args.actorId), identity);
+      case 'boards_compose_syzygy':
+        if (!this.artifacts) throw new BadRequestException('Artifacts module is not available');
+        return this.artifacts.composeSyzygy(
+          String(args.subjectActorId),
+          String(args.prismActorId),
+          args.prismPolarity === 'LIGHT' ? 'LIGHT' : 'DARK',
         );
       default:
         throw new BadRequestException(`Unknown MCP tool: ${name}`);

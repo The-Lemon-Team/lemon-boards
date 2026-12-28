@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ActorsController } from './actors/actors.controller';
 import { ActorsService } from './actors/actors.service';
+import { ArtifactsController } from './artifacts/artifacts.controller';
+import { ArtifactsRepository } from './artifacts/artifacts.repository';
+import { ArtifactsService } from './artifacts/artifacts.service';
 import { BoardAccessService } from './boards/board-access.service';
+import { BoardEventsService } from './boards/board-events.service';
 import { BoardFoldersController } from './boards/board-folders.controller';
 import { BoardsController } from './boards/boards.controller';
 import { BoardsMcpExecutor } from './mcp/boards-mcp.executor';
@@ -40,10 +44,12 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     BoardsMcpController,
     TimelinesCompatController,
     QuestsController,
+    ArtifactsController,
   ],
   providers: [
     BoardsRepository,
     BoardAccessService,
+    BoardEventsService,
     ActorsService,
     SeasonsIntegrationService,
     TimelinesIntegrationService,
@@ -59,6 +65,8 @@ import { SeedMediaService } from './seed-media/seed-media.service';
     QuestsTasksBridgeService,
     QuestsPredictorBridgeService,
     QuestsService,
+    ArtifactsRepository,
+    ArtifactsService,
     BoardsMcpExecutor,
   ],
 })
