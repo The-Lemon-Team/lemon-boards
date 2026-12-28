@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import {
   applyArtifactTouch,
   buildArtifactParadoxSummary,
+  buildReverseTimeForecast,
   composeSyzygyPrism,
   computeArtifactEntropy,
+  COUNTER_TIME_ORDER_ACTORS,
   createLivingArtifact,
   evaluateAntipodeConsolidation,
   evaluateHermesArtifactAuction,
   HERO_STYLE_POLARITIES,
   harvestSubArtifact,
   markArtifactAsMonument,
+  measurePoseidonDistillation,
   synthesizeMetaArtifact,
 } from '../src';
 
@@ -223,4 +226,37 @@ test('GEN-71 Hermes 4D polarities, stale-artifact auction, and BanHammer Overkil
   });
   const ban = evaluateHermesArtifactAuction(overkilled, '2026-12-27T12:00:00.000Z', 3);
   assert.equal(ban.verdict, 'BANHAMMER_OVERKILL_ALERT');
+});
+
+test('GEN-71 Poseidon Water Mirror, Alchemical Distillation, and School of Course', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-poseidon']?.lightSide.name, 'Санта чистой дистилляции');
+  assert.equal(HERO_STYLE_POLARITIES['actor-poseidon']?.darkSide.name, 'Строгий мастер чекина');
+
+  const crystal = measurePoseidonDistillation(
+    'Очень длинное и запутанное объяснение идеи в четыре строки,\nкоторое пытается рассказать всё сразу,\nдобавляет лишние библиотеки и воду,\nи теряет главный вектор смысла.',
+    'Один предмет, один вектор: проверь текущую библиотеку на прочность.',
+  );
+  assert.equal(crystal.mirrorState, 'DISTILLED_CRYSTAL');
+  assert.ok(crystal.compressionPercent >= 30);
+
+  const storm = measurePoseidonDistillation(
+    'Короткий вектор.',
+    'Строка один\nСтрока два\nСтрока три с лишним шумом и раздутым потоком текста.',
+  );
+  assert.equal(storm.mirrorState, 'STORM_OVERFLOW');
+});
+
+test('GEN-71 Yuka Aphrodite polarities and Counter-Time Order mirror worst-case forecast', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-yuka']?.lightSide.name, 'Афродита забытых сокровищ');
+  assert.equal(HERO_STYLE_POLARITIES['actor-yuka']?.darkSide.name, 'Искусительница тайных троп');
+  assert.ok(COUNTER_TIME_ORDER_ACTORS.includes('actor-yuka'));
+  assert.ok(COUNTER_TIME_ORDER_ACTORS.includes('actor-hermes'));
+  assert.ok(COUNTER_TIME_ORDER_ACTORS.includes('actor-nick'));
+  assert.ok(COUNTER_TIME_ORDER_ACTORS.includes('actor-yunosha'));
+  assert.ok(COUNTER_TIME_ORDER_ACTORS.includes('actor-neurobi'));
+
+  const forecast = buildReverseTimeForecast('Proxy-Working & Флаги', 82, 'подсветка козыря Миллиардера');
+  assert.equal(forecast.optimisticScore, 82);
+  assert.equal(forecast.mirrorPessimisticScore, 18);
+  assert.match(forecast.yukaTensionWithAnsy, /Анси/);
 });

@@ -15,6 +15,8 @@ import {
   HeroStylePolarity,
   HeroStyleSide,
   LivingArtifact,
+  PoseidonDistillationResult,
+  ReverseTimeForecast,
   SymbolicCipherMirrorPair,
   SymbolicVisualCipher,
   SynthesizeMetaArtifactInput,
@@ -355,6 +357,40 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       motifToken: 'hermes-banhammer-overkill',
       detailHint: 'грозный БанХаммер предупреждения оверкила, кипиш смены ракурса и распродажа забытых артефактов',
       accentColor: '#e11d48',
+    },
+  },
+  'actor-poseidon': {
+    actorId: 'actor-poseidon',
+    displayName: 'Посейдон',
+    wearableItem: 'Алхимическое зеркало дистилляции и маяк-мешок Санты Посейдона',
+    lightSide: {
+      name: 'Санта чистой дистилляции',
+      motifToken: 'poseidon-still-santa-mirror',
+      detailHint: 'штиль водного зеркала, герметично-точный текст и благословение «сбудется именно так, как мечтали»',
+      accentColor: '#0284c7',
+    },
+    darkSide: {
+      name: 'Строгий мастер чекина',
+      motifToken: 'poseidon-daily-stream-audit',
+      detailHint: 'волна несуразного потока, напоминание о забытой реликвии и ежедневная муштра лаконичности даже на кухне',
+      accentColor: '#1e3a8a',
+    },
+  },
+  'actor-yuka': {
+    actorId: 'actor-yuka',
+    displayName: 'Юка',
+    wearableItem: 'Зеркало Афродиты и потаённые песочные часы Юки',
+    lightSide: {
+      name: 'Афродита забытых сокровищ',
+      motifToken: 'yuka-aphrodite-revival',
+      detailHint: 'золотой свет воскрешения забытой идеи Миллиардера, способный развернуть внимание даже Анси',
+      accentColor: '#ec4899',
+    },
+    darkSide: {
+      name: 'Искусительница тайных троп',
+      motifToken: 'yuka-secret-detour',
+      detailHint: 'потаённый увод идеи в сторону от кузницы и риск мгновенной огласки при длинном языке',
+      accentColor: '#831843',
     },
   },
 };
@@ -1085,5 +1121,110 @@ export function evaluateHermesArtifactAuction(
     professorReframe: '«Все чекинятся вовремя — можно превратить скульптуру в картину или усилить форму.»',
     recommendedAction:
       'Доступны улучшение версии реликвии, жест торга (HERMES_BARGAIN) и схлопывание пути в компактный камень-нейрон.',
+  };
+}
+
+/**
+ * Measures Poseidon's Alchemical Distillation ("Дистилляция" — hermetic, vector-dense text):
+ * compares line/character density before and after distillation and reflects the exact water state
+ * ("если говорит шторм — это шторм, штиль — штиль").
+ */
+export function measurePoseidonDistillation(
+  beforeText: string,
+  afterText: string,
+): PoseidonDistillationResult {
+  const countLines = (s: string) =>
+    s
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean).length;
+
+  const beforeLines = Math.max(1, countLines(beforeText));
+  const afterLines = Math.max(1, countLines(afterText));
+  const beforeChars = Math.max(1, beforeText.trim().length);
+  const afterChars = Math.max(1, afterText.trim().length);
+  const compressionPercent = Math.round(((beforeChars - afterChars) / beforeChars) * 100);
+
+  if (afterChars > beforeChars * 1.25 || afterLines > beforeLines * 1.5) {
+    return {
+      mirrorState: 'STORM_OVERFLOW',
+      beforeLines,
+      afterLines,
+      compressionPercent,
+      headline: '🌊 Шторм в зеркале Посейдона: текст разросся вместо дистилляции',
+      schoolAdvice:
+        'Школа Посейдона: не плоди сущности и новые библиотеки — сначала сожми смысл до парадоксального предмета.',
+    };
+  }
+  if (compressionPercent >= 30 && afterLines <= beforeLines) {
+    return {
+      mirrorState: 'DISTILLED_CRYSTAL',
+      beforeLines,
+      afterLines,
+      compressionPercent,
+      headline: `💧 Чистая дистилляция (−${compressionPercent}% объёма, ${beforeLines} → ${afterLines} стр.)`,
+      schoolAdvice:
+        'Светлый Посейдон (Санта): слова встали в герметичный вектор — задуманное сбудется именно так, как вы мечтали!',
+    };
+  }
+  if (compressionPercent > 0) {
+    return {
+      mirrorState: 'STILL_MIRROR',
+      beforeLines,
+      afterLines,
+      compressionPercent,
+      headline: `🪞 Штиль Посейдона (−${compressionPercent}% объёма, ${beforeLines} → ${afterLines} стр.)`,
+      schoolAdvice:
+        'Курс ровный: держи ежедневный чекин тестов, метрик и уведомлений приложений.',
+    };
+  }
+  return {
+    mirrorState: 'MUDDY_STREAM',
+    beforeLines,
+    afterLines,
+    compressionPercent,
+    headline: '🌫️ Несуразный поток: структура пока не дистиллирована',
+    schoolAdvice:
+      'Тёмный Посейдон: потренируй лаконичность ещё раз (даже на кухне!) — убери лишние строки, оставь опорный вектор.',
+  };
+}
+
+/**
+ * The Counter-Time Order ("Орден Обратного Течения Энергии"):
+ * heroes who understand true energy flow, can rewind into counterfactual history
+ * ("а что, если бы делали иначе?"), and produce the mirror worst-case forecast
+ * whenever the Center of the House emits an optimistic forecast.
+ */
+export const COUNTER_TIME_ORDER_ACTORS = [
+  'actor-yuka',
+  'actor-hermes',
+  'actor-nick',
+  'actor-yunosha',
+  'actor-neurobi',
+] as const;
+
+export function buildReverseTimeForecast(
+  ideaTitle: string,
+  optimisticScore: number,
+  alternativePathHint?: string,
+): ReverseTimeForecast {
+  const clamped = Math.max(0, Math.min(100, Math.round(optimisticScore)));
+  const mirrorPessimisticScore = 100 - clamped;
+  const cleanTitle = ideaTitle.trim() || 'Безымянная идея';
+  const altHint = alternativePathHint?.trim() || 'альтернативный маршрут через забытый артефакт';
+
+  return {
+    counterTimeOrder: [...COUNTER_TIME_ORDER_ACTORS],
+    optimisticScore: clamped,
+    mirrorPessimisticScore,
+    counterfactualQuestion: `Обратное время («${cleanTitle}»): а что, если бы мы изначально пошли через «${altHint}» — как скоро мы достигли бы успеха?`,
+    worstCaseSignal:
+      clamped >= 70
+        ? `Зеркальный стресс-тест (${mirrorPessimisticScore}/100): при перегретом оптимизме Орден Обратного Времени обязан проиграть худший сценарий — срыв тайны, поворот не туда или внезапный БанХаммер.`
+        : `Обратный ракурс (${mirrorPessimisticScore}/100): риск-фон уже учтён — Юка может безопасно подсветить забытый козырь Миллиардера и развернуть внимание Анси.`,
+    yukaTensionWithAnsy:
+      clamped >= 70
+        ? 'Высокое трение Юка ⚔️ Анси: Анси идёт на релиз полным ходом и не потерпит тайного сворачивания в сторону.'
+        : 'Продуктивный диалог Юка ⇄ Анси: светлая Юка способна вернуть забытую сильную идею в релизный фокус Анси.',
   };
 }

@@ -266,3 +266,27 @@ export interface HermesArtifactAssessment {
   professorReframe: string;
   recommendedAction: string;
 }
+
+export type PoseidonMirrorState =
+  | 'STILL_MIRROR'
+  | 'DISTILLED_CRYSTAL'
+  | 'MUDDY_STREAM'
+  | 'STORM_OVERFLOW';
+
+export interface PoseidonDistillationResult {
+  mirrorState: PoseidonMirrorState;
+  beforeLines: number;
+  afterLines: number;
+  compressionPercent: number;
+  headline: string;
+  schoolAdvice: string;
+}
+
+export interface ReverseTimeForecast {
+  counterTimeOrder: string[];
+  optimisticScore: number;
+  mirrorPessimisticScore: number;
+  counterfactualQuestion: string;
+  worstCaseSignal: string;
+  yukaTensionWithAnsy: string;
+}
