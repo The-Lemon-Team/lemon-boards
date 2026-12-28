@@ -290,3 +290,14 @@ export interface ReverseTimeForecast {
   worstCaseSignal: string;
   yukaTensionWithAnsy: string;
 }
+
+export type GaeaBassDirection = 'FORWARD_INITIATIVE' | 'REVERSE_INITIATIVE' | 'FLAT_SILENCE';
+
+export interface GaeaBassOscillation {
+  direction: GaeaBassDirection;
+  delta: number;
+  initiativeTriggered: boolean;
+  polarityActive: HeroStylePolarity;
+  headline: string;
+  rhythmNote: string;
+}

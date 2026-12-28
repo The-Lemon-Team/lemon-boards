@@ -9,6 +9,7 @@ import {
   COUNTER_TIME_ORDER_ACTORS,
   createLivingArtifact,
   evaluateAntipodeConsolidation,
+  evaluateGaeaBassOscillation,
   evaluateHermesArtifactAuction,
   HERO_STYLE_POLARITIES,
   harvestSubArtifact,
@@ -259,4 +260,23 @@ test('GEN-71 Yuka Aphrodite polarities and Counter-Time Order mirror worst-case 
   assert.equal(forecast.optimisticScore, 82);
   assert.equal(forecast.mirrorPessimisticScore, 18);
   assert.match(forecast.yukaTensionWithAnsy, /Анси/);
+});
+
+test('GEN-71 Gaea Mother Earth polarities and Bass String oscillation trigger', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-gaea']?.lightSide.name, 'Все-обогатитель урожая');
+  assert.equal(HERO_STYLE_POLARITIES['actor-gaea']?.darkSide.name, 'Слепая земная селекция');
+
+  const fwd = evaluateGaeaBassOscillation(23, 27);
+  assert.equal(fwd.direction, 'FORWARD_INITIATIVE');
+  assert.equal(fwd.initiativeTriggered, true);
+  assert.equal(fwd.polarityActive, 'LIGHT');
+
+  const rev = evaluateGaeaBassOscillation(27, 25);
+  assert.equal(rev.direction, 'REVERSE_INITIATIVE');
+  assert.equal(rev.initiativeTriggered, true);
+  assert.equal(rev.polarityActive, 'DARK');
+
+  const flat = evaluateGaeaBassOscillation(25, 25);
+  assert.equal(flat.direction, 'FLAT_SILENCE');
+  assert.equal(flat.initiativeTriggered, false);
 });

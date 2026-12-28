@@ -9,6 +9,7 @@ import {
   ArtifactTouch,
   ArtifactVisualLayer,
   CreateLivingArtifactInput,
+  GaeaBassOscillation,
   HarvestSubArtifactInput,
   HermesArtifactAssessment,
   HeroPolarityStyleProfile,
@@ -391,6 +392,23 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       motifToken: 'yuka-secret-detour',
       detailHint: 'потаённый увод идеи в сторону от кузницы и риск мгновенной огласки при длинном языке',
       accentColor: '#831843',
+    },
+  },
+  'actor-gaea': {
+    actorId: 'actor-gaea',
+    displayName: 'Гея',
+    wearableItem: 'Земляная бас-струна урожая и семя Дома Геи',
+    lightSide: {
+      name: 'Все-обогатитель урожая',
+      motifToken: 'gaea-fertile-bass-harvest',
+      detailHint: 'плодородная почва Дома в доме, жест «Хороший урожай» — любая идея принесёт плод',
+      accentColor: '#16a34a',
+    },
+    darkSide: {
+      name: 'Слепая земная селекция',
+      motifToken: 'gaea-wild-spontaneous-soil',
+      detailHint: 'спонтанный земной выбор всего, что способно дать плод, без жёсткого отсева (родственно Аиду)',
+      accentColor: '#713f12',
     },
   },
 };
@@ -1226,5 +1244,47 @@ export function buildReverseTimeForecast(
       clamped >= 70
         ? 'Высокое трение Юка ⚔️ Анси: Анси идёт на релиз полным ходом и не потерпит тайного сворачивания в сторону.'
         : 'Продуктивный диалог Юка ⇄ Анси: светлая Юка способна вернуть забытую сильную идею в релизный фокус Анси.',
+  };
+}
+
+/**
+ * Measures Gaea's Bass String ("Главная бас-струна проекта" / Дом в доме oscillation):
+ * any non-zero shift in consolidation score (forward or backward) is a live trigger for initiative.
+ */
+export function evaluateGaeaBassOscillation(
+  previousScore: number,
+  currentScore: number,
+): GaeaBassOscillation {
+  const delta = Math.round(currentScore - previousScore);
+  if (delta > 0) {
+    return {
+      direction: 'FORWARD_INITIATIVE',
+      delta,
+      initiativeTriggered: true,
+      polarityActive: 'LIGHT',
+      headline: `🌱 Бас-струна Геи: движение вперёд (+${delta}) — жест «Хороший урожай»`,
+      rhythmNote:
+        'Малейшее колебание Дома в доме вперёд даёт повод для созидательной инициативы: в светлой Гее любая идея принесёт плод.',
+    };
+  }
+  if (delta < 0) {
+    return {
+      direction: 'REVERSE_INITIATIVE',
+      delta,
+      initiativeTriggered: true,
+      polarityActive: 'DARK',
+      headline: `🎸 Бас-струна Геи: колебание назад (${delta}) — земная спонтанность`,
+      rhythmNote:
+        'Ритм качнулся назад — это тоже живой импульс: Тёмная Гея (спонтанная селекция, как у Аида) и Орден Обратного Времени открывают повод для новой инициативы.',
+    };
+  }
+  return {
+    direction: 'FLAT_SILENCE',
+    delta: 0,
+    initiativeTriggered: false,
+    polarityActive: 'LIGHT',
+    headline: '🪨 Бас-струна Геи молчит (delta = 0)',
+    rhythmNote:
+      'Колебаний нет — нужен малый жест (Аид, Анси или Юка), чтобы вновь зазвучала главная бас-струна проекта.',
   };
 }
