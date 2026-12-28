@@ -463,6 +463,57 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       accentColor: '#881337',
     },
   },
+  'actor-akin': {
+    actorId: 'actor-akin',
+    displayName: 'Акин',
+    wearableItem: 'Блокнот быстрых функций и песочные часы выжидания Акина',
+    lightSide: {
+      name: 'Хранитель инкремента («Только улучшаем»)',
+      motifToken: 'akin-zero-friction-notepad',
+      detailHint: 'мгновенная запись идеи в функцию или блокнот, минимум трения и принцип «не ломаем — только улучшаем»',
+      accentColor: '#fb923c',
+    },
+    darkSide: {
+      name: 'Мастер стратегического выжидания',
+      motifToken: 'akin-dissolved-edits-hourglass',
+      detailHint: 'искусство ничего не делать и переждать пару часов, пока правки менеджера не растворятся сами собой',
+      accentColor: '#9a3412',
+    },
+  },
+  'actor-elf-worker': {
+    actorId: 'actor-elf-worker',
+    displayName: 'Эльф-работник',
+    wearableItem: 'Ускоритель миллиона веток и бесплатный кластер-кристалл Эльфа',
+    lightSide: {
+      name: 'Самоуверенность (Идеальный прогон)',
+      motifToken: 'elf-hyper-hermes-cluster',
+      detailHint: 'гипер-быстрый прототип Гермеса, миллионы веток на бесплатных суперкомпьютерах и ноль халатности',
+      accentColor: '#2dd4bf',
+    },
+    darkSide: {
+      name: 'Самоуверенность (Лавина форков)',
+      motifToken: 'elf-infinite-fork-hubris',
+      detailHint: 'та же непоколебимая самоуверенность без тормозов: миллион тестовых ответвлений, уверенных в своём идеале',
+      accentColor: '#115e59',
+    },
+  },
+  'actor-okatsiya': {
+    actorId: 'actor-okatsiya',
+    displayName: 'Окация',
+    wearableItem: 'Призма индивидуальности и печать смены ракурса Окации',
+    lightSide: {
+      name: 'Пророк смены ракурса',
+      motifToken: 'okatsiya-horizon-pivot',
+      detailHint: 'прогноз наперёд, точный выбор новой точки опоры и артефакт как голос индивидуальности в общественном контуре',
+      accentColor: '#c084fc',
+    },
+    darkSide: {
+      name: 'Ожидание провала («Я же говорила»)',
+      motifToken: 'okatsiya-waiting-verdict',
+      detailHint: 'выжидание плохого исхода, чтобы указать на развал; способна принять светлый маркер мудрой паузы от Миллиардера',
+      accentColor: '#6b21a8',
+    },
+  },
 };
 
 function stableHash12(input: string, prefix: string): string {

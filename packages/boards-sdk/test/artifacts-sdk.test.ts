@@ -296,3 +296,21 @@ test('GEN-71 Jasmine & Parvati polarities and 5 Exposition Epochs timeline', () 
   assert.equal(EXPOSITION_EPOCH_TIMELINE[3].epoch, 'HYBRID_STATUE');
   assert.equal(EXPOSITION_EPOCH_TIMELINE[4].epoch, 'GOD_GESTURE_UI');
 });
+
+test('GEN-71 Akin (Professor apprentice) zero-friction & strategic wait polarities', () => {
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-akin']?.lightSide.name,
+    'Хранитель инкремента («Только улучшаем»)',
+  );
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-akin']?.darkSide.name,
+    'Мастер стратегического выжидания',
+  );
+});
+
+test('GEN-71 Elf-Worker (Hyper-Hermes) & Okatsiya (Second Dark Alisa) polarities', () => {
+  assert.match(HERO_STYLE_POLARITIES['actor-elf-worker']?.lightSide.name ?? '', /Самоуверенность/);
+  assert.match(HERO_STYLE_POLARITIES['actor-elf-worker']?.darkSide.name ?? '', /Самоуверенность/);
+  assert.equal(HERO_STYLE_POLARITIES['actor-okatsiya']?.lightSide.name, 'Пророк смены ракурса');
+  assert.match(HERO_STYLE_POLARITIES['actor-okatsiya']?.darkSide.name ?? '', /Ожидание провала/);
+});
