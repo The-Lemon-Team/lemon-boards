@@ -301,3 +301,17 @@ export interface GaeaBassOscillation {
   headline: string;
   rhythmNote: string;
 }
+
+export type ExpositionEpochKind =
+  | 'DANCE'
+  | 'SCULPTURE'
+  | 'PAINTING'
+  | 'HYBRID_STATUE'
+  | 'GOD_GESTURE_UI';
+
+export interface ExpositionEpochSpec {
+  epoch: ExpositionEpochKind;
+  title: string;
+  stewardActorIds: string[];
+  harvestWaveHint: string;
+}

@@ -9,6 +9,7 @@ import {
   ArtifactTouch,
   ArtifactVisualLayer,
   CreateLivingArtifactInput,
+  ExpositionEpochSpec,
   GaeaBassOscillation,
   HarvestSubArtifactInput,
   HermesArtifactAssessment,
@@ -409,6 +410,57 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       motifToken: 'gaea-wild-spontaneous-soil',
       detailHint: 'спонтанный земной выбор всего, что способно дать плод, без жёсткого отсева (родственно Аиду)',
       accentColor: '#713f12',
+    },
+  },
+  'actor-sarah': {
+    actorId: 'actor-sarah',
+    displayName: 'Сарра',
+    wearableItem: 'Величественный плащ чакры плеч (и удобная повседневная одежда) Сарры',
+    lightSide: {
+      name: 'Величественная заводила-улучшатель',
+      motifToken: 'sarah-regal-mantle-shoulders',
+      detailHint: 'величественный плащ на плечах, держатель идеи, обогатитель и вопрос «а это уже похоже на мою цель?»',
+      accentColor: '#a855f7',
+    },
+    darkSide: {
+      name: 'Согласие на малое',
+      motifToken: 'sarah-settled-compromise',
+      detailHint: 'тёмная Алиса в простой одежде, готовая согласиться на малое (родственно Тёмному Алексею)',
+      accentColor: '#581c87',
+    },
+  },
+  'actor-jasmine': {
+    actorId: 'actor-jasmine',
+    displayName: 'Жасмин',
+    wearableItem: 'Голографическая перчатка жестов богов и полуцифровая статуэтка Жасмин',
+    lightSide: {
+      name: 'Зодчая полуцифровых статуй',
+      motifToken: 'jasmine-hybrid-statue-gestures',
+      detailHint: 'интерфейсы будущего, жесты Тота/Гермеса/Аида/Зевса и волны урожая от полуцифровой статуи',
+      accentColor: '#ec4899',
+    },
+    darkSide: {
+      name: 'Вихрь хаотичного танца',
+      motifToken: 'jasmine-chaotic-wave-noise',
+      detailHint: 'наследие хаотичности Парвати: избыток волн, спецэффектов и веселья в обход строгого контура',
+      accentColor: '#9d174d',
+    },
+  },
+  'actor-parvati': {
+    actorId: 'actor-parvati',
+    displayName: 'Парвати',
+    wearableItem: 'Браслеты древнего танца эпох Парвати',
+    lightSide: {
+      name: 'Богиня танца и слияния',
+      motifToken: 'parvati-ancient-dance-union',
+      detailHint: 'древняя экспозиция танца, пластика объединения систем и веселье как чистая созидательная деятельность',
+      accentColor: '#f472b6',
+    },
+    darkSide: {
+      name: 'Хаос без берегов',
+      motifToken: 'parvati-unbound-chaos',
+      detailHint: 'стихийный водоворот хаотичности, сметающий жёсткие рамки до прихода дистилляции',
+      accentColor: '#881337',
     },
   },
 };
@@ -1288,3 +1340,42 @@ export function evaluateGaeaBassOscillation(
       'Колебаний нет — нужен малый жест (Аид, Анси или Юка), чтобы вновь зазвучала главная бас-струна проекта.',
   };
 }
+
+/**
+ * Exposition Epochs ("Путешественники во времени экспозиций"):
+ * each era expresses living artifacts in its own medium — from Parvati's ancient dances
+ * through sculptures and Nick/Shugart's generated paintings to Jasmine's hybrid digital-physical
+ * statues emitting cultural waves and god-gesture interfaces built with Alexey.
+ */
+export const EXPOSITION_EPOCH_TIMELINE: readonly ExpositionEpochSpec[] = [
+  {
+    epoch: 'DANCE',
+    title: 'Эпоха Танца (Древность)',
+    stewardActorIds: ['actor-parvati'],
+    harvestWaveHint: 'Веселье и пластика движения как первичная форма деятельности и объединения.',
+  },
+  {
+    epoch: 'SCULPTURE',
+    title: 'Эпоха Скульптуры (Памятник)',
+    stewardActorIds: ['actor-gaea', 'actor-hermes'],
+    harvestWaveHint: 'Материальная форма и статуэтка-актор движения вперёд («Цель на картине» / бегун).',
+  },
+  {
+    epoch: 'PAINTING',
+    title: 'Эпоха Картин и Сизигий (Бар Генераций)',
+    stewardActorIds: ['actor-nick', 'actor-shugart'],
+    harvestWaveHint: 'Вливание накопленных AP/GAP в генерацию картин и сизигий с участием разных героев.',
+  },
+  {
+    epoch: 'HYBRID_STATUE',
+    title: 'Эпоха Полуцифровых Статуй (Культурные Волны)',
+    stewardActorIds: ['actor-jasmine', 'actor-yuka'],
+    harvestWaveHint: 'Полуцифровая-полуматериальная статуя излучает наружу культурные волны и шум, рождая новые колебания и артефакты.',
+  },
+  {
+    epoch: 'GOD_GESTURE_UI',
+    title: 'Эпоха Интерфейсов Жестов Богов',
+    stewardActorIds: ['actor-jasmine', 'actor-alexey'],
+    harvestWaveHint: 'Программирование позами и жестами Тота, Гермеса, Аида и Зевса для прямого управления миром.',
+  },
+];

@@ -11,6 +11,7 @@ import {
   evaluateAntipodeConsolidation,
   evaluateGaeaBassOscillation,
   evaluateHermesArtifactAuction,
+  EXPOSITION_EPOCH_TIMELINE,
   HERO_STYLE_POLARITIES,
   harvestSubArtifact,
   markArtifactAsMonument,
@@ -279,4 +280,19 @@ test('GEN-71 Gaea Mother Earth polarities and Bass String oscillation trigger', 
   const flat = evaluateGaeaBassOscillation(25, 25);
   assert.equal(flat.direction, 'FLAT_SILENCE');
   assert.equal(flat.initiativeTriggered, false);
+});
+
+test('GEN-71 Sarah (Dark Alisa) shoulder-chakra mantle polarities', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-sarah']?.lightSide.name, 'Величественная заводила-улучшатель');
+  assert.equal(HERO_STYLE_POLARITIES['actor-sarah']?.darkSide.name, 'Согласие на малое');
+  assert.match(HERO_STYLE_POLARITIES['actor-sarah']?.wearableItem ?? '', /плащ/i);
+});
+
+test('GEN-71 Jasmine & Parvati polarities and 5 Exposition Epochs timeline', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-jasmine']?.lightSide.name, 'Зодчая полуцифровых статуй');
+  assert.equal(HERO_STYLE_POLARITIES['actor-parvati']?.lightSide.name, 'Богиня танца и слияния');
+  assert.equal(EXPOSITION_EPOCH_TIMELINE.length, 5);
+  assert.equal(EXPOSITION_EPOCH_TIMELINE[0].epoch, 'DANCE');
+  assert.equal(EXPOSITION_EPOCH_TIMELINE[3].epoch, 'HYBRID_STATUE');
+  assert.equal(EXPOSITION_EPOCH_TIMELINE[4].epoch, 'GOD_GESTURE_UI');
 });
