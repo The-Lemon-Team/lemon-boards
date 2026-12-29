@@ -431,7 +431,14 @@ test('GEN-71 Kzhali (37th hero — Local Adventurer, Herbs/Mushrooms & Mother Ea
 });
 
 test('GEN-71 SmartBotanik (38th hero — Introverted Seedling Lab & Ogorod 2027) polarities', () => {
-  assert.match(HERO_STYLE_POLARITIES['actor-smart-botanik']?.lightSide.name ?? '', /тихих всходов/);
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-smart-botanik']?.lightSide.name,
+    'Всё растёт и благоухает',
+  );
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-smart-botanik']?.darkSide.name,
+    'Засидевшийся на нажитом',
+  );
   assert.equal(Object.keys(HERO_STYLE_POLARITIES).length, 38);
 });
 
