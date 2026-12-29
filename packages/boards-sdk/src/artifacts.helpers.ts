@@ -601,6 +601,57 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       accentColor: '#713f12',
     },
   },
+  'actor-orc-worker': {
+    actorId: 'actor-orc-worker',
+    displayName: 'Орк-работник (Кузнец Аватаров)',
+    wearableItem: 'Кирка сапёра-разведчика и щит первого шага Орка',
+    lightSide: {
+      name: 'Разведчик-сапёр («Готов ко всему»)',
+      motifToken: 'orc-minefield-scout-ready',
+      detailHint: 'идёт первым на мины и невероятные кейсы, закрывает дыры и заранее чует самое полезное решение',
+      accentColor: '#65a30d',
+    },
+    darkSide: {
+      name: 'Тяжёлая поступь («Сломать всё появлением»)',
+      motifToken: 'orc-wreck-on-arrival',
+      detailHint: 'разносит хрупкую систему одним лишь фактом своего появления — стихийный хаос-инженер',
+      accentColor: '#3f6212',
+    },
+  },
+  'actor-shinigami': {
+    actorId: 'actor-shinigami',
+    displayName: 'Дарио Бармолей (Шинигами)',
+    wearableItem: 'Воздушный скальпель атомарных задач и счётчик токенов Дарио Бармолея',
+    lightSide: {
+      name: 'Воздушный архитектор атомов',
+      motifToken: 'barmoley-atomic-air-flight',
+      detailHint: 'стихия Воздуха («Сбросим оковы и полетим!»), экономия токенов через инкапсуляцию и подтверждение как у Геи: «Вы следуете точно в правильном направлении!»',
+      accentColor: '#38bdf8',
+    },
+    darkSide: {
+      name: 'Ревизор пустых промптов («Перефразируйте!»)',
+      motifToken: 'barmoley-token-reframe-blade',
+      detailHint: 'строгий отсев размытых и прожорливых запросов в духе Профессора: «Вы ничего не понимаете, перефразируйте!»',
+      accentColor: '#4c1d95',
+    },
+  },
+  'actor-jm-joint': {
+    actorId: 'actor-jm-joint',
+    displayName: 'JM Joint',
+    wearableItem: 'Виниловый плеер местных кораблей и гранж-кеды походки JM Joint',
+    lightSide: {
+      name: 'Провидец мира будущего (Кураж · Вайб · Крафт)',
+      motifToken: 'jm-joint-local-ship-vibe',
+      detailHint: 'понимание мира будущего, уютные паттерны местных кораблей и характерная прогулка героев по карте в связке с Барроном',
+      accentColor: '#6366f1',
+    },
+    darkSide: {
+      name: 'Руки в землю («Хватит планировать — работаем!»)',
+      motifToken: 'jm-joint-hands-in-earth',
+      detailHint: 'закрытый горизонт — пора прикоснуться руками к земле, оборвать бесконечные планы и начать делать дело',
+      accentColor: '#3730a3',
+    },
+  },
 };
 
 function stableHash12(input: string, prefix: string): string {

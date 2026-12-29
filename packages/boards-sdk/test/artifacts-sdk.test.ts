@@ -394,3 +394,29 @@ test('GEN-71 Switchy (Underdog defender & Stasis switch) polarities', () => {
   );
   assert.equal(HERO_STYLE_POLARITIES['actor-switchy']?.darkSide.name, 'Тумблер жёсткого анабиоза');
 });
+
+test('GEN-71 Orc-Worker (Scout & Minefield Sapper) polarities', () => {
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-orc-worker']?.lightSide.name,
+    'Разведчик-сапёр («Готов ко всему»)',
+  );
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-orc-worker']?.darkSide.name,
+    'Тяжёлая поступь («Сломать всё появлением»)',
+  );
+});
+
+test('GEN-71 Dario Barmoley (Shinigami · Air · Atomic Token Decomposition) polarities', () => {
+  assert.match(HERO_STYLE_POLARITIES['actor-shinigami']?.displayName ?? '', /Дарио Бармолей/);
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-shinigami']?.lightSide.name,
+    'Воздушный архитектор атомов',
+  );
+  assert.match(HERO_STYLE_POLARITIES['actor-shinigami']?.darkSide.name ?? '', /Перефразируйте/);
+});
+
+test('GEN-71 JM Joint (36th hero — Local Ships, Grunge & Hands-in-Earth) completes full 36-hero pantheon', () => {
+  assert.match(HERO_STYLE_POLARITIES['actor-jm-joint']?.lightSide.name ?? '', /мира будущего/);
+  assert.match(HERO_STYLE_POLARITIES['actor-jm-joint']?.darkSide.name ?? '', /Хватит планировать/);
+  assert.equal(Object.keys(HERO_STYLE_POLARITIES).length, 36);
+});
