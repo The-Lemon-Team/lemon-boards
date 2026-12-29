@@ -8,12 +8,14 @@ import {
   buildReverseTimeForecast,
   composeSyzygyPrism,
   computeArtifactEntropy,
+  computeHeroEvolutionDrift,
   COUNTER_TIME_ORDER_ACTORS,
   createLivingArtifact,
   evaluateAntipodeConsolidation,
   evaluateGaeaBassOscillation,
   evaluateHermesArtifactAuction,
   EXPOSITION_EPOCH_TIMELINE,
+  HERO_5D_BASELINE_T0,
   HERO_STYLE_POLARITIES,
   harvestSubArtifact,
   markArtifactAsMonument,
@@ -42,7 +44,7 @@ test('Living Artifact grows paradoxical LIGHT/DARK layers from hero positions an
   assert.equal(art.visualLayers[0].styleName, 'Ковбой');
   assert.equal(art.driftHash, null);
 
-  // Professor enters in DARK "Скряга" mode during budget/audit squeeze
+  // Professor enters in DARK "Гневный теоретик" mode during hands-off friction
   art = applyArtifactTouch(art, {
     actorId: 'actor-professor',
     polarity: 'DARK',
@@ -79,7 +81,7 @@ test('Living Artifact grows paradoxical LIGHT/DARK layers from hero positions an
   assert.equal(summary.darkCount, 2);
   assert.ok(summary.paradoxIndex >= 85, `Expected high paradoxIndex, got ${summary.paradoxIndex}`);
   assert.match(summary.headline, /Ковбой/);
-  assert.match(summary.headline, /Скряга/);
+  assert.match(summary.headline, /Гневный теоретик/);
   assert.match(summary.headline, /Проклятие компании/);
   assert.match(summary.headline, /Звезда проекта/);
 
@@ -427,4 +429,31 @@ test('GEN-71 Kzhali (37th hero — Local Adventurer, Herbs/Mushrooms & Mother Ea
   );
   assert.equal(HERO_STYLE_POLARITIES['actor-kzhali']?.darkSide.name, 'Он слишком много знает');
   assert.equal(Object.keys(HERO_STYLE_POLARITIES).length, 37);
+});
+
+test('GEN-71 5D T0 baseline parity across all 37 heroes & live evolution drift engine', () => {
+  const styleKeys = Object.keys(HERO_STYLE_POLARITIES).sort();
+  const base5DKeys = Object.keys(HERO_5D_BASELINE_T0).sort();
+  assert.deepEqual(base5DKeys, styleKeys, 'Every styled hero must have a frozen 5D T0 profile');
+  assert.equal(base5DKeys.length, 37);
+
+  // Professor Reason recalibration check
+  const prof = HERO_5D_BASELINE_T0['actor-professor'];
+  assert.equal(prof.primaryProfession, 'SYNTHESIZER');
+  assert.ok(prof.coordsT0.z >= 70);
+
+  const easyDrift = computeHeroEvolutionDrift('actor-easy', {
+    tasksTotal: 24,
+    tasksDone: 8,
+    leadershipRate: 0.5,
+    reviewRate: 0,
+    towerBreadth: 2,
+    polarityBalance: 0,
+    gapInterestRatio: 0.227,
+    hadesInfluencePercent: 8,
+    territories: ['genesis', 'air', 'lemon-heroes', 'deploy', 'roadmap-2027'],
+  });
+  assert.equal(easyDrift.baselineT0.primaryProfession, 'ENGINEER');
+  assert.ok(easyDrift.liveCoords.x >= -100 && easyDrift.liveCoords.x <= 100);
+  assert.ok(easyDrift.driftSummary.length > 10);
 });

@@ -22,6 +22,12 @@ export class ArtifactsController {
     return this.artifacts.listHeroStylePolarities();
   }
 
+  @Get('artifacts/heroes-5d')
+  @ApiOperation({ summary: 'List frozen T0 5D character & profession baseline profiles for all 37 canonical heroes' })
+  listHero5D() {
+    return this.artifacts.listHero5DBaselines();
+  }
+
   @Get('artifacts/syzygy')
   @ApiOperation({ summary: 'Compose a Syzygy Cross-Prism (Hero A via LIGHT/DARK prism of Hero B + unisex wearable)' })
   @ApiQuery({ name: 'subject', required: true, example: 'actor-easy' })

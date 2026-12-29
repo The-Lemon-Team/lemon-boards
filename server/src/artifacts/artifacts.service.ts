@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ArtifactParadoxSummary,
+  HERO_5D_BASELINE_T0,
   HERO_STYLE_POLARITIES,
+  Hero5DBaselineProfile,
+  HeroEvolutionDrift,
   HeroPolarityStyleProfile,
   HeroStylePolarity,
   LivingArtifact,
@@ -13,6 +16,7 @@ import {
   buildSymbolicCipher,
   composeSyzygyPrism,
   computeArtifactEntropy,
+  computeHeroEvolutionDrift,
   createLivingArtifact,
   harvestSubArtifact,
   markArtifactAsMonument,
@@ -65,6 +69,7 @@ export interface HeroLiveResume {
   generatedAt: string;
   wheelStatus: 'READY_TO_SPEND' | 'ACTIVE_BALANCE' | 'EXPERIENCE_HUNGRY';
   styleProfile: HeroPolarityStyleProfile | null;
+  character5D: HeroEvolutionDrift;
   features: {
     tasksTotal: number;
     tasksDone: number;
@@ -136,6 +141,10 @@ export class ArtifactsService {
 
   listHeroStylePolarities(): HeroPolarityStyleProfile[] {
     return Object.values(HERO_STYLE_POLARITIES);
+  }
+
+  listHero5DBaselines(): Hero5DBaselineProfile[] {
+    return Object.values(HERO_5D_BASELINE_T0);
   }
 
   composeSyzygy(
@@ -547,12 +556,25 @@ export class ArtifactsService {
       .slice(0, 5)
       .map(([g]) => g);
 
+    const character5D = computeHeroEvolutionDrift(actorId, {
+      tasksTotal,
+      tasksDone,
+      leadershipRate,
+      reviewRate,
+      towerBreadth: towers.size,
+      polarityBalance,
+      gapInterestRatio,
+      hadesInfluencePercent,
+      territories,
+    });
+
     return {
       actorId,
       displayName: resolvedName,
       generatedAt: new Date().toISOString(),
       wheelStatus,
       styleProfile: contour.styleProfile,
+      character5D,
       features: {
         tasksTotal,
         tasksDone,
