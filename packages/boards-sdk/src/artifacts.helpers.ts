@@ -8,6 +8,7 @@ import {
   ArtifactState,
   ArtifactTouch,
   ArtifactVisualLayer,
+  BaronFlatListEntry,
   CreateLivingArtifactInput,
   ExpositionEpochSpec,
   GaeaBassOscillation,
@@ -512,6 +513,40 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       motifToken: 'okatsiya-waiting-verdict',
       detailHint: 'выжидание плохого исхода, чтобы указать на развал; способна принять светлый маркер мудрой паузы от Миллиардера',
       accentColor: '#6b21a8',
+    },
+  },
+  'actor-hakasi': {
+    actorId: 'actor-hakasi',
+    displayName: 'Хакаси',
+    wearableItem: 'Модульный кристалл-монолит и атлас инкапсуляции Хакаси',
+    lightSide: {
+      name: 'Зодчая модульного монолита',
+      motifToken: 'hakasi-encapsulated-monolith',
+      detailHint: 'тотальное тепло единой системы (lemon-boards), строгая инкапсуляция модулей и ясное утро для Программиста Lemon Team',
+      accentColor: '#0ea5e9',
+    },
+    darkSide: {
+      name: 'Гравитация поглощения',
+      motifToken: 'hakasi-titan-absorption',
+      detailHint: 'поглощение и упразднение разрозненных экспериментов (lemon-core, lemon-hud) ради монолита, умеющего всё',
+      accentColor: '#0369a1',
+    },
+  },
+  'actor-baron': {
+    actorId: 'actor-baron',
+    displayName: 'Баррон из острова сокровищ',
+    wearableItem: 'Гастрономическая карта-блокнот и золотая вилка-маркер Баррона',
+    lightSide: {
+      name: 'Разведчик-гастроном плоских списков',
+      motifToken: 'baron-flat-scout-ledger',
+      detailHint: 'разведка новых городов и ниш на карте, плоские списки «сделали это -> получили это» и отбор лучших фич',
+      accentColor: '#d97706',
+    },
+    darkSide: {
+      name: 'Гедонист бесконечного меню',
+      motifToken: 'baron-endless-tasting-list',
+      detailHint: 'увлечение бесконечной дегустацией мест и фич в плоских списках без выхода в релиз до толчка Анси',
+      accentColor: '#78350f',
     },
   },
 };
@@ -1430,3 +1465,33 @@ export const EXPOSITION_EPOCH_TIMELINE: readonly ExpositionEpochSpec[] = [
     harvestWaveHint: 'Программирование позами и жестами Тота, Гермеса, Аида и Зевса для прямого управления миром.',
   },
 ];
+
+/**
+ * Baron's 6-step flat-structure scouting gesture ("Разведка новой ниши / местности"):
+ * in Neurobi's multi-dimensional world, Baron insists on flat causal lists
+ * ("Мы сделали ЭТО -> чтобы получить ЭТО") — equally applicable to city gastro-maps and feature audits.
+ */
+export const BARON_SCOUT_PIPELINE = [
+  '1. Войти в новый проект / незнакомый город (подселить Баррона + гида)',
+  '2. Разведать ниши и точки на карте',
+  '3. Сопоставить находки с уже имеющимся потенциалом LemonStack',
+  '4. Выявить плоский список потребностей («сделали ЭТО -> получили ЭТО»)',
+  '5. Просмотреть все вхождения фич: отобрать лучшие, отсеять худшие, оставить комментарий к каждой',
+  '6. Зафиксировать на карте и перейти к следующей точке / городу',
+] as const;
+
+export function buildBaronFlatListSummary(entries: BaronFlatListEntry[]): {
+  keptCount: number;
+  droppedCount: number;
+  pendingCount: number;
+  flatChecklist: string[];
+} {
+  const keptCount = entries.filter((e) => e.verdict === 'KEEP_BEST').length;
+  const droppedCount = entries.filter((e) => e.verdict === 'DROP_WORST').length;
+  const pendingCount = entries.filter((e) => e.verdict === 'SCOUT_NEXT').length;
+  const flatChecklist = entries.map((e) => {
+    const icon = e.verdict === 'KEEP_BEST' ? '✅' : e.verdict === 'DROP_WORST' ? '❌' : '🧭';
+    return `${icon} Сделали: «${e.actionDone.trim()}» → Получаем: «${e.outcomeExpected.trim()}» (${e.comment.trim()})`;
+  });
+  return { keptCount, droppedCount, pendingCount, flatChecklist };
+}

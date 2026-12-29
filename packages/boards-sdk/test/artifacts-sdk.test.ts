@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyArtifactTouch,
+  BARON_SCOUT_PIPELINE,
   buildArtifactParadoxSummary,
+  buildBaronFlatListSummary,
   buildReverseTimeForecast,
   composeSyzygyPrism,
   computeArtifactEntropy,
@@ -313,4 +315,34 @@ test('GEN-71 Elf-Worker (Hyper-Hermes) & Okatsiya (Second Dark Alisa) polarities
   assert.match(HERO_STYLE_POLARITIES['actor-elf-worker']?.darkSide.name ?? '', /Самоуверенность/);
   assert.equal(HERO_STYLE_POLARITIES['actor-okatsiya']?.lightSide.name, 'Пророк смены ракурса');
   assert.match(HERO_STYLE_POLARITIES['actor-okatsiya']?.darkSide.name ?? '', /Ожидание провала/);
+});
+
+test('GEN-71 Hakasi modular monolith & total system warmth polarities', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-hakasi']?.lightSide.name, 'Зодчая модульного монолита');
+  assert.equal(HERO_STYLE_POLARITIES['actor-hakasi']?.darkSide.name, 'Гравитация поглощения');
+});
+
+test('GEN-71 Baron (30th hero) territory scouting pipeline & flat causal lists', () => {
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-baron']?.lightSide.name,
+    'Разведчик-гастроном плоских списков',
+  );
+  assert.equal(BARON_SCOUT_PIPELINE.length, 6);
+  const summary = buildBaronFlatListSummary([
+    {
+      actionDone: 'Нанесли 12 кафе Алексеевской на карту',
+      outcomeExpected: 'Живая гастро-разведка для продвижения Анси',
+      verdict: 'KEEP_BEST',
+      comment: 'Сильная точка входа в город',
+    },
+    {
+      actionDone: 'Сложный 3D-фильтр меню',
+      outcomeExpected: 'Перегруз интерфейса',
+      verdict: 'DROP_WORST',
+      comment: 'Нарушает плоский список Баррона',
+    },
+  ]);
+  assert.equal(summary.keptCount, 1);
+  assert.equal(summary.droppedCount, 1);
+  assert.match(summary.flatChecklist[0], /Сделали:.*Получаем:/);
 });

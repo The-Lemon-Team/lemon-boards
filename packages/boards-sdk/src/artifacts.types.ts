@@ -315,3 +315,10 @@ export interface ExpositionEpochSpec {
   stewardActorIds: string[];
   harvestWaveHint: string;
 }
+
+export interface BaronFlatListEntry {
+  actionDone: string;
+  outcomeExpected: string;
+  verdict: 'KEEP_BEST' | 'DROP_WORST' | 'SCOUT_NEXT';
+  comment: string;
+}
