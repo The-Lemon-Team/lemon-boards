@@ -418,5 +418,13 @@ test('GEN-71 Dario Barmoley (Shinigami · Air · Atomic Token Decomposition) pol
 test('GEN-71 JM Joint (36th hero — Local Ships, Grunge & Hands-in-Earth) completes full 36-hero pantheon', () => {
   assert.match(HERO_STYLE_POLARITIES['actor-jm-joint']?.lightSide.name ?? '', /мира будущего/);
   assert.match(HERO_STYLE_POLARITIES['actor-jm-joint']?.darkSide.name ?? '', /Хватит планировать/);
-  assert.equal(Object.keys(HERO_STYLE_POLARITIES).length, 36);
+});
+
+test('GEN-71 Kzhali (37th hero — Local Adventurer, Herbs/Mushrooms & Mother Earth Guide) polarities', () => {
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-kzhali']?.lightSide.name,
+    'Проводник Матери Земли по урожаю',
+  );
+  assert.equal(HERO_STYLE_POLARITIES['actor-kzhali']?.darkSide.name, 'Он слишком много знает');
+  assert.equal(Object.keys(HERO_STYLE_POLARITIES).length, 37);
 });

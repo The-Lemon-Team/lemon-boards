@@ -652,6 +652,23 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       accentColor: '#3730a3',
     },
   },
+  'actor-kzhali': {
+    actorId: 'actor-kzhali',
+    displayName: 'Кжали',
+    wearableItem: 'Плетёная корзина травника-следопыта и компас тайных троп Кжали',
+    lightSide: {
+      name: 'Проводник Матери Земли по урожаю',
+      motifToken: 'kzhali-earth-harvest-guide',
+      detailHint: 'местный авантюрист, знаток травных зон, грибных лугов и охотничьих троп — проведёт везде, где есть урожай',
+      accentColor: '#15803d',
+    },
+    darkSide: {
+      name: 'Он слишком много знает',
+      motifToken: 'kzhali-secret-trails-lore',
+      detailHint: 'самобытная разведка территории через призму тайного личного знания, которым не спешит делиться со всеми',
+      accentColor: '#14532d',
+    },
+  },
 };
 
 function stableHash12(input: string, prefix: string): string {
