@@ -322,3 +322,12 @@ export interface BaronFlatListEntry {
   verdict: 'KEEP_BEST' | 'DROP_WORST' | 'SCOUT_NEXT';
   comment: string;
 }
+
+export interface JungOverkillRedirect {
+  sourceArtifactId: string;
+  overkillReason: string;
+  hiddenDrivingForce: string;
+  emergentNicheSlug: string;
+  canonVerdict: string;
+  escapePathHeadline: string;
+}

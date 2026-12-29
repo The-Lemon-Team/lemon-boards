@@ -17,6 +17,7 @@ import {
   HeroPolarityStyleProfile,
   HeroStylePolarity,
   HeroStyleSide,
+  JungOverkillRedirect,
   LivingArtifact,
   PoseidonDistillationResult,
   ReverseTimeForecast,
@@ -547,6 +548,57 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       motifToken: 'baron-endless-tasting-list',
       detailHint: 'увлечение бесконечной дегустацией мест и фич в плоских списках без выхода в релиз до толчка Анси',
       accentColor: '#78350f',
+    },
+  },
+  'actor-jung': {
+    actorId: 'actor-jung',
+    displayName: 'Карл Юнг',
+    wearableItem: 'Красная Книга канонов и фонарь отходных путей Карла Юнга',
+    lightSide: {
+      name: 'Картограф канона и тайных путей',
+      motifToken: 'jung-canon-escape-paths',
+      detailHint: 'жест «делать то, что нравится», опора мифического анализа, предводитель отшельников и отходные пути (lemon-watchers)',
+      accentColor: '#6366f1',
+    },
+    darkSide: {
+      name: 'Догматик единственных констант',
+      motifToken: 'jung-rigid-constants-vault',
+      detailHint: 'утверждение, что его константы — единственная опора; лечится инженерным поиском другого пути',
+      accentColor: '#312e81',
+    },
+  },
+  'actor-ganesh': {
+    actorId: 'actor-ganesh',
+    displayName: 'Ганеш',
+    wearableItem: 'Весы живой валюты и алая печать-кисть Ганеша',
+    lightSide: {
+      name: 'Хранитель путников и живой валюты',
+      motifToken: 'ganesh-living-currency-guardian',
+      detailHint: 'охрана путников, «помощь = прибыль», процент усилия важнее строгих AP и уважение к готовым инструментам',
+      accentColor: '#f97316',
+    },
+    darkSide: {
+      name: 'Красный клеймитель стен',
+      motifToken: 'ganesh-red-spec-stamp',
+      detailHint: 'кричит на заслуживших, красит стены (после Профессора) и вешает красные метки строгого следования условиям артефакта',
+      accentColor: '#b91c1c',
+    },
+  },
+  'actor-switchy': {
+    actorId: 'actor-switchy',
+    displayName: 'Индеец Свитчи',
+    wearableItem: 'Тумблер анабиоза и тотем олдскульного андердога Индейца Свитчи',
+    lightSide: {
+      name: 'Страж олдскульных андердогов',
+      motifToken: 'switchy-underdog-oldschool-shield',
+      detailHint: 'быстрая реализация из подручного, вовремя подхваченный олдскульный артефакт и насмешки над попыткой переплюнуть работающий код Аида',
+      accentColor: '#eab308',
+    },
+    darkSide: {
+      name: 'Тумблер жёсткого анабиоза',
+      motifToken: 'switchy-stasis-breaker',
+      detailHint: 'заключение всех в жестокий анабиоз: «хватит делать — пора отвлечься!»',
+      accentColor: '#713f12',
     },
   },
 };
@@ -1494,4 +1546,30 @@ export function buildBaronFlatListSummary(entries: BaronFlatListEntry[]): {
     return `${icon} Сделали: «${e.actionDone.trim()}» → Получаем: «${e.outcomeExpected.trim()}» (${e.comment.trim()})`;
   });
   return { keptCount, droppedCount, pendingCount, flatChecklist };
+}
+
+/**
+ * Carl Jung's counter-move to Hermes' BanHammer Overkill:
+ * reveals that the exact driving force behind the Overkill opens secret escape paths
+ * ("отходные пути станут началом чего-то нового" — e.g. feed-app -> lemon-watchers).
+ */
+export function redirectOverkillWithJung(
+  artifact: LivingArtifact,
+  hiddenForceHint: string,
+  emergentNicheSlug: string,
+): JungOverkillRedirect {
+  const overkillReason =
+    artifact.counterImpulse?.reason?.trim() || 'Погребённая ветка, ждущая второго дыхания';
+  const hiddenDrivingForce = hiddenForceHint.trim() || 'Скрытая самобытность исходного замысла';
+  const cleanSlug = emergentNicheSlug.trim() || `${artifact.projectSlug || 'branch'}-reborn`;
+
+  return {
+    sourceArtifactId: artifact.id,
+    overkillReason,
+    hiddenDrivingForce,
+    emergentNicheSlug: cleanSlug,
+    canonVerdict:
+      'Та самая сила, что направила Гермеса на оверкил проекта, является той же движущей силой, которая откроет новые тайные пути проекта.',
+    escapePathHeadline: `📖 Перенаправление Юнга: «${artifact.title}» → отходной путь «${cleanSlug}» (${hiddenDrivingForce})`,
+  };
 }

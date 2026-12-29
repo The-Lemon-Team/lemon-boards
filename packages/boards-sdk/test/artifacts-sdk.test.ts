@@ -18,6 +18,7 @@ import {
   harvestSubArtifact,
   markArtifactAsMonument,
   measurePoseidonDistillation,
+  redirectOverkillWithJung,
   synthesizeMetaArtifact,
 } from '../src';
 
@@ -345,4 +346,51 @@ test('GEN-71 Baron (30th hero) territory scouting pipeline & flat causal lists',
   assert.equal(summary.keptCount, 1);
   assert.equal(summary.droppedCount, 1);
   assert.match(summary.flatChecklist[0], /Сделали:.*Получаем:/);
+});
+
+test('GEN-71 Carl Jung polarities and Overkill escape-path redirect (feed-app -> lemon-watchers)', () => {
+  assert.equal(HERO_STYLE_POLARITIES['actor-jung']?.lightSide.name, 'Картограф канона и тайных путей');
+  assert.equal(HERO_STYLE_POLARITIES['actor-jung']?.darkSide.name, 'Догматик единственных констант');
+
+  const feedApp = createLivingArtifact({
+    boardId: 'board-lemon-universe',
+    collectionId: 'col-2026',
+    projectSlug: 'feed-app',
+    title: 'Feed-App (погребённый козырь)',
+    lore: 'Исходный агрегатор лент.',
+    significance: 'Выжил через отходной путь lemon-watchers.',
+    originActorId: 'actor-arni',
+    originPolarity: 'DARK',
+  });
+  const overkilled = applyArtifactTouch(feedApp, {
+    actorId: 'actor-hermes',
+    polarity: 'DARK',
+    touchKind: 'COUNTER_IMPULSE',
+    reaction: '🔨',
+    comment: 'Поглощение старой архитектуры feed-app.',
+    counterSource: 'INTERNAL_OVERKILL',
+  });
+  const redirect = redirectOverkillWithJung(
+    overkilled,
+    'Самобытность полезного потока новостей',
+    'lemon-watchers',
+  );
+  assert.equal(redirect.emergentNicheSlug, 'lemon-watchers');
+  assert.match(redirect.escapePathHeadline, /lemon-watchers/);
+});
+
+test('GEN-71 Ganesh (Guardian Chameleon & Master of Living Currency) polarities', () => {
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-ganesh']?.lightSide.name,
+    'Хранитель путников и живой валюты',
+  );
+  assert.equal(HERO_STYLE_POLARITIES['actor-ganesh']?.darkSide.name, 'Красный клеймитель стен');
+});
+
+test('GEN-71 Switchy (Underdog defender & Stasis switch) polarities', () => {
+  assert.equal(
+    HERO_STYLE_POLARITIES['actor-switchy']?.lightSide.name,
+    'Страж олдскульных андердогов',
+  );
+  assert.equal(HERO_STYLE_POLARITIES['actor-switchy']?.darkSide.name, 'Тумблер жёсткого анабиоза');
 });
