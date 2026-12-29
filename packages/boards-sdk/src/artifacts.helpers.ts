@@ -669,6 +669,23 @@ export const HERO_STYLE_POLARITIES: Record<string, HeroPolarityStyleProfile> = {
       accentColor: '#14532d',
     },
   },
+  'actor-smart-botanik': {
+    actorId: 'actor-smart-botanik',
+    displayName: 'СмартБотаник',
+    wearableItem: 'Кассета первых весенних саженцев и бумажный блокнот личной лаборатории СмартБотаника',
+    lightSide: {
+      name: 'Хранитель тихих всходов (Дело для души)',
+      motifToken: 'smartbotanik-seedling-trays-spring',
+      detailHint: 'интровертная забота о первых саженцах в кассетах, тихая личная лаборатория и готовность к сизигии-коллаборации с живыми фото и данными',
+      accentColor: '#22c55e',
+    },
+    darkSide: {
+      name: 'Лаборатория на бумаге (Без витрины)',
+      motifToken: 'smartbotanik-private-notebook-vault',
+      detailHint: 'уход в личную лабораторию и бумажные записи вдали от общей галереи — откуда однажды сами вырастут новые проекты',
+      accentColor: '#166534',
+    },
+  },
 };
 
 function stableHash12(input: string, prefix: string): string {

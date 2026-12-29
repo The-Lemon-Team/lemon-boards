@@ -428,14 +428,18 @@ test('GEN-71 Kzhali (37th hero — Local Adventurer, Herbs/Mushrooms & Mother Ea
     'Проводник Матери Земли по урожаю',
   );
   assert.equal(HERO_STYLE_POLARITIES['actor-kzhali']?.darkSide.name, 'Он слишком много знает');
-  assert.equal(Object.keys(HERO_STYLE_POLARITIES).length, 37);
 });
 
-test('GEN-71 5D T0 baseline parity across all 37 heroes & live evolution drift engine', () => {
+test('GEN-71 SmartBotanik (38th hero — Introverted Seedling Lab & Ogorod 2027) polarities', () => {
+  assert.match(HERO_STYLE_POLARITIES['actor-smart-botanik']?.lightSide.name ?? '', /тихих всходов/);
+  assert.equal(Object.keys(HERO_STYLE_POLARITIES).length, 38);
+});
+
+test('GEN-71 5D T0 baseline parity across all 38 heroes & live evolution drift engine', () => {
   const styleKeys = Object.keys(HERO_STYLE_POLARITIES).sort();
   const base5DKeys = Object.keys(HERO_5D_BASELINE_T0).sort();
   assert.deepEqual(base5DKeys, styleKeys, 'Every styled hero must have a frozen 5D T0 profile');
-  assert.equal(base5DKeys.length, 37);
+  assert.equal(base5DKeys.length, 38);
 
   // Professor Reason recalibration check
   const prof = HERO_5D_BASELINE_T0['actor-professor'];

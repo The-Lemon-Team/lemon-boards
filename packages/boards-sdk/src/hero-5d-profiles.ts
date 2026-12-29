@@ -636,6 +636,21 @@ export const HERO_5D_BASELINE_T0: Record<string, Hero5DBaselineProfile> = {
     trigger: 'Мгновенно включается в реальные вылазки (первым зачекинился на иван-чай Анси у Моховца!).',
     quirk: 'Окутан лёгкой тайной — «он слишком много знает» о скрытых полянах и обходных тропах.',
   },
+  'actor-smart-botanik': {
+    actorId: 'actor-smart-botanik',
+    displayName: 'СмартБотаник',
+    snapshotDate: HERO_5D_SNAPSHOT_DATE,
+    primaryProfession: 'ENGINEER',
+    secondaryPotential: 'SCOUT',
+    carryingForce: 'MONOLITH_HOME',
+    energyOrigin: 'NATIVE',
+    signatureGesture: 'SMARTBOTANIK_SEEDLING_LAB_SYZYGY',
+    coordsT0: { x: -45, y: -25, z: -65, p: 65, w: -80 },
+    everydayCharacter:
+      'Тихий интровертный хранитель огорода, созвучный с Кжали, но живущий растениями именно для души: растит первые весенние саженцы в кассетах и ведёт личную лабораторию наблюдений на бумаге.',
+    trigger: 'Вдохновляется весенним посевным сезоном, выбором семян и разметкой усадьбы; способен войти в сизигию-коллаборацию с софт-проектом smart-botanik, наполняя галерею живыми фото и данными.',
+    quirk: 'Его самые ценные наблюдения часто остаются в личной лаборатории на бумаге, а не в общем проекте — и именно из них потом вырастают совершенно новые проекты.',
+  },
 };
 
 function clamp100(v: number): number {
